@@ -20,7 +20,7 @@ import {errorMessage} from "@shared/utils";
 import {LlmProvider, ModelManagement} from "./llmProvider";
 import {extractImagesAndRemove} from "./messages";
 import {OllamaProvider} from "./providers/ollama/ollamaProvider";
-import {addStreamedPart, StreamedReply, tokenCounts} from "./streamedReply";
+import {addStreamedPart, StreamedReply, tokenCounts, withInlineThinking} from "./streamedReply";
 import {runToolLoop} from "./toolLoop";
 
 /**
@@ -83,21 +83,10 @@ export class LlmService {
             for await (const part of this.provider.streamChat({messages: updatedMessages, model, settings, signal})) {
                 addStreamedPart(streamed, part);
 
-                yield {
-                    success: true,
-                    final: false,
-                    reply: streamed.reply,
-                    thinking: streamed.thinking || undefined
-                };
+                yield {success: true, final: false, ...withInlineThinking(streamed, false)};
             }
 
-            yield {
-                success: true,
-                final: true,
-                reply: streamed.reply,
-                thinking: streamed.thinking || undefined,
-                ...tokenCounts(streamed)
-            };
+            yield {success: true, final: true, ...withInlineThinking(streamed, true), ...tokenCounts(streamed)};
         } catch (error) {
             yield {
                 success: false,

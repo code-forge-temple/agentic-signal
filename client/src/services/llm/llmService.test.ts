@@ -107,6 +107,20 @@ describe('LlmService.fetchAIResponse', () => {
         expect(result).toEqual({success: true, final: true, reply: 'All done, form submitted successfully.'});
     });
 
+    it('leaves thinking a model wrote into its reply (MedGemma) out of the reply', async () => {
+        const {service} = mockService([
+            {message: {role: 'assistant', content: '<unused94> thought Check the ranges.<unused95>Haemoglobin is low.'}},
+        ]);
+
+        const result = await service.fetchAIResponse({
+            messages: [{role: MessageRole.USER, content: 'read this blood test', images: []}],
+            model: 'medgemma1.5:4b',
+            maxToolRetries: 3,
+        });
+
+        expect(result).toEqual({success: true, final: true, reply: 'Haemoglobin is low.'});
+    });
+
     it('succeeds with no tools at all (plain conversational call)', async () => {
         const {service} = mockService([
             {message: {role: 'assistant', content: 'Hi there!'}},
@@ -988,6 +1002,25 @@ describe('LlmService.streamAIResponse', () => {
         }
 
         expect(chunks[chunks.length - 1]).toEqual({success: true, final: true, reply: 'AB', thinking: 'reasoning-1 reasoning-2'});
+    });
+
+    it('moves thinking a model writes into its reply (MedGemma) into the thinking, its markers split across parts', async () => {
+        const {service} = mockOllamaClient({
+            chat: async () => fakeAsyncStream([
+                {message: {content: '<unu'}},
+                {message: {content: 'sed94> thought Keep it short.<unus'}},
+                {message: {content: 'ed95>I have no eyes.'}},
+            ]),
+        });
+
+        const chunks: any[] = [];
+
+        for await (const chunk of service.streamAIResponse([{role: MessageRole.USER, content: 'hi', images: []}], 'm')) {
+            chunks.push(chunk);
+        }
+
+        expect(chunks.map(chunk => chunk.reply).join('')).not.toContain('unused');
+        expect(chunks[chunks.length - 1]).toEqual({success: true, final: true, reply: 'I have no eyes.', thinking: 'Keep it short.'});
     });
 
     it('yields a single error chunk when the underlying chat call rejects', async () => {

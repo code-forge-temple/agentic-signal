@@ -8,6 +8,7 @@ import {isToolError} from "../../types/tool.types";
 import {errorMessage} from "@shared/utils";
 import {LlmProvider} from "./llmProvider";
 import {recoverToolCallFromContent} from "./leakedToolCalls";
+import {splitInlineThinking} from "./inlineThinking";
 import {toModelMessage} from "./messages";
 import {ChatReply, ChatRequest, FetchAiParams, FetchAiResponse, Message, MessageRole, OfferedTool, ToolCall, ToolEntry} from "./types";
 
@@ -69,10 +70,11 @@ export async function runToolLoop (provider: LlmProvider, params: FetchAiParams)
         console.log("Returning reply:", reply.message.content);
         /* #endif */
 
+        // Thinking a model wrote into its reply (MedGemma's <unused94>, a <think> block) isn't part of the node's output.
         return {
             success: true,
             final: true,
-            reply: reply.message.content
+            reply: splitInlineThinking(reply.message.content, true).reply
         };
     } catch (error) {
         /* #if LOGS */

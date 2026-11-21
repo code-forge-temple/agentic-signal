@@ -5,6 +5,7 @@
  ************************************************************************/
 
 import {StreamPart} from "./types";
+import {splitInlineThinking} from "./inlineThinking";
 
 /** A streamed reply so far: its text, its thinking, and the token counts once the last part brought them. */
 export type StreamedReply = {reply: string; thinking: string; promptEvalCount?: number; evalCount?: number};
@@ -27,6 +28,16 @@ export function addStreamedPart (streamed: StreamedReply, part: StreamPart): voi
     if (typeof part.evalCount === "number") {
         streamed.evalCount = part.evalCount;
     }
+}
+
+/**
+ * The reply and the thinking to show so far: thinking a model wrote into its reply (MedGemma's <unused94>, a
+ * <think> block) moved out of the reply, after any the server sent as thinking.
+ */
+export function withInlineThinking ({reply, thinking}: StreamedReply, final: boolean): {reply: string; thinking?: string} {
+    const inline = splitInlineThinking(reply, final);
+
+    return {reply: inline.reply, thinking: (thinking + inline.thinking) || undefined};
 }
 
 /** The token counts the server reported, leaving out any it didn't. */

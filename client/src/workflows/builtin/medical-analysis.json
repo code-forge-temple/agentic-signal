@@ -1,0 +1,107 @@
+{
+    "nodes": [
+        {
+            "id": "medical-file",
+            "type": "workflow-input",
+            "position": {"x": 0, "y": 300},
+            "data": {
+                "command": "medical-analysis",
+                "description": "Read a medical image (an X-ray, say) or a lab report with MedGemma. Not medical advice."
+            }
+        },
+        {
+            "id": "scan",
+            "type": "llm-process",
+            "position": {"x": 300, "y": 80},
+            "data": {
+                "model": "medgemma1.5:4b",
+                "prompt": "You are an expert radiologist. Look at the files in the input (each has a heading with its file name). For each file that is an X-ray or another medical scan, add an entry to scans with its file name, copied as its heading gives it, and its reading: what kind of image it is and which part of the body it shows, your findings, anything abnormal and where, and the most likely interpretations. Read each scan on its own: describe only what that image shows. A lab report, a table or a photo of a document is not a scan, so leave those out. If none of the files is a medical scan, give an empty list.",
+                "message": {},
+                "format": {
+                    "onSuccess": "{\"type\":\"object\",\"properties\":{\"scans\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"reading\":{\"type\":\"string\"}},\"required\":[\"file\",\"reading\"]}}},\"required\":[\"scans\"]}"
+                },
+                "maxFeedbackLoops": 0,
+                "maxToolRetries": 3,
+                "think": false
+            }
+        },
+        {
+            "id": "lab",
+            "type": "llm-process",
+            "position": {"x": 300, "y": 300},
+            "data": {
+                "model": "medgemma1.5:4b",
+                "prompt": "You are an expert clinical pathologist. For each file in the input that is a lab report (each file has a heading with its file name), add an entry to reports with its file name, copied as its heading gives it, and every test in it exactly as printed: its name, its result, its unit, and its reference range as the text it is printed as (for example \"12.0 – 15.5\" or \"< 130\"). If none of the files is a lab report, give an empty list.",
+                "message": {},
+                "format": {
+                    "onSuccess": "{\"type\":\"object\",\"properties\":{\"reports\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"tests\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"test\":{\"type\":\"string\"},\"value\":{\"type\":\"number\"},\"unit\":{\"type\":\"string\"},\"range\":{\"type\":\"string\"}},\"required\":[\"test\",\"value\",\"unit\",\"range\"]}}},\"required\":[\"file\",\"tests\"]}}},\"required\":[\"reports\"]}"
+                },
+                "maxFeedbackLoops": 0,
+                "maxToolRetries": 3,
+                "think": false
+            }
+        },
+        {
+            "id": "classifier",
+            "type": "llm-process",
+            "position": {"x": 300, "y": 520},
+            "data": {
+                "model": "medgemma1.5:4b",
+                "prompt": "You are an expert radiologist and clinical pathologist. For each file in the input (each has a heading with its file name), say what it is: \"scan\" for an X-ray or another medical scan, \"lab report\" for lab results (a table of tests, or a photo or scan of one), and \"other\" for anything else. Copy each file name as its heading gives it.",
+                "message": {},
+                "format": {
+                    "onSuccess": "{\"type\":\"object\",\"properties\":{\"files\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"kind\":{\"type\":\"string\",\"enum\":[\"scan\",\"lab report\",\"other\"]}},\"required\":[\"file\",\"kind\"]}}},\"required\":[\"files\"]}"
+                },
+                "maxFeedbackLoops": 0,
+                "maxToolRetries": 3,
+                "think": false
+            }
+        },
+        {
+            "id": "together",
+            "type": "async-data-aggregator",
+            "position": {"x": 600, "y": 300},
+            "data": {}
+        },
+        {
+            "id": "check",
+            "type": "json-reformatter",
+            "position": {"x": 850, "y": 300},
+            "data": {
+                "jsonataExpression": "(\n    $question := $type($[0]) = \"string\" ? $trim($substringBefore($[0], \"### \")) : \"\";\n    $labels := $[3].files;\n    $sameFile := function($a, $b) {(\n        $x := $lowercase($trim($a));\n        $y := $lowercase($trim($b));\n        $x != \"\" and $y != \"\" and ($contains($x, $y) or $contains($y, $x))\n    )};\n    $labelled := function($file, $kind) { $count($labels[kind = $kind and $sameFile(file, $file)]) > 0 };\n    $num := function($s) { $number($replace($s, \",\", \".\")) };\n    $bounds := function($r) {(\n        $both := $match($r, /(-?\\d+(?:[.,]\\d+)?)\\s*(?:–|—|-|to)\\s*(-?\\d+(?:[.,]\\d+)?)/)[0];\n        $below := $match($r, /^\\s*(?:<=|<|≤|up to)\\s*(-?\\d+(?:[.,]\\d+)?)/i)[0];\n        $above := $match($r, /^\\s*(?:>=|>|≥)\\s*(-?\\d+(?:[.,]\\d+)?)/)[0];\n        $both ? {\"low\": $num($both.groups[0]), \"high\": $num($both.groups[1])}\n        : $below ? {\"high\": $num($below.groups[0])}\n        : $above ? {\"low\": $num($above.groups[0])}\n        : {}\n    )};\n    $flag := function($value, $b) {\n        $not($exists($b.low)) and $not($exists($b.high)) ? \"range not read\"\n        : $exists($b.low) and $value < $b.low ? \"LOW\"\n        : $exists($b.high) and $value > $b.high ? \"HIGH\"\n        : \"within range\"\n    };\n    $scans := $[1].scans[$labelled(file, \"scan\") and $trim(reading) != \"\"];\n    $reports := $[2].reports[$labelled(file, \"lab report\") and $count(tests) > 0];\n    {\n        \"question\": $question,\n        \"scans\": [$scans.{\"file\": file, \"reading\": reading}],\n        \"labReports\": [$reports.{\n            \"file\": file,\n            \"tests\": [tests.{\"test\": test, \"value\": value, \"unit\": unit, \"range\": range, \"flag\": $flag(value, $bounds(range))}]\n        }]\n    }\n)"
+            }
+        },
+        {
+            "id": "explain",
+            "type": "llm-process",
+            "position": {"x": 1100, "y": 300},
+            "data": {
+                "model": "medgemma1.5:4b",
+                "prompt": "You are an expert radiologist and clinical pathologist. The input is a reading already made of the user's files: the user's question, the scans found (scans, each with its file name and reading) and the lab reports found (labReports, each with its file name and its tests already checked against their reference ranges, each flagged LOW, HIGH, within range, or range not read). Trust the flags: never recompute them. Write only about what's in the input: leave out a part whose list is empty, and never invent results.\n\n- For each scan, under a heading with its file name: write its reading as a radiology report, with Findings and then Impression.\n- For each lab report, under a heading with its file name: list the LOW and HIGH tests first, each with its value, unit and range, and explain what it can mean; then the others, briefly. For a test flagged range not read, say its range couldn't be read, so it couldn't be checked: never call it normal.\n- If both lists are empty: say that the files aren't medical images or lab reports.\n\nAnswer the user's question first, if there is one, covering everything that was found. Reply in Markdown, not inside a code block, and always end with a one-line note that a doctor should review the results.",
+                "message": {},
+                "format": {},
+                "maxFeedbackLoops": 0,
+                "maxToolRetries": 3,
+                "think": false
+            }
+        },
+        {
+            "id": "reply",
+            "type": "workflow-output",
+            "position": {"x": 1400, "y": 300},
+            "data": {}
+        }
+    ],
+    "edges": [
+        {"source": "medical-file", "target": "scan", "sourceHandle": "flow", "targetHandle": "flow"},
+        {"source": "medical-file", "target": "lab", "sourceHandle": "flow", "targetHandle": "flow"},
+        {"source": "medical-file", "target": "classifier", "sourceHandle": "flow", "targetHandle": "flow"},
+        {"source": "medical-file", "target": "together", "sourceHandle": "flow", "targetHandle": "flow", "data": {"bend": {"x": 380, "y": 217}}},
+        {"source": "scan", "target": "together", "sourceHandle": "flow", "targetHandle": "flow"},
+        {"source": "lab", "target": "together", "sourceHandle": "flow", "targetHandle": "flow"},
+        {"source": "classifier", "target": "together", "sourceHandle": "flow", "targetHandle": "flow"},
+        {"source": "together", "target": "check", "sourceHandle": "flow", "targetHandle": "flow"},
+        {"source": "check", "target": "explain", "sourceHandle": "flow", "targetHandle": "flow"},
+        {"source": "explain", "target": "reply", "sourceHandle": "flow", "targetHandle": "flow"}
+    ]
+}

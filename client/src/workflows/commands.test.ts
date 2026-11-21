@@ -65,7 +65,7 @@ describe('commandWorkflowsFrom', () => {
     it('adds saved workflows to the built-ins, sorted by command', () => {
         const commands = commandWorkflowsFrom([savedFile('Echo.json', 'echo', 'Shouts back')]);
 
-        expect(commands.map(c => c.command)).toEqual(['convert', 'crypto', 'echo', 'holidays', 'research', 'summarize', 'weather']);
+        expect(commands.map(c => c.command)).toEqual(['convert', 'crypto', 'echo', 'holidays', 'medical-analysis', 'research', 'summarize', 'weather']);
         expect(commands.find(c => c.command === 'echo')).toMatchObject({description: 'Shouts back', file: 'Echo.json'});
     });
 
@@ -85,7 +85,7 @@ describe('commandWorkflowsFrom', () => {
 
         expect(commands.filter(c => c.command === 'echo')).toHaveLength(1);
         expect(commands.find(c => c.command === 'echo')?.description).toBe('first');
-        expect(commands.map(c => c.command)).toEqual(['convert', 'crypto', 'echo', 'holidays', 'research', 'summarize', 'weather']);
+        expect(commands.map(c => c.command)).toEqual(['convert', 'crypto', 'echo', 'holidays', 'medical-analysis', 'research', 'summarize', 'weather']);
     });
 });
 
@@ -103,5 +103,14 @@ describe('BUILTIN_COMMAND_WORKFLOWS', () => {
     it('includes /research with its description', () => {
         expect(BUILTIN_COMMAND_WORKFLOWS.map(w => w.command)).toContain('research');
         expect(BUILTIN_COMMAND_WORKFLOWS.find(w => w.command === 'research')?.description).toMatch(/web/);
+    });
+
+    it('includes /medical-analysis, whose LLM nodes keep their own model rather than taking the chat\'s', () => {
+        const medical = BUILTIN_COMMAND_WORKFLOWS.find(w => w.command === 'medical-analysis');
+        const models = (withDefaultModel(medical?.workflow, 'gemma4:31b-cloud') as {nodes: {type: string; data: {model?: string}}[]}).nodes
+            .filter(node => node.type === 'llm-process').map(node => node.data.model);
+
+        expect(medical?.description).toMatch(/medical image/);
+        expect(models).toEqual(['medgemma1.5:4b', 'medgemma1.5:4b', 'medgemma1.5:4b', 'medgemma1.5:4b']);
     });
 });

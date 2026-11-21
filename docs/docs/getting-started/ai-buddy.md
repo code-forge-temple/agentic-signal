@@ -86,8 +86,27 @@ These come with `Agentic Signal` and need no API keys:
     | `/crypto` | Analyse a cryptocurrency (e.g. bitcoin or SOL): its last 100 days on Coinbase plus the news, ending in BUY / SELL / HOLD with a confidence. Not financial advice. |
     | `/convert` | Convert money between currencies, e.g. "100 USD to EUR", at the European Central Bank's daily reference rates. |
     | `/holidays` | Public holidays of a country, e.g. "holidays in the United States 2026". Data: Nager.Date. |
+    | `/medical-analysis` | Read a medical image (an X-ray, say) or a lab report you attach, e.g. "/medical-analysis does @attached-files show any issues?", with MedGemma. It runs on `medgemma1.5:4b`: pull it in **Settings → Ollama** first. For education only, not medical advice. See [About /medical-analysis](#about-medical-analysis). |
 
 </div>
+
+#### About `/medical-analysis`
+
+`medgemma1.5:4b` is a small model, and its readings aren't very accurate:
+- the same X-ray can get a different reading on each run;
+- findings can be missed or made up;
+- several images in one message can get mixed up, so attach one scan at a time.
+
+To make up for it, the command splits the work:
+- three MedGemma nodes read the files side by side: one reads the scans, one copies the lab values, and one says what each file is;
+- the workflow itself checks each lab value against its reference range;
+- a last MedGemma node writes the answer.
+
+If your computer can run it, the bigger `medgemma:27b` should give better results. It's a 17 GB download and reads images too. To switch:
+1. Save the command's workflow from the AI Buddy layer (see [Your Own Commands](#your-own-commands)).
+2. Pick the new model in each of its four [AI Data Processing Nodes](../nodes/ai/llm-process).
+
+With the bigger model you can also make the workflow much simpler, with a single MedGemma node: Workflow Input → AI Data Processing → Workflow Output. Give that node a prompt that asks it to read the files and answer the question.
 
 ### Your Own Commands
 

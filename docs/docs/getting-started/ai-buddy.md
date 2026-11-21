@@ -1,5 +1,5 @@
 ---
-description: Chat with Agentic Signal's AI Buddy to build workflows, discuss the one you have open, and run workflows as /commands.
+description: Chat with Agentic Signal's AI Buddy to build workflows, discuss the one you have open, run workflows as /commands, and send it or the commands files and images.
 ---
 
 # AI Buddy
@@ -14,12 +14,12 @@ Open it with the blue **AI Buddy** button at the left of the docks.
 
 Pick a model in the chat's **Model** list. The AI Buddy works best with capable models: 27B parameters and up.
 
-- The **⚠** next to the list warns when the chosen model's context window is smaller than the AI Buddy needs. The chat's tip shows the size it needs, which grows with the number of node types. It also warns when the model is an Ollama cloud model: your messages, and any workflow or files in them, are then sent to Ollama's servers instead of staying on this machine.
+- The **⚠** next to the list warns when the chosen model's context window is smaller than the AI Buddy needs. The chat's tip shows the size it needs, which grows with the number of node types. The tip's **×** closes it, and the **ⓘ** left in its place opens it again. It also warns when the model is an Ollama cloud model: your messages, and any workflow or files in them, are then sent to Ollama's servers instead of staying on this machine.
 - The **settings button** next to the list sets **Thinking**, **Temperature** and the **Context Window** for that model.
 
 ## Building and Changing Workflows
 
-Two keywords, typed anywhere in your message, change what the AI Buddy does:
+Two keywords, typed anywhere in your message, change what the AI Buddy does (a third, `@attached-files`, sends [attached files](#attaching-files)):
 
 <div className="fullWidthTable">
 
@@ -33,6 +33,27 @@ Two keywords, typed anywhere in your message, change what the AI Buddy does:
 For example: *"@prepare-workflow fetch the weather for Paris every hour and chart the temperature"*, or *"what does @current-workflow do?"*.
 
 **Load Workflow** loads the prepared workflow into the layer you're looking at when you press it, with the usual [load choices](./layers#loading-a-workflow). Typing `@` or `/` in the message box lists the keywords and commands to pick from.
+
+## Attaching Files
+
+Attach files with the **paperclip** left of the message box, by pasting them (a screenshot, for example), or by dropping them on the chat. They show above the message box until you remove them with their **×**. Click a file to open it: an image full size, a text file's text (Markdown rendered, a CSV as a table), and for any other file its type and size. Any file can be attached, as in the [Data Source Node](../nodes/input/data-source).
+
+A message sends the attached files only when it says `@attached-files`, so the same files can serve several messages:
+
+```
+what's wrong in @attached-files?
+/analyze @attached-files and list the errors
+```
+
+In the text the AI Buddy or the command reads, `@attached-files` becomes "the attached file" (or files), and the files follow the text.
+
+- **Sent to the AI Buddy:**
+  - Text and code files go in as text.
+  - Images reach models that can read images, such as qwen3.5 or gemma3. For any other model they're left out, and the AI Buddy is told an image was there; a **⚠** above the message box says so as soon as you attach one.
+  - Any other file (PDF, Office documents, audio, video, archives, ...) is only named: the chat has no tools to read it.
+- **Sent to a command:** the workflow gets the files as an [outside app](./outside-apps) would send them. Images and text files go into the text, and any other file goes to its tools. To see an image, the workflow's LLM node needs a model that reads images.
+
+Your message keeps a copy of the files it sent, so **Rewind & resend** sends the same ones. The model gets the whole conversation with every message, so an image you sent goes with every later message too, and takes room in the context window.
 
 ## Commands
 
@@ -83,6 +104,8 @@ The same workflows can be called by other programs too. See [Calling Workflows f
 ### Suggested Commands
 
 When one of the commands fits what you asked, the AI Buddy may end its reply by suggesting it, with **Run** and **Skip** buttons. Nothing runs until you press **Run**.
+
+A suggestion can pass on files you sent with `@attached-files`, to a command whose description says it reads files (such as `/medical-analysis`). The suggestion then shows them under its **Run** line, and **Run** sends the files of your latest message that sent some, whatever is attached at that moment.
 
 ## Message Buttons
 

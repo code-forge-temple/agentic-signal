@@ -20,6 +20,9 @@ describe('mimeTypeFromExtension', () => {
         ['jpg', 'image/jpeg'],
         ['svg', 'image/svg+xml'],
         ['pdf', 'application/octet-stream'],
+        ['go', 'text/plain'],
+        ['mp4', 'application/octet-stream'],
+        ['', 'application/octet-stream'],
     ])('%s -> %s', (ext, mimeType) => {
         expect(mimeTypeFromExtension(ext)).toBe(mimeType);
     });
@@ -84,6 +87,16 @@ describe('fileDataFromBytes', () => {
         expect(fileDataFromBytes({name: 'pic.jpg', base64: 'AAAA', mimeType: 'image/jpeg'})).toMatchObject({
             content: '![pic.jpg](data:image/jpeg;base64,AAAA)', mimeType: 'image/jpeg', isToolsPayload: false,
         });
+    });
+
+    it('carries a file of any other type, audio say, as bytes for tools, never as text', () => {
+        expect(fileDataFromBytes({name: 'song.mp3', base64: btoa('ID3\u0004'), mimeType: 'audio/mpeg'})).toMatchObject({
+            content: '[Binary attachment: song.mp3]', mimeType: 'audio/mpeg', isToolsPayload: true,
+        });
+    });
+
+    it('reads a newer text type (Go) into a code block', () => {
+        expect(fileDataFromBytes({name: 'main.go', base64: btoa('package main')}).content).toBe('```go\npackage main\n```');
     });
 
     it('keeps a binary file as a placeholder for tools only, unless told otherwise', () => {

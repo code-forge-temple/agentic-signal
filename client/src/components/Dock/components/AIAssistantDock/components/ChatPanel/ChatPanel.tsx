@@ -11,7 +11,7 @@ import {ChatInput} from './components/ChatInput/ChatInput';
 import './ChatPanel.scss';
 import {buildSystemPrompt} from '../../../../../../services/buildSystemPrompt';
 import {DRAG_CANCEL_SELECTOR, ROLE} from '../../../../../../constants';
-import {ChatEntry, EMPTY_CONTEXT_USAGE} from '../../constants';
+import {ChatAttachment, ChatEntry, CommandCall, EMPTY_CONTEXT_USAGE} from '../../constants';
 import {useDraggable} from '../../../../../../hooks/useDraggable';
 import {LlmSettingsDialog} from './components/ChatHeader/components/LlmSettingsDialog';
 import {useLlmSettings} from '../../hooks/useLlmSettings';
@@ -19,17 +19,16 @@ import {getModelSettings} from '../../utils/llmSettings';
 import {contextWindowWarning, minimumContextWindow, resolveContextLimit} from '../../utils/modelContext';
 import {withModelSwitch} from '../../utils/modelSwitch';
 import {useSnackbar} from 'notistack';
-import {CommandWorkflow} from '../../../../../../workflows';
 import {useCommandWorkflows} from '../../../../../../hooks/useCommandWorkflows';
-import {chatCommandsPrompt, MESSAGE_TIME_NOTE, resolveCommand} from '../../utils/chatCommands';
+import {chatCommandsPrompt, MESSAGE_TIME_NOTE, NO_SENT_FILES_TEXT, submitAction, SubmitAction} from '../../utils/chatCommands';
+import {latestSentFiles} from '../../utils/chatAttachments';
 import {historyBefore, importFailureMessage, usedTokens, withCurrentWorkflow} from '../../utils/chatEntries';
 import {useChatModel} from '../../hooks/useChatModel';
 import {useChatConversation} from '../../hooks/useChatConversation';
 import {useChatCommand} from '../../hooks/useChatCommand';
+import {useChatAttachments} from '../../hooks/useChatAttachments';
+import {AttachmentPreviewDialog} from './components/AttachmentPreviewDialog/AttachmentPreviewDialog';
 
-
-// eslint-disable-next-line max-len
-const unknownCommandText = (command: string) => `Unknown command /${command}. Save a workflow that answers to it to your workflows folder, or type / to see the commands you can run.`;
 
 type ChatPanelProps = {
     onClose: () => void;
@@ -47,15 +46,16 @@ export const ChatPanel = ({onClose, onLoadWorkflow, getWorkflowJson}: ChatPanelP
     const {messages, setMessages, isLoading, setIsLoading, contextUsage, setContextUsage, streamReply, stopReply, dropBuffered} = conversation;
     const {runCommand, stopCommand} = useChatCommand({model: selectedModel, settingsMap, contextMap, conversation});
     const commandWorkflows = useCommandWorkflows();
+    const files = useChatAttachments(selectedModel);
     // What the instructions and a reply need, measured on the instructions themselves (they grow with every
     // node and tool): shown in the tip, and checked against the selected model's window.
     const minimumContext = useMemo(() => minimumContextWindow(buildSystemPrompt()), []);
     const chatCommands = useMemo(() => commandWorkflows.map(w => ({value: `/${w.command}`, description: w.description})), [commandWorkflows]);
 
-    const {ref: panelRef, position, onMouseDown: handleDragHandleMouseDown} = useDraggable({initialPosition: {x: 0, y: 100}, cancelSelector: DRAG_CANCEL_SELECTOR});
+    const {ref: panelRef, position, onMouseDown: handleDragHandleMouseDown} = useDraggable({initialPosition: {x: 0, y: 90}, cancelSelector: DRAG_CANCEL_SELECTOR});
 
-    const warnUnknownCommand = useCallback((command: string) => {
-        enqueueSnackbar(unknownCommandText(command), {variant: 'warning'});
+    const warn = useCallback((warning: string) => {
+        enqueueSnackbar(warning, {variant: 'warning'});
     }, [enqueueSnackbar]);
 
     const respond = useCallback(async (entries: ChatEntry[]) => {
@@ -66,51 +66,43 @@ export const ChatPanel = ({onClose, onLoadWorkflow, getWorkflowJson}: ChatPanelP
         await streamReply(entries, buildSystemPrompt() + commandsSection + MESSAGE_TIME_NOTE);
     }, [commandWorkflows, streamReply, setMessages]);
 
-    const handleSend = useCallback(async (text: string) => {
+    const handleSend = useCallback(async (text: string, files?: ChatAttachment[]) => {
         if (!text || !selectedModel || isLoading) return;
 
-        await respond([...messages, {role: ROLE.USER, content: withCurrentWorkflow(text, getWorkflowJson), sentAt: Date.now()}]);
+        await respond([...messages, {role: ROLE.USER, content: withCurrentWorkflow(text, getWorkflowJson), sentAt: Date.now(), ...(files ? {attachments: files} : {})}]);
     }, [messages, selectedModel, isLoading, getWorkflowJson, respond]);
 
     // `history`: what comes before the message, the whole chat or less when a message is resent.
-    const handleCommand = useCallback((message: string, commandWorkflow: CommandWorkflow, text: string, history: ChatEntry[] = messages) => {
-        if (selectedModel && !isLoading) void runCommand(message, commandWorkflow, text, history);
+    const handleCommand = useCallback((call: CommandCall, history: ChatEntry[] = messages) => {
+        if (selectedModel && !isLoading) void runCommand(call, history);
     }, [messages, selectedModel, isLoading, runCommand]);
 
-    const handleSubmit = useCallback((text: string): boolean => {
-        const command = resolveCommand(text, commandWorkflows);
+    const perform = useCallback((text: string, action: SubmitAction): boolean => {
+        if (action.kind === 'refuse') warn(action.warning);
+        else if (action.kind === 'send') void handleSend(text, action.files);
+        else handleCommand(action.call);
 
-        if (!command) {
-            void handleSend(text);
+        return action.kind !== 'refuse';
+    }, [warn, handleSend, handleCommand]);
 
-            return true;
-        }
+    const handleSubmit = useCallback((text: string) => perform(text, submitAction(text, files.attachments, commandWorkflows)), [perform, files.attachments, commandWorkflows]);
 
-        if (!command.workflow) {
-            warnUnknownCommand(command.command);
-
-            return false;
-        }
-
-        handleCommand(text, command.workflow, command.text);
-
-        return true;
-    }, [commandWorkflows, handleSend, warnUnknownCommand, handleCommand]);
-
-    // Running a command the AI Buddy suggested: as if the user had typed it, so it's their message in the chat.
+    // Running a command the AI Buddy suggested: as if the user had typed it, so it's their message in the chat. Its
+    // @attached-files passes on the files the conversation is about, whatever is attached now.
     const handleRunSuggestion = useCallback((message: string) => {
-        if (!isLoading) handleSubmit(message);
-    }, [isLoading, handleSubmit]);
+        if (!isLoading) perform(message, submitAction(message, latestSentFiles(messages) ?? [], commandWorkflows, NO_SENT_FILES_TEXT));
+    }, [isLoading, perform, messages, commandWorkflows]);
 
     const handleResendMessage = useCallback((index: number) => {
         const message = messages[index];
 
         if (message?.role !== ROLE.USER || !selectedModel || isLoading) return;
 
-        const command = resolveCommand(message.content, commandWorkflows);
+        // With the files it sent then, whatever is attached now.
+        const action = submitAction(message.content, message.attachments ?? [], commandWorkflows);
 
-        if (command && !command.workflow) {
-            warnUnknownCommand(command.command);
+        if (action.kind === 'refuse') {
+            warn(action.warning);
 
             return;
         }
@@ -120,9 +112,9 @@ export const ChatPanel = ({onClose, onLoadWorkflow, getWorkflowJson}: ChatPanelP
         // The old count would read high until the new reply measures it.
         setContextUsage(EMPTY_CONTEXT_USAGE);
 
-        if (command?.workflow) handleCommand(message.content, command.workflow, command.text, history);
+        if (action.kind === 'command') handleCommand(action.call, history);
         else void respond([...history, {...message, sentAt: Date.now()}]);
-    }, [messages, selectedModel, isLoading, commandWorkflows, warnUnknownCommand, setContextUsage, handleCommand, respond]);
+    }, [messages, selectedModel, isLoading, commandWorkflows, warn, setContextUsage, handleCommand, respond]);
 
     const handleSkipSuggestion = useCallback((index: number) => {
         setMessages(prev => prev.map((message, i) => i === index && message.role === ROLE.ASSISTANT ? {...message, suggestionSkipped: true} : message));
@@ -172,8 +164,9 @@ export const ChatPanel = ({onClose, onLoadWorkflow, getWorkflowJson}: ChatPanelP
         <>
             <div
                 ref={panelRef}
-                className={`chat-panel${isMinimized ? ' minimized' : ''}`}
+                className={`chat-panel${isMinimized ? ' minimized' : ''}${files.drop.isOver ? ' files-over' : ''}`}
                 onMouseDown={handleDragHandleMouseDown}
+                {...files.drop.dropHandlers}
             >
                 <ChatHeader
                     selectedModel={selectedModel}
@@ -201,6 +194,7 @@ export const ChatPanel = ({onClose, onLoadWorkflow, getWorkflowJson}: ChatPanelP
                         commands={commandWorkflows}
                         onRunSuggestion={handleRunSuggestion}
                         onSkipSuggestion={handleSkipSuggestion}
+                        onPreviewFile={files.preview.show}
                     />
                 )}
 
@@ -216,6 +210,7 @@ export const ChatPanel = ({onClose, onLoadWorkflow, getWorkflowJson}: ChatPanelP
                             limitSource: resolvedContext.source,
                             hasModel: !!selectedModel,
                         }}
+                        attachments={files.input}
                     />
                 )}
             </div>
@@ -231,6 +226,7 @@ export const ChatPanel = ({onClose, onLoadWorkflow, getWorkflowJson}: ChatPanelP
                 model={selectedModel}
                 onClose={() => setSettingsOpen(false)}
             />
+            <AttachmentPreviewDialog file={files.preview.file} onClose={files.preview.close} />
         </>
     );
 };

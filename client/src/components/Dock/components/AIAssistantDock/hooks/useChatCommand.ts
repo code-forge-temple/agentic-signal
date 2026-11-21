@@ -8,8 +8,9 @@ import {useCallback, useRef} from 'react';
 import {ROLE} from '../../../../../constants';
 import {NodeEnvelope} from '../../../../../types/workflow';
 import {CommandError} from '../../../../../services/commandRouter';
-import {CommandWorkflow, withDefaultModel} from '../../../../../workflows';
-import {AI_ASSISTANT_TITLE, ChatEntry, ChatMessage} from '../constants';
+import {withDefaultModel} from '../../../../../workflows';
+import {AI_ASSISTANT_TITLE, ChatEntry, ChatMessage, CommandCall} from '../constants';
+import {commandInput} from '../utils/chatAttachments';
 import {DEFAULT_CONTEXT_WINDOW, getModelSettings, LlmSettingsMap} from '../utils/llmSettings';
 import {ModelContextMap, resolveContextLimit} from '../utils/modelContext';
 import {commandFailureText, commandReplySystemPrompt, commandResultsLabel, commandResultsMessage, MESSAGE_TIME_NOTE} from '../utils/chatCommands';
@@ -31,8 +32,8 @@ export function useChatCommand ({model, settingsMap, contextMap, conversation}: 
     const {setMessages, setIsLoading, replaceReply, streamReply} = conversation;
 
     // `history`: what comes before the message, the whole chat or less when a message is resent.
-    const runCommand = useCallback(async (message: string, {command, description, workflow}: CommandWorkflow, text: string, history: ChatEntry[]) => {
-        const userMessage: ChatMessage = {role: ROLE.USER, content: message, sentAt: Date.now()};
+    const runCommand = useCallback(async ({message, workflow: {command, description, workflow}, text, attachments}: CommandCall, history: ChatEntry[]) => {
+        const userMessage: ChatMessage = {role: ROLE.USER, content: message, sentAt: Date.now(), ...(attachments ? {attachments} : {})};
         const asked = [...history, userMessage];
 
         setMessages([...asked, {role: ROLE.ASSISTANT, content: `Running **/${command}** on the ${AI_ASSISTANT_TITLE} layer…`, runningCommand: command}]);
@@ -43,7 +44,7 @@ export function useChatCommand ({model, settingsMap, contextMap, conversation}: 
         let result: NodeEnvelope;
 
         try {
-            result = await run(command, withDefaultModel(workflow, model), {payload: text});
+            result = await run(command, withDefaultModel(workflow, model), commandInput(text, attachments));
         } catch (error) {
             setIsLoading(false);
 

@@ -22,6 +22,7 @@ export const NODE_PORT_COLORS = {
 export const AI_ASSISTANT_KEYWORDS = {
     PREPARE_WORKFLOW: "@prepare-workflow",
     CURRENT_WORKFLOW: "@current-workflow",
+    ATTACHED_FILES: "@attached-files",
 } as const;
 
 export const ROLE = {

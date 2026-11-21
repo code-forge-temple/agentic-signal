@@ -16,7 +16,8 @@ import {NodeEnvelope} from '../../../../../types/workflow';
 import {CommandError} from '../../../../../services/commandRouter';
 import {CommandWorkflow, withDefaultModel} from '../../../../../workflows';
 import {ROLE} from '../../../../../constants';
-import {AI_ASSISTANT_TITLE, ChatEntry, ChatMessage} from '../constants';
+import {AI_ASSISTANT_TITLE, ChatAttachment, ChatEntry, ChatMessage} from '../constants';
+import {commandInput} from '../utils/chatAttachments';
 import {LlmSettingsMap} from '../utils/llmSettings';
 import {ModelContextMap} from '../utils/modelContext';
 import {commandFailureText, commandReplySystemPrompt, commandResultsLabel, MESSAGE_TIME_NOTE} from '../utils/chatCommands';
@@ -71,7 +72,7 @@ type Chat = ReturnType<typeof renderChat>['result'];
 function startCommand (result: Chat): Promise<void> {
     let running: Promise<void> = Promise.resolve();
 
-    act(() => { running = result.current.runCommand('/research cats', RESEARCH, 'cats', HISTORY); });
+    act(() => { running = result.current.runCommand({message: '/research cats', workflow: RESEARCH, text: 'cats'}, HISTORY); });
 
     return running;
 }
@@ -115,6 +116,25 @@ describe('useChatCommand', () => {
         expect(reply.commandResults?.content).toContain('cats purr');
         expect(asked[0][0].content).toBe(commandReplySystemPrompt('research', RESEARCH.description, 'cats') + MESSAGE_TIME_NOTE);
         expect(result.current.isLoading).toBe(false);
+    });
+
+    it('sends the workflow the files, as an outside app would, and the AI Buddy sees them with the message', async () => {
+        const files: ChatAttachment[] = [{name: 'chart.png', base64: 'iVBORw0KGgo=', mimeType: 'image/png'}];
+        const call = {message: '/research @attached-files', workflow: RESEARCH, text: 'the attached file', attachments: files};
+
+        layer.run.mockResolvedValue({payload: 'a bar chart of sales'});
+        LlmService.getInstance().fetchModelReadsImages = async () => ({success: true, readsImages: true});
+
+        const asked = ollamaReplies('It shows sales.');
+        const {result} = renderChat();
+        let running: Promise<void> = Promise.resolve();
+
+        act(() => { running = result.current.runCommand(call, HISTORY); });
+        await act(() => running);
+
+        expect(layer.run).toHaveBeenCalledWith('research', withDefaultModel(RESEARCH.workflow, MODEL), commandInput('the attached file', files));
+        expect(result.current.messages[2]).toMatchObject({role: ROLE.USER, content: '/research @attached-files', attachments: files});
+        expect(asked[0].some(message => message.content.includes('data:image/png;base64,iVBORw0KGgo='))).toBe(true);
     });
 
     it('puts what went wrong in the status line\'s place when the run fails', async () => {

@@ -22,6 +22,9 @@ export interface LlmProvider {
 
     /** The model's trained context length; null when the server doesn't say. */
     contextLength (model: string): Promise<number | null>;
+
+    /** Whether the model reads images; null when the server doesn't say. */
+    readsImages (model: string): Promise<boolean | null>;
 }
 
 /** Downloading and deleting models, for a provider whose server does it (Ollama does). */

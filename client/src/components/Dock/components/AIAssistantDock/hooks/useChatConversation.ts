@@ -6,13 +6,13 @@
 
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {LlmService} from '../../../../../services/llm/llmService';
-import {FetchAiResponseSuccess, Message, MessageRole, StreamAiResponse} from '../../../../../services/llm/types';
+import {FetchAiResponseSuccess, StreamAiResponse} from '../../../../../services/llm/types';
 import {ROLE} from '../../../../../constants';
 import {useStreamThrottle} from '../../../../../hooks/useStreamThrottle';
 import {ChatEntry, ChatMessage, ContextUsage, EMPTY_CONTEXT_USAGE} from '../constants';
 import {LlmSettingsMap} from '../utils/llmSettings';
 import {streamOptionsFor} from '../utils/modelContext';
-import {toModelMessages} from '../utils/chatCommands';
+import {chatModelMessages} from '../utils/modelMessages';
 import {contextUsageOf, withReplyReplaced, withReplyText} from '../utils/chatEntries';
 
 
@@ -67,11 +67,11 @@ export function useChatConversation ({model, settingsMap}: {model: string; setti
         cancel();
         setIsLoading(true);
 
-        const ollamaMessages: Message[] = [{role: MessageRole.SYSTEM, content: systemPrompt}, ...toModelMessages([...conversation, reply])];
-
         setMessages(prev => [...prev, reply]);
 
         try {
+            const ollamaMessages = await chatModelMessages([...conversation, reply], systemPrompt, model);
+
             for await (const chunk of LlmService.getInstance().streamAIResponse(ollamaMessages, model, streamOptionsFor(settingsMap, model), controller.signal)) {
                 // A newer reply took over.
                 if (!isCurrent()) {

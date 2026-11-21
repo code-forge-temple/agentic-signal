@@ -1173,6 +1173,34 @@ describe('LlmService.fetchModelContextLength', () => {
     });
 });
 
+describe('LlmService.fetchModelReadsImages', () => {
+    const showing = (capabilities: string[] | undefined) => ({show: async () => ({capabilities})});
+
+    it('says yes for a model with vision', async () => {
+        const {service} = mockOllamaClient(showing(['completion', 'vision']));
+
+        expect(await service.fetchModelReadsImages('m')).toEqual({success: true, readsImages: true});
+    });
+
+    it('says no for a model without it', async () => {
+        const {service} = mockOllamaClient(showing(['completion', 'tools']));
+
+        expect(await service.fetchModelReadsImages('m')).toEqual({success: true, readsImages: false});
+    });
+
+    it("doesn't know when Ollama sends no capabilities (older versions)", async () => {
+        const {service} = mockOllamaClient(showing(undefined));
+
+        expect(await service.fetchModelReadsImages('m')).toEqual({success: true, readsImages: null});
+    });
+
+    it('fails when show() throws', async () => {
+        const {service} = mockOllamaClient({show: async () => { throw new Error('host unreachable'); }});
+
+        expect(await service.fetchModelReadsImages('m')).toEqual({success: false, error: 'host unreachable'});
+    });
+});
+
 describe('LlmService.pullModel', () => {
     it('yields only when progress increases, and stops at 100', async () => {
         const {service} = mockOllamaClient({

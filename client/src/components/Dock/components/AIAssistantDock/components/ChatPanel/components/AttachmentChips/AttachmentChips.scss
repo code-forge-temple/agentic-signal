@@ -1,0 +1,21 @@
+.attachment-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+
+    .attachment-chip {
+        max-width: 220px;
+        color: #fff;
+        border-color: rgba(255, 255, 255, 0.35);
+
+        .MuiChip-deleteIcon {
+            // Its size whatever the name's length: a long name is cut short instead.
+            flex-shrink: 0;
+            color: rgba(255, 255, 255, 0.7);
+
+            &:hover {
+                color: #fff;
+            }
+        }
+    }
+}

@@ -11,6 +11,8 @@ import {
     extractQueryFromMarkdown,
     fencedCode,
     fileExtension,
+    fileExtensionToCodeBlockLang,
+    fileKind,
     markdownFilePrefix,
     markdownImageFilePrefix,
     mayChangeRagCollection,
@@ -65,6 +67,29 @@ describe('fileExtension', () => {
         expect(fileExtension('.env')).toBe('env');
 
         for (const name of ['pdf', 'Makefile', 'trailing.', '']) expect(fileExtension(name), name).toBe('');
+    });
+});
+
+describe('fileKind', () => {
+    it('reads the known text types as text, the newer ones too', () => {
+        for (const ext of ['md', 'ts', 'csv', 'env', 'go', 'rs', 'php', 'rb', 'jsx', 'toml', 'tsv', 'htm', 'gitignore']) expect(fileKind(ext), ext).toBe('text');
+    });
+
+    it('reads images as images', () => {
+        for (const ext of ['png', 'jpg', 'webp', 'svg']) expect(fileKind(ext), ext).toBe('image');
+    });
+
+    it('carries every other file as bytes: Office, audio, video, programs, no extension, odd names', () => {
+        for (const ext of ['pdf', 'docx', 'zip', 'mp3', 'mp4', 'exe', '', 'constructor', 'toString']) expect(fileKind(ext), ext).toBe('binary');
+    });
+});
+
+describe('fileExtensionToCodeBlockLang', () => {
+    it('names the code block language of a text type, and none for anything else', () => {
+        expect(fileExtensionToCodeBlockLang('RS')).toBe('rust');
+        expect(fileExtensionToCodeBlockLang('htm')).toBe('html');
+        expect(fileExtensionToCodeBlockLang('mp4')).toBe('');
+        expect(fileExtensionToCodeBlockLang('constructor')).toBe('');
     });
 });
 

@@ -1,4 +1,4 @@
-import {CODE_BLOCK_LANG_BY_EXTENSION, DEFAULT_RAG_COLLECTION} from "./constants.ts";
+import {CODE_BLOCK_LANG_BY_EXTENSION, DEFAULT_RAG_COLLECTION, IMAGE_FILE_EXTENSIONS} from "./constants.ts";
 
 
 export const EXTRACTION_TYPE = {
@@ -131,8 +131,23 @@ export const isObject = (value: unknown): value is Record<string, unknown> => {
     return typeof value === "object" && value !== null;
 }
 
+// A Map, so that "constructor" and the like are just unknown extensions.
+const CODE_BLOCK_LANG = new Map(Object.entries(CODE_BLOCK_LANG_BY_EXTENSION));
+
 export const fileExtensionToCodeBlockLang = (extension: string | undefined): string => {
-    return CODE_BLOCK_LANG_BY_EXTENSION[extension?.toLowerCase() || ''] ?? '';
+    return CODE_BLOCK_LANG.get(extension?.toLowerCase() || '') ?? '';
+};
+
+/**
+ * How the app carries a file, by its extension: a text file in a code block, an image as an image, and any other
+ * file as its bytes, for tools (a model sees only its name).
+ */
+export type FileKind = "text" | "image" | "binary";
+
+export const fileKind = (extension: string): FileKind => {
+    if (IMAGE_FILE_EXTENSIONS.has(extension)) return "image";
+
+    return CODE_BLOCK_LANG.has(extension) ? "text" : "binary";
 };
 
 export const arrayBufferToBase64 = (buffer: ArrayBuffer): string => {

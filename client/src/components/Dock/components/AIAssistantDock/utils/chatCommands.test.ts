@@ -12,12 +12,19 @@ import {
     commandResultsMessage,
     formatUtcOffset,
     messageTimeStamp,
+    NO_ATTACHMENTS_TEXT,
     parseCommandMessage,
     parseCommandSuggestion,
     resolveCommand,
+    submitAction,
     toModelMessages,
 } from './chatCommands';
+import {messageWithAttachments} from './chatAttachments';
 import {CommandError} from '../../../../../services/commandRouter';
+import {ChatAttachment} from '../constants';
+
+
+const IMAGE: ChatAttachment = {name: 'chart.png', base64: 'iVBORw0KGgo=', mimeType: 'image/png'};
 
 
 describe('parseCommandMessage', () => {
@@ -67,6 +74,11 @@ describe('commandReplySystemPrompt', () => {
     it('names the request it answers, so an earlier question in the chat isn\'t taken for it', () => {
         expect(commandReplySystemPrompt('research', '', 'universal basic income')).toContain('for the user\'s request "/research universal basic income"');
         expect(commandReplySystemPrompt('research', '', 'universal basic income')).toContain('Answer that request from it');
+    });
+
+    it('keeps the answer to the result: the workflow read the attached files, the AI Buddy mustn\'t read them itself', () => {
+        expect(commandReplySystemPrompt('medical-analysis', '', 'the attached file')).toContain('Use only that result');
+        expect(commandReplySystemPrompt('medical-analysis', '', 'the attached file')).toContain('don\'t read them yourself, even if you can see them');
     });
 
     it('leaves the description and the text out when there are none', () => {
@@ -144,6 +156,63 @@ describe('toModelMessages', () => {
             {role: 'assistant', content: 'Christmas Eve is next.'},
         ]);
     });
+
+    it('follows a message\'s text with the files it sent, after the stamp', () => {
+        const sentAt = new Date(2026, 10, 1, 14, 3).getTime();
+        const [message] = toModelMessages([{role: 'user', content: 'what is @attached-files?', sentAt, attachments: [IMAGE]}]);
+
+        expect(message.content).toBe(`${messageTimeStamp(sentAt)} ${messageWithAttachments('what is @attached-files?', [IMAGE], true)}`);
+        expect(message.content).toContain('what is the attached file?');
+        expect(message.content).toContain('data:image/png;base64,');
+    });
+
+    it('leaves images out for a model that can\'t read them', () => {
+        const [message] = toModelMessages([{role: 'user', content: '@attached-files', attachments: [IMAGE]}], {readsImages: false});
+
+        expect(message.content).not.toContain('data:image');
+        expect(message.content).toContain('[Left out: the model in use can\'t read images.]');
+    });
+});
+
+describe('submitAction', () => {
+    const RESEARCH = {command: 'research', description: 'Looks things up', workflow: {}};
+
+    it('sends an ordinary message to the AI Buddy, without the attached files', () => {
+        expect(submitAction('hi there', [IMAGE], [RESEARCH])).toEqual({kind: 'send'});
+    });
+
+    it('sends a copy of the attached files with a message that has @attached-files', () => {
+        expect(submitAction('what is @attached-files?', [IMAGE], [RESEARCH])).toEqual({kind: 'send', files: [IMAGE]});
+    });
+
+    it('refuses @attached-files with no files attached, before anything else', () => {
+        expect(submitAction('/nosuch @attached-files', [], [RESEARCH])).toEqual({kind: 'refuse', warning: NO_ATTACHMENTS_TEXT});
+    });
+
+    it('runs a command, with the files and the keyword read out in its text', () => {
+        expect(submitAction('/research @attached-files origins', [IMAGE], [RESEARCH])).toEqual({
+            kind: 'command',
+            call: {message: '/research @attached-files origins', workflow: RESEARCH, text: 'the attached file origins', attachments: [IMAGE]},
+        });
+    });
+
+    it('runs a command without files as before', () => {
+        expect(submitAction('/research bees', [IMAGE], [RESEARCH])).toEqual({
+            kind: 'command',
+            call: {message: '/research bees', workflow: RESEARCH, text: 'bees'},
+        });
+    });
+
+    it('refuses with the warning given: a suggestion has its own', () => {
+        expect(submitAction('/research @attached-files', [], [RESEARCH], 'none sent')).toEqual({kind: 'refuse', warning: 'none sent'});
+    });
+
+    it('refuses a command no workflow answers to', () => {
+        const action = submitAction('/nosuch thing', [], [RESEARCH]);
+
+        expect(action.kind).toBe('refuse');
+        expect(action.kind === 'refuse' && action.warning).toMatch(/^Unknown command \/nosuch\./);
+    });
 });
 
 describe('messageTimeStamp', () => {
@@ -194,6 +263,12 @@ describe('chatCommandsPrompt', () => {
     it('asks for the answer first, then at most one suggestion, in a command block at the end', () => {
         expect(prompt).toContain('Answer first from what you have');
         expect(prompt).toContain('Suggest at most one, as the very last thing in the reply');
+    });
+
+    it('says how to pass the user\'s files on, and only to a command whose description says it reads files', () => {
+        expect(prompt).toContain('write @attached-files in its input where you refer to them');
+        expect(prompt).toContain('a command whose description says it reads files');
+        expect(prompt).toContain('Never write it for any other command.');
         expect(prompt).toContain('```command\n/research universal basic income and AI-driven job displacement\n```');
     });
 });

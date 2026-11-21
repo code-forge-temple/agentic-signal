@@ -4,10 +4,13 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
+import {AI_ASSISTANT_KEYWORDS} from "../../../../../constants";
 import {NodeEnvelope} from "../../../../../types/workflow";
 import {Message, MessageRole} from "../../../../../services/llm/types";
 import {CommandError} from "../../../../../services/commandRouter";
-import {AI_ASSISTANT_TITLE, ChatEntry, NOTICE_ROLE} from "../constants";
+import type {CommandWorkflow} from "../../../../../workflows";
+import {AI_ASSISTANT_TITLE, ChatAttachment, ChatEntry, ChatMessage, CommandCall, NOTICE_ROLE} from "../constants";
+import {attachmentsFor, messageWithAttachments, withAttachedFilesNamed} from "./chatAttachments";
 import {errorMessage} from "@shared/utils";
 
 
@@ -42,6 +45,7 @@ ${list}
 
 - Suggest one when the user asks for something the conversation can't fully answer: a new angle or aspect of a topic, a comparison with something earlier results didn't cover, a different place, or more recent information. Answer first from what you have, saying what it doesn't cover, then suggest the command that would find out. Don't stretch earlier results to a question they weren't about, and don't present your own memory as if it had been looked up.
 - Don't suggest one when the question is about the conversation itself (summarising or explaining earlier results, rewording an answer) or about this app and its workflows, nor to build or change a workflow.
+- The user's messages may come with files: sections after their text headed ### File name "…" or ### Image N (file name …) attached. To pass those files to a command whose description says it reads files (images, documents…), write ${AI_ASSISTANT_KEYWORDS.ATTACHED_FILES} in its input where you refer to them, for example: what does ${AI_ASSISTANT_KEYWORDS.ATTACHED_FILES} show? Never write it for any other command.
 - Suggest at most one, as the very last thing in the reply, in exactly this form: the command and its input on one line, the input a complete request worded from the conversation (for research, the topic together with the angle asked about).
 
 ${fence}${COMMAND_SUGGESTION_LANGUAGE}
@@ -100,7 +104,7 @@ export function commandReplySystemPrompt (command: string, description: string, 
     const request = [`/${command}`, text].filter(Boolean).join(" ");
 
     // eslint-disable-next-line max-len
-    return `You are ${AI_ASSISTANT_TITLE}. You ran the workflow /${command}${what} for the user's request "${request}", and its result is in the last message. Answer that request from it: clear and well structured, in Markdown, keeping any sources (with their URLs) the result cites. Say nothing the result doesn't support.`;
+    return `You are ${AI_ASSISTANT_TITLE}. You ran the workflow /${command}${what} for the user's request "${request}", and its result is in the last message. Answer that request from it: clear and well structured, in Markdown, keeping any sources (with their URLs) the result cites. Say nothing the result doesn't support. Use only that result: the workflow has already read any files the user attached, so don't read them yourself, even if you can see them.`;
 }
 
 /** The workflow's result as the message the AI Buddy's model reads, cut to fit a `contextLimit`-token window. */
@@ -145,17 +149,64 @@ export function messageTimeStamp (sentAt: number): string {
 // eslint-disable-next-line max-len
 export const MESSAGE_TIME_NOTE = "\n\nEach user message starts with when it was sent, in the user's time zone, for example [Sun 1 Nov 2026, 14:03 GMT-5]. The stamp on the latest message is the current date and time: trust it over anything you remember. Use it for dates and times such as today, tomorrow, this weekend or this year, and for how long ago something was said. Don't repeat it in your replies.";
 
+/** A message's text as the model reads it: stamped with when the user sent it, followed by the files it sent. */
+function modelContent (message: ChatMessage, readsImages: boolean): string {
+    const content = message.attachments ? messageWithAttachments(message.content, message.attachments, readsImages) : message.content;
+
+    return message.sentAt === undefined ? content : `${messageTimeStamp(message.sentAt)} ${content}`;
+}
+
 /**
- * The chat as the model reads it: the user's messages stamped with when they were sent, a command reply's
- * results as a user message just before the reply, and notices (a model switch) left out. A stamp never
- * changes once written, so earlier messages read the same on every request.
+ * The chat as the model reads it: the user's messages stamped with when they were sent and followed by their files
+ * (images only for a model that `readsImages`), a command reply's results as a user message just before the reply,
+ * and notices (a model switch) left out. A stamp never changes once written, so earlier messages read the same on
+ * every request.
  */
-export function toModelMessages (messages: ChatEntry[]): Message[] {
+export function toModelMessages (messages: ChatEntry[], {readsImages = true}: {readsImages?: boolean} = {}): Message[] {
     return messages.flatMap((message): Message[] => message.role === NOTICE_ROLE ? [] : [
         ...(message.commandResults ? [{role: MessageRole.USER, content: message.commandResults.content}] : []),
         // A reply still to come (or one that never got any text) has nothing for the model yet.
-        ...(message.content
-            ? [{role: message.role, content: message.sentAt === undefined ? message.content : `${messageTimeStamp(message.sentAt)} ${message.content}`}]
-            : []),
+        ...(message.content ? [{role: message.role, content: modelContent(message, readsImages)}] : []),
     ]);
+}
+
+/**
+ * A /command to run from the chat. With files, @attached-files in its text reads "the attached file(s)", and the
+ * files follow the text in the workflow's input.
+ */
+const commandCall = (message: string, {workflow, text}: {workflow: CommandWorkflow; text: string}, attachments?: ChatAttachment[]): CommandCall =>
+    ({message, workflow, text: attachments ? withAttachedFilesNamed(text, attachments.length) : text, ...(attachments ? {attachments} : {})});
+
+// eslint-disable-next-line max-len
+const unknownCommandText = (command: string) => `Unknown command /${command}. Save a workflow that answers to it to your workflows folder, or type / to see the commands you can run.`;
+
+// eslint-disable-next-line max-len
+export const NO_ATTACHMENTS_TEXT = "No files are attached for @attached-files to send. Attach some with the paperclip (or paste or drop them here), or take @attached-files out of the message.";
+
+/** Why a suggested command with @attached-files can't run: it passes on files a message sent, and none did. */
+export const NO_SENT_FILES_TEXT = "No message in this chat sent files for @attached-files to pass on to the command.";
+
+/** What a message from the chat does: refused (and why), sent to the AI Buddy (with its files), or a /command run. */
+export type SubmitAction =
+    | {kind: "refuse"; warning: string}
+    | {kind: "send"; files?: ChatAttachment[]}
+    | {kind: "command"; call: CommandCall};
+
+/**
+ * What `text` does, given the files `attached` and the commands' `workflows`. A message with @attached-files sends a
+ * copy of the attached files, and is refused with `noFilesWarning` when there are none; a /command no workflow
+ * answers to is refused.
+ */
+export function submitAction (text: string, attached: ChatAttachment[], workflows: CommandWorkflow[], noFilesWarning = NO_ATTACHMENTS_TEXT): SubmitAction {
+    const files = attachmentsFor(text, attached);
+
+    if (files?.length === 0) return {kind: "refuse", warning: noFilesWarning};
+
+    const command = resolveCommand(text, workflows);
+
+    if (!command) return {kind: "send", ...(files ? {files} : {})};
+
+    if (!command.workflow) return {kind: "refuse", warning: unknownCommandText(command.command)};
+
+    return {kind: "command", call: commandCall(text, {workflow: command.workflow, text: command.text}, files)};
 }

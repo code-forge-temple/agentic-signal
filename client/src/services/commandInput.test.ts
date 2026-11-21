@@ -50,4 +50,10 @@ describe('commandInputEnvelope', () => {
     it('names a file whose base64 isn\'t', () => {
         expect(() => commandInputEnvelope(markdown('hi', [{name: 'cv.pdf', base64: 'not base64!'}]))).toThrow('File "cv.pdf": its base64 isn\'t valid.');
     });
+
+    it('sends a file of a type it doesn\'t read (audio, video, ...) to the tools, never decoding it into the text', () => {
+        const song = {name: 'song.mp3', base64: btoa('ID3\u0004\u0000'), mimeType: 'audio/mpeg'};
+
+        expect(commandInputEnvelope(markdown('hi', [song]))).toEqual({payload: 'hi', toolsPayload: [song]});
+    });
 });

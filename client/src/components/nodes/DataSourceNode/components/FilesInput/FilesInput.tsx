@@ -13,8 +13,7 @@ import {Attachment} from 'iconoir-react';
 import './FilesInput.scss';
 import {useRef, useState} from 'react';
 import {FileData, MarkdownAndFilesDataSource} from '../../types/workflow';
-import {SUPPORTED_FILE_EXTENSIONS} from '@shared/constants';
-import {arrayBufferToBase64} from '@shared/utils';
+import {readFileBytes} from '../../../../../utils/files';
 import {fileDataFromBytes} from '../../utils';
 import {useDebouncedReport, useWheelScrollsTabs} from './hooks';
 import {tabAfterRemoval} from './utils';
@@ -47,31 +46,19 @@ export const FilesInput = ({value, onChange}: FilesInputProps) => {
         setAttachedFiles(prev => prev.filter((_, i) => i !== idx));
     };
 
-    const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        const files = event.target.files;
+    const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        // Copied before the input is emptied, which empties its file list too.
+        const files = Array.from(event.target.files ?? []);
 
-        if (!files) return;
-
-        if (files.length > 0) {
-            for (let i = 0; i < files.length; i++) {
-                const file = files[i];
-                const reader = new FileReader();
-
-                // Every file as bytes, so base64 is always there whatever the tools-only toggle says; the
-                // stored form comes from the converter Workflow Input uses for files sent from outside.
-                reader.onload = (e) => {
-                    const base64 = arrayBufferToBase64(e.target?.result as ArrayBuffer);
-                    const fileData = fileDataFromBytes({name: file.name, base64, mimeType: file.type || undefined});
-
-                    setAttachedFiles((prevFiles) => [...prevFiles, fileData]);
-                };
-                reader.readAsArrayBuffer(file);
-            }
-
-            if (fileInputRef.current) {
-                fileInputRef.current.value = "";
-            }
+        if (fileInputRef.current) {
+            fileInputRef.current.value = "";
         }
+
+        // Every file as bytes, so base64 is always there whatever the tools-only toggle says; the stored form
+        // comes from the converter Workflow Input uses for files sent from outside. Added in the order picked.
+        const read = await Promise.all(files.map(readFileBytes));
+
+        setAttachedFiles((prevFiles) => [...prevFiles, ...read.map(fileDataFromBytes)]);
     };
 
     return (
@@ -103,9 +90,8 @@ export const FilesInput = ({value, onChange}: FilesInputProps) => {
                     ref={fileInputRef}
                     type="file"
                     multiple
-                    accept={Array.from(SUPPORTED_FILE_EXTENSIONS).map(ext => `.${ext}`).join(',')}
                     style={{display: "none"}}
-                    onChange={handleFileChange}
+                    onChange={(event) => void handleFileChange(event)}
                 />
             </Box>
             {/* Tab 0: User Input, Tabs 1+: Attached Files */}

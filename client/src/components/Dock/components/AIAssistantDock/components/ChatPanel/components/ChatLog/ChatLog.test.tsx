@@ -57,6 +57,7 @@ const props = (overrides: Partial<ComponentProps<typeof ChatLog>> = {}): Compone
     commands: [],
     onRunSuggestion: vi.fn(),
     onSkipSuggestion: vi.fn(),
+    onPreviewFile: vi.fn(),
     ...overrides,
 });
 
@@ -161,5 +162,41 @@ describe('ChatLog', () => {
         rerender(<ChatLog {...props({messages, isLoading: false})} />);
 
         expect(screen.queryByRole('button', {name: 'Load Workflow'})).not.toBeNull();
+    });
+});
+
+describe('ChatLog command suggestions', () => {
+    const XRAY = {name: 'chest.png', base64: 'iVBORw0KGgo=', mimeType: 'image/png'};
+    const suggesting = (line: string) => `Here is what I can see.\n\n\`\`\`command\n${line}\n\`\`\`\n`;
+    const chat = (line: string): ChatEntry[] => [
+        {role: ROLE.USER, content: 'is @attached-files all right?', attachments: [XRAY]},
+        {role: ROLE.ASSISTANT, content: suggesting(line)},
+    ];
+    const suggestedFiles = () => Array.from(document.querySelectorAll('.chat-log-suggestion .attachment-chip')).map(chip => chip.textContent);
+
+    afterEach(() => {
+        cleanup();
+    });
+
+    it('names the files a suggestion with @attached-files passes on: those the latest message to send any sent', async () => {
+        const onRunSuggestion = vi.fn();
+
+        render(<ChatLog {...props({commands: [{command: 'medical-analysis'}], onRunSuggestion, messages: chat('/medical-analysis does @attached-files show any issues?')})} />);
+
+        fireEvent.click(await screen.findByRole('button', {name: 'Run'}));
+
+        expect(suggestedFiles()).toEqual(['chest.png']);
+        // A suggestion that asks a question gets no second question mark.
+        expect(document.querySelector('.chat-log-suggestion p')?.textContent).toBe('Run /medical-analysis: does @attached-files show any issues?');
+
+        expect(onRunSuggestion).toHaveBeenCalledWith('/medical-analysis does @attached-files show any issues?');
+    });
+
+    it('names none for a suggestion without @attached-files', async () => {
+        render(<ChatLog {...props({commands: [{command: 'medical-analysis'}], messages: chat('/medical-analysis what is a pneumothorax?')})} />);
+
+        await screen.findByRole('button', {name: 'Run'});
+
+        expect(suggestedFiles()).toEqual([]);
     });
 });

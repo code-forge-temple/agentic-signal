@@ -4,9 +4,10 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {BINARY_FILE_EXTENSIONS, IMAGE_FILE_EXTENSIONS, TRIPLE_BACKTICK} from "@shared/constants";
+import {IMAGE_FILE_EXTENSIONS, TRIPLE_BACKTICK} from "@shared/constants";
 import {arrayBufferToBase64,
     fileExtension,
+    fileKind,
     extractFromMarkdown,
     EXTRACTION_TYPE,
     fencedCode,
@@ -21,9 +22,11 @@ import {DATA_SOURCE_TYPES, DataSourceNodeData, FileData, MarkdownAndFilesDataSou
 const IMAGE_MIME_SUBTYPES: Partial<Record<string, string>> = {jpg: "jpeg", svg: "svg+xml"};
 
 export const mimeTypeFromExtension = (ext: string): string => {
-    if (IMAGE_FILE_EXTENSIONS.has(ext)) return `image/${IMAGE_MIME_SUBTYPES[ext] ?? ext}`;
+    const kind = fileKind(ext);
 
-    if (BINARY_FILE_EXTENSIONS.has(ext)) return "application/octet-stream";
+    if (kind === "image") return `image/${IMAGE_MIME_SUBTYPES[ext] ?? ext}`;
+
+    if (kind === "binary") return "application/octet-stream";
 
     return ext === "csv" ? "text/csv" : "text/plain";
 };
@@ -60,7 +63,7 @@ export const fileBase64 = (file: FileData, ext: string): string | undefined => {
         return extractFromMarkdown(file.content, EXTRACTION_TYPE.IMAGE)[0]?.split(",")[1];
     }
 
-    if (BINARY_FILE_EXTENSIONS.has(ext)) return undefined;
+    if (fileKind(ext) === "binary") return undefined;
 
     return arrayBufferToBase64(new TextEncoder().encode(fileText(file.content) ?? file.content).buffer);
 };
@@ -72,7 +75,7 @@ const base64ToBytes = (base64: string): Uint8Array => Uint8Array.from(atob(base6
 
 /**
  * A file, given as its bytes, the way Data Source keeps an attached one: an image as a Markdown image, a
- * text file as a code block, a binary file (PDF, DOCX, …) as a placeholder and sent to tools only unless
+ * text file as a code block, any other file (PDF, DOCX, audio, …) as a placeholder and sent to tools only unless
  * `isToolsPayload` says otherwise. Throws when `base64` isn't base64.
  */
 export const fileDataFromBytes = (
@@ -80,7 +83,7 @@ export const fileDataFromBytes = (
 ): FileData => {
     const ext = fileExtension(name);
     const type = mimeType || mimeTypeFromExtension(ext);
-    const isBinary = BINARY_FILE_EXTENSIONS.has(ext);
+    const isBinary = fileKind(ext) === "binary";
     // Decoded even when only the bytes are kept, so bad base64 is caught here rather than by a tool later.
     const bytes = base64ToBytes(base64);
     const content = IMAGE_FILE_EXTENSIONS.has(ext)
@@ -140,7 +143,7 @@ function markdownFiles (files: FileData[]): {text: string; tools: AttachedFile[]
         const ext = fileExtension(file.name);
 
         // isToolsPayload=undefined means infer from extension (backward compat with saved workflows)
-        if (file.isToolsPayload ?? BINARY_FILE_EXTENSIONS.has(ext)) {
+        if (file.isToolsPayload ?? fileKind(ext) === "binary") {
             const base64 = fileBase64(file, ext);
 
             if (base64 === undefined) filesWithoutData.push(file.name);

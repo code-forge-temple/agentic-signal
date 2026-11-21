@@ -40,12 +40,13 @@
     }
 
     /* Capped so a long model name ellipsizes (MUI already truncates the selected value)
-       instead of stretching the select and pushing the rest of the header out of line. */
+       instead of stretching the select and pushing the rest of the header out of line: in the
+       500px panel, the title and the window buttons need what's left beside it. */
     .model-select-wrapper {
         display: flex;
         align-items: center;
-        min-width: 200px;
-        max-width: 300px;
+        min-width: 160px;
+        max-width: 200px;
     }
 
     /* As wide as the settings button on the select's other side: a small IconButton is a 27px icon

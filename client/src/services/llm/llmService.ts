@@ -9,6 +9,7 @@ import {
     FetchAiParams,
     FetchAiResponse,
     FetchModelContextLengthResponse,
+    FetchModelReadsImagesResponse,
     FetchModelResponse,
     FetchModelsResponse,
     Message,
@@ -119,6 +120,15 @@ export class LlmService {
                 success: false,
                 error: errorMessage(error)
             };
+        }
+    };
+
+    /** Whether the model reads images; null when the server doesn't say. */
+    fetchModelReadsImages = async (model: string): Promise<FetchModelReadsImagesResponse> => {
+        try {
+            return {success: true, readsImages: await this.provider.readsImages(model)};
+        } catch (error) {
+            return {success: false, error: errorMessage(error)};
         }
     };
 

@@ -5,16 +5,17 @@
  ************************************************************************/
 
 import {memo, ReactNode, useCallback} from 'react';
-import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import {Import} from 'iconoir-react';
 import {sanitizeJsonInput} from '../../../../../../../../nodes/ToolNode/tools/utils/sanitize';
 import {ROLE} from '../../../../../../../../../constants';
-import {ChatMessage} from '../../../../../constants';
+import {ChatAttachment, ChatMessage} from '../../../../../constants';
 import {parseCommandSuggestion} from '../../../../../utils/chatCommands';
+import {attachmentsFor} from '../../../../../utils/chatAttachments';
 import {findWorkflowJson} from '../../../../../utils/workflowJson';
 import {MessageActions} from './MessageActions';
 import {MessageBody} from './MessageBody';
+import {SuggestionCard} from './SuggestionCard';
 
 
 type ChatLogMessageProps = {
@@ -27,11 +28,14 @@ type ChatLogMessageProps = {
     /** The message after this one, notices aside: it tells what became of this message's suggestion. */
     nextMessage: ChatMessage | undefined;
     commandNames: string[];
+    /** On a reply: the files a command it suggests passes on with @attached-files, named on the card. */
+    suggestionFiles?: ChatAttachment[];
     onLoadWorkflow: (json: string) => void;
     onDelete: (index: number) => void;
     onResend: (index: number) => void;
     onRunSuggestion: (message: string) => void;
     onSkipSuggestion: (index: number) => void;
+    onPreviewFile: (file: ChatAttachment) => void;
 };
 
 /**
@@ -46,11 +50,13 @@ export const ChatLogMessage = memo(({
     resendDisabled,
     nextMessage,
     commandNames,
+    suggestionFiles,
     onLoadWorkflow,
     onDelete,
     onResend,
     onRunSuggestion,
     onSkipSuggestion,
+    onPreviewFile,
 }: ChatLogMessageProps) => {
     const isAssistant = message.role === ROLE.ASSISTANT;
     const isStreaming = busy && isLast && isAssistant;
@@ -74,15 +80,17 @@ export const ChatLogMessage = memo(({
         }
 
         return (
-            <div className="chat-log-suggestion">
-                <p>Run {what}?</p>
-                <div className="chat-log-suggestion-actions">
-                    <Button size="small" variant="contained" disabled={busy} onClick={() => onRunSuggestion(suggestion.message)}>Run</Button>
-                    <Button size="small" disabled={busy} onClick={() => onSkipSuggestion(index)}>Skip</Button>
-                </div>
-            </div>
+            <SuggestionCard
+                what={what}
+                text={suggestion.text}
+                files={attachmentsFor(suggestion.message, suggestionFiles ?? [])}
+                busy={busy}
+                onRun={() => onRunSuggestion(suggestion.message)}
+                onSkip={() => onSkipSuggestion(index)}
+                onPreviewFile={onPreviewFile}
+            />
         );
-    }, [commandNames, suggestionSkipped, nextMessage, busy, index, onRunSuggestion, onSkipSuggestion]);
+    }, [commandNames, suggestionFiles, suggestionSkipped, nextMessage, busy, index, onRunSuggestion, onSkipSuggestion, onPreviewFile]);
 
     const renderImportButton = useCallback((codeBlock: string): ReactNode => {
         if (isStreaming) {
@@ -134,6 +142,7 @@ export const ChatLogMessage = memo(({
                 isStreaming={isStreaming}
                 renderImportButton={renderImportButton}
                 renderSuggestion={renderSuggestion}
+                onPreviewFile={onPreviewFile}
             />
         </div>
     );

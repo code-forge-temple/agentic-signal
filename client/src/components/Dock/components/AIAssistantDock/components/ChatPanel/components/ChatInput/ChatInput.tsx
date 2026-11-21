@@ -4,14 +4,18 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {useState, useEffect, useRef, useLayoutEffect, useCallback} from 'react';
+import {useState, useEffect, useRef, useLayoutEffect, useCallback, useMemo, ClipboardEvent} from 'react';
 import IconButton from '@mui/material/IconButton';
 import {SendDiagonal} from 'iconoir-react';
 import './ChatInput.scss';
 import {ChatInputSuggestions, Suggestion} from './components/ChatInputSuggestions';
 import {ContextGauge} from './components/ContextGauge';
 import {ContextGaugeProps} from './components/contextTooltip';
+import {AttachButton} from './components/AttachButton';
+import {AttachedFilesBar} from './components/AttachedFilesBar';
 import {matchingSuggestions} from './suggestions';
+import {AI_ASSISTANT_KEYWORDS} from '../../../../../../../../constants';
+import {ChatInputAttachments} from '../../../../constants';
 
 
 type ChatInputProps = {
@@ -24,11 +28,13 @@ type ChatInputProps = {
     /* Sits with the field rather than up in the header: what it answers - is there room for
      * this message? - is only ever asked while composing one. */
     contextGauge: ContextGaugeProps;
+    attachments: ChatInputAttachments;
 };
 
 const KEYWORD_SUGGESTIONS: Suggestion[] = [{value: '@prepare-workflow'}, {value: '@current-workflow'}];
+const WITH_ATTACHED_FILES: Suggestion[] = [...KEYWORD_SUGGESTIONS, {value: AI_ASSISTANT_KEYWORDS.ATTACHED_FILES}];
 
-export const ChatInput = ({onSend, commands, disabled, panelPosition, contextGauge}: ChatInputProps) => {
+export const ChatInput = ({onSend, commands, disabled, panelPosition, contextGauge, attachments}: ChatInputProps) => {
     const [value, setValue] = useState('');
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const prevDisabled = useRef(disabled);
@@ -38,6 +44,8 @@ export const ChatInput = ({onSend, commands, disabled, panelPosition, contextGau
     const [suggestionPosition, setSuggestionPosition] = useState({top: 0, left: 0});
     const [selectedSuggestionIndex, setSelectedSuggestionIndex] = useState(0);
     const [menuSize, setMenuSize] = useState({width: 0, height: 0});
+    const {onAdd: addFiles, ...attachedFiles} = attachments;
+    const keywords = useMemo(() => attachedFiles.files.length > 0 ? WITH_ATTACHED_FILES : KEYWORD_SUGGESTIONS, [attachedFiles.files.length]);
 
     useEffect(() => {
         if (prevDisabled.current && !disabled) {
@@ -78,14 +86,23 @@ export const ChatInput = ({onSend, commands, disabled, panelPosition, contextGau
         const lastWord = words.pop() || '';
         // `@` keywords go anywhere; a `/` command only opens the message.
         const options = lastWord.startsWith('@')
-            ? KEYWORD_SUGGESTIONS
+            ? keywords
             : lastWord.startsWith('/') && words.every(word => word === '') ? commands : [];
         const matching = matchingSuggestions(options, lastWord);
 
         setSuggestions(matching);
         setSuggestionsVisible(matching.length > 0);
         setSelectedSuggestionIndex(0);
-    }, [value, caret, commands]);
+    }, [value, caret, commands, keywords]);
+
+    // Pasted files (a screenshot, files copied in the file manager) are attached; text, when there is any, is pasted
+    // as text: copying from an office app also puts a picture of the text on the clipboard.
+    const handlePaste = useCallback((e: ClipboardEvent) => {
+        if (e.clipboardData.files.length === 0 || e.clipboardData.types.includes('text/plain')) return;
+
+        e.preventDefault();
+        addFiles(Array.from(e.clipboardData.files));
+    }, [addFiles]);
 
     const handleSend = useCallback(() => {
         if (!value.trim() || disabled) return;
@@ -156,7 +173,9 @@ export const ChatInput = ({onSend, commands, disabled, panelPosition, contextGau
 
     return (
         <div className="chat-input" style={{position: 'relative'}}>
+            {attachedFiles.files.length > 0 && <AttachedFilesBar {...attachedFiles} />}
             <ContextGauge {...contextGauge} />
+            <AttachButton onFiles={addFiles} />
             <textarea
                 ref={inputRef}
                 className="chat-input-field"
@@ -177,6 +196,7 @@ export const ChatInput = ({onSend, commands, disabled, panelPosition, contextGau
                     setCaret(target.selectionStart ?? 0);
                 }}
                 onKeyDown={handleKeyDown}
+                onPaste={handlePaste}
             />
             <IconButton
                 onClick={handleSend}

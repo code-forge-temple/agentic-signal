@@ -1,8 +1,8 @@
 .chat-panel {
     position: fixed;
-    width: 700px;
+    width: 500px;
     height: calc(100vh - 80px);
-    max-height: calc(100vh - 200px);
+    max-height: calc(100vh - 100px);
     display: flex;
     flex-direction: column;
     background: #0e2f4a;
@@ -20,6 +20,17 @@
     &.dragging {
         box-shadow: 10px 10px 30px rgba(0, 0, 0, 0.8);
         transition: none;
+    }
+
+    // Drawn over the panel's contents: an outline goes under the parts painted after it, such as the message box.
+    &.files-over::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border: 2px dashed #E91E63;
+        border-radius: inherit;
+        pointer-events: none;
+        z-index: 2;
     }
 }
 

@@ -30,7 +30,8 @@ export const FileDataSchema = z.object({
     mimeType: z.string().optional(),
     /**
      * When true the file is passed directly to tools as a binary attachment and is NOT
-     * embedded in the LLM context. Automatically true for binary file types (PDF, DOCX, …).
+     * embedded in the LLM context. Automatically true for a file that is neither text nor an image (PDF, DOCX,
+     * audio, …: `fileKind`).
      * Undefined means "infer from extension" (backward-compatible with saved workflows).
      */
     isToolsPayload: z.boolean().optional(),

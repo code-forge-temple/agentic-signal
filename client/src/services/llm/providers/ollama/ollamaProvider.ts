@@ -96,6 +96,17 @@ export class OllamaProvider implements LlmProvider, ModelManagement {
         return typeof contextLength === "number" && contextLength > 0 ? contextLength : null;
     };
 
+    /**
+     * Whether the model reads images, from `ollama.show()`'s capabilities. Not from the model list: Ollama 0.30's list
+     * leaves "vision" out for some models that have it (gemma3, medgemma1.5). Older Ollama versions send no capabilities.
+     */
+    readsImages = async (model: string): Promise<boolean | null> => {
+        const ollama = await this.getOllama();
+        const capabilities = (await ollama.show({model})).capabilities as string[] | undefined;
+
+        return capabilities ? capabilities.includes("vision") : null;
+    };
+
     async *pullModel (model: string): AsyncGenerator<PullProgress, void, unknown> {
         const ollama = await this.getOllama();
         const stream = await ollama.pull({model, stream: true});

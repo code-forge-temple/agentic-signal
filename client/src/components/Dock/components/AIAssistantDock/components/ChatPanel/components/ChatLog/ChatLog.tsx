@@ -7,12 +7,13 @@
 import {useCallback, useEffect, useMemo, useRef} from 'react';
 import CircularProgress from '@mui/material/CircularProgress';
 import './ChatLog.scss';
-import {AI_ASSISTANT_KEYWORDS} from '../../../../../../../../constants';
 import {useAutoScroll} from '../../../../../../../../hooks/useAutoScroll';
 import {useLatestValue} from '../../../../../../../../hooks/useLatestValue';
 import {ChatLogMessage} from './components/ChatLogMessage';
+import {ChatTip} from './components/ChatTip';
 import {ROLE} from '../../../../../../../../constants';
-import {AI_ASSISTANT_TITLE, ChatEntry, ChatMessage, NOTICE_ROLE} from '../../../../constants';
+import {AI_ASSISTANT_TITLE, ChatAttachment, ChatEntry, ChatMessage, NOTICE_ROLE} from '../../../../constants';
+import {sentFilesUpTo} from '../../../../utils/chatAttachments';
 
 type ChatLogProps = {
     messages: ChatEntry[];
@@ -28,23 +29,37 @@ type ChatLogProps = {
     /** Runs a suggested command, `/research …`, as the user's own message. */
     onRunSuggestion: (message: string) => void;
     onSkipSuggestion: (index: number) => void;
+    onPreviewFile: (file: ChatAttachment) => void;
 };
 
-export const ChatLog = ({messages, minimumContext, isLoading, onLoadWorkflow, onDeleteMessage, onResendMessage, commands, onRunSuggestion, onSkipSuggestion}: ChatLogProps) => {
+export const ChatLog = ({
+    messages,
+    minimumContext,
+    isLoading,
+    onLoadWorkflow,
+    onDeleteMessage,
+    onResendMessage,
+    commands,
+    onRunSuggestion,
+    onSkipSuggestion,
+    onPreviewFile,
+}: ChatLogProps) => {
     const chatLogRef = useRef<HTMLDivElement>(null);
     const {updateScroll, setAutoScroll, userInterruptAutoScroll} = useAutoScroll();
     const lastIsAssistant = messages.length > 0 && messages[messages.length - 1].role === ROLE.ASSISTANT;
     const showSpinner = isLoading && !lastIsAssistant;
     const commandNames = useMemo(() => commands.map(c => c.command), [commands]);
+    const sentFiles = useMemo(() => sentFilesUpTo(messages), [messages]);
 
     // The same functions on every redraw, so the messages' memo holds: the chat panel's own callbacks change with
     // every streamed chunk and every layer switch. Each calls the newest one.
-    const latest = useLatestValue({onLoadWorkflow, onDeleteMessage, onResendMessage, onRunSuggestion, onSkipSuggestion});
+    const latest = useLatestValue({onLoadWorkflow, onDeleteMessage, onResendMessage, onRunSuggestion, onSkipSuggestion, onPreviewFile});
     const loadWorkflow = useCallback((json: string) => latest.current.onLoadWorkflow(json), [latest]);
     const deleteMessage = useCallback((index: number) => latest.current.onDeleteMessage(index), [latest]);
     const resendMessage = useCallback((index: number) => latest.current.onResendMessage(index), [latest]);
     const runSuggestion = useCallback((message: string) => latest.current.onRunSuggestion(message), [latest]);
     const skipSuggestion = useCallback((index: number) => latest.current.onSkipSuggestion(index), [latest]);
+    const previewFile = useCallback((file: ChatAttachment) => latest.current.onPreviewFile(file), [latest]);
 
     // Each message's next one, notices aside.
     const nextMessages = useMemo(() => {
@@ -81,21 +96,9 @@ export const ChatLog = ({messages, minimumContext, isLoading, onLoadWorkflow, on
     }, [userInterruptAutoScroll]);
 
     return (
-        <>
+        <div className="chat-log-area">
             <div className="chat-log" ref={chatLogRef}>
-                <div className="chat-panel-keyword-tip chat-log-tip-row">
-                    <div className="chat-panel-keyword-tip">
-                        <b>TIP</b> Use:
-                        <ul>
-                            <li><code>{AI_ASSISTANT_KEYWORDS.PREPARE_WORKFLOW}</code> to ask the assistant to generate a workflow</li>
-                            <li><code>{AI_ASSISTANT_KEYWORDS.CURRENT_WORKFLOW}</code> to reference your current workflow</li>
-                            <li><code>{"/<command>"}</code> to run a saved workflow on the assistant&apos;s own layer, e.g. <code>/research &lt;topic&gt;</code></li>
-                            <li>
-                                For minimal performance, try models with 27B parameters and up, and a context window of at least {minimumContext / 1024}K tokens.
-                            </li>
-                        </ul>
-                    </div>
-                </div>
+                <ChatTip minimumContext={minimumContext} />
 
                 {messages.length === 0 ? (
                     <p className="chat-log-empty">Start a conversation with your {AI_ASSISTANT_TITLE}.</p>
@@ -122,11 +125,13 @@ export const ChatLog = ({messages, minimumContext, isLoading, onLoadWorkflow, on
                             resendDisabled={msg.role === ROLE.USER && isLoading}
                             nextMessage={nextMessage}
                             commandNames={commandNames}
+                            suggestionFiles={msg.role === ROLE.ASSISTANT ? sentFiles[idx] : undefined}
                             onLoadWorkflow={loadWorkflow}
                             onDelete={deleteMessage}
                             onResend={resendMessage}
                             onRunSuggestion={runSuggestion}
                             onSkipSuggestion={skipSuggestion}
+                            onPreviewFile={previewFile}
                         />
                     );
                 })}
@@ -139,6 +144,6 @@ export const ChatLog = ({messages, minimumContext, isLoading, onLoadWorkflow, on
                 onClick={() => setAutoScroll(true)} >
                 ↓
             </button>
-        </>
+        </div>
     );
 };

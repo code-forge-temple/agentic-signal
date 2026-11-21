@@ -46,7 +46,7 @@ curl -X POST http://localhost:8001/workflows/summarize \
 The body has the same shape as a [Data Source Node](../nodes/input/data-source)'s content, and the Workflow Input emits it as a Data Source would:
 
 - **JSON:** `{"type": "json", "value": <any JSON>}`. Send `value` as JSON, not as a string holding JSON.
-- **Text and files:** `{"type": "markdown-and-files", "value": {"text": "…", "files": [{"name": "report.pdf", "base64": "…", "mimeType": "application/pdf", "isToolsPayload": false}]}}`. `files` is required, and may be empty. A file with `"isToolsPayload": true` goes to the workflow's tools only, not into the AI's input.
+- **Text and files:** `{"type": "markdown-and-files", "value": {"text": "…", "files": [{"name": "report.pdf", "base64": "…", "mimeType": "application/pdf", "isToolsPayload": false}]}}`. `files` is required, and may be empty. Text files and images go into the AI's input. Any other file (PDF, Office documents, audio, video, ...) goes to the workflow's tools only, and the input just names it. `"isToolsPayload": true` sends a text file or an image to the tools only too.
 
 The answer, once the workflow is done:
 

@@ -11,8 +11,8 @@ import {Lock, Xmark} from 'iconoir-react';
 import {CodeEditor, getEditorMode} from '../../../../CodeEditor';
 import {MarkdownRenderer} from '../../../../MarkdownRenderer';
 import {csvToMarkdownTable} from '../../../../../utils';
-import {extractFromMarkdown, EXTRACTION_TYPE, fileExtension} from '@shared/utils';
-import {BINARY_FILE_EXTENSIONS, IMAGE_FILE_EXTENSIONS} from '@shared/constants';
+import {extractFromMarkdown, EXTRACTION_TYPE, fileExtension, fileKind} from '@shared/utils';
+import {IMAGE_FILE_EXTENSIONS} from '@shared/constants';
 import {FileData} from '../../types/workflow';
 import {fileText} from '../../utils';
 
@@ -28,7 +28,7 @@ type FileTabLabelProps = {
  * that removes it.
  */
 export function FileTabLabel ({file, onToggleToolsPayload, onRemove}: FileTabLabelProps) {
-    const isBinaryExt = BINARY_FILE_EXTENSIONS.has(fileExtension(file.name));
+    const isBinaryExt = fileKind(fileExtension(file.name)) === "binary";
     const isToolsPayload = file.isToolsPayload ?? isBinaryExt;
 
     return (
@@ -71,7 +71,7 @@ export function FileTabLabel ({file, onToggleToolsPayload, onRemove}: FileTabLab
 export function FilePreview ({file}: {file: FileData}) {
     const ext = fileExtension(file.name);
 
-    if (BINARY_FILE_EXTENSIONS.has(ext)) {
+    if (fileKind(ext) === "binary") {
         return (
             <Box sx={{flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 2, color: 'text.secondary', fontStyle: 'italic'}}>
                 No preview available

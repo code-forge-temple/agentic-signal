@@ -1,6 +1,16 @@
+// The log and its scroll-to-end button, which sits at the log's bottom however tall the message box below grows.
+.chat-log-area {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
 .chat-log {
     position: relative;
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     padding: 14px;
     display: flex;
@@ -24,6 +34,41 @@
             font-size: 1em;
             background: none;
             padding: 0;
+        }
+    }
+
+    .chat-log-tip-row {
+        position: relative;
+        padding-right: 36px;
+
+        .chat-tip-close {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            color: rgba(255, 255, 255, 0.6);
+
+            &:hover {
+                color: #fff;
+            }
+
+            svg {
+                width: 18px;
+                height: 18px;
+            }
+        }
+    }
+
+    .chat-tip-show {
+        display: flex;
+        justify-content: center;
+
+        .MuiIconButton-root {
+            color: #90caf9;
+        }
+
+        svg {
+            width: 22px;
+            height: 22px;
         }
     }
 
@@ -125,6 +170,10 @@
             p {
                 margin: 0;
             }
+
+            .attachment-chips {
+                margin-top: 6px;
+            }
         }
 
         &.assistant {
@@ -183,6 +232,10 @@
 
             p {
                 margin: 0 0 8px;
+            }
+
+            .attachment-chips {
+                margin-bottom: 8px;
             }
 
             .chat-log-suggestion-actions {
@@ -268,7 +321,7 @@
 .chat-log-scroll-end {
     position: absolute;
     right: 17px;
-    bottom: 80px;
+    bottom: 12px;
     display: inline-flex;
     align-items: center;
     justify-content: center;

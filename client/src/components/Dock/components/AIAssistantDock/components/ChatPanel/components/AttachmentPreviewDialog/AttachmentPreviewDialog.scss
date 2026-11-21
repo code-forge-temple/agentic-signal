@@ -1,0 +1,39 @@
+.image-preview {
+    display: block;
+    max-width: 100%;
+    max-height: 75vh;
+    margin: 0 auto;
+}
+
+// The text in a set area that scrolls: the code viewer fills its container's height.
+.attachment-preview-text {
+    display: flex;
+    flex-direction: column;
+    height: 60vh;
+    overflow: auto;
+}
+
+.attachment-preview-details {
+    min-width: 320px;
+
+    dl {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 4px 16px;
+        margin: 0 0 12px;
+    }
+
+    dt {
+        color: rgba(255, 255, 255, 0.6);
+    }
+
+    dd {
+        margin: 0;
+    }
+
+    p {
+        margin: 0;
+        color: rgba(255, 255, 255, 0.6);
+        font-size: 13px;
+    }
+}

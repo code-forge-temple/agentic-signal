@@ -1,5 +1,7 @@
 .chat-input {
     display: flex;
+    // The attached files take a line of their own, above the field.
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     padding: 10px 14px;
@@ -20,7 +22,9 @@
         border-radius: 6px;
         padding: 8px 12px;
         outline: none;
-        width: 100%;
+        // The room left on its line, rather than a width of 100%, which would wrap it onto a line of its own.
+        flex: 1;
+        min-width: 0;
         min-height: 36px;
         max-height: 120px;
         resize: none;
@@ -43,6 +47,44 @@
         box-sizing: border-box;
         line-height: 1.5;
         box-shadow: none;
+    }
+
+    .chat-input-attachments {
+        flex-basis: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+
+        // Many files scroll rather than squeezing the chat; the warning under them stays in sight.
+        .attachment-chips {
+            max-height: 108px;
+            overflow-y: auto;
+        }
+
+        p {
+            margin: 0;
+            font-size: 11px;
+        }
+    }
+
+    .chat-input-attachments-warning {
+        color: #ffd166;
+    }
+
+    .attach-btn {
+        color: rgba(255, 255, 255, 0.7) !important;
+        flex-shrink: 0;
+        padding: 6px !important;
+
+        &:hover {
+            color: #fff !important;
+            background: rgba(255, 255, 255, 0.08) !important;
+        }
+
+        svg {
+            width: 20px;
+            height: 20px;
+        }
     }
 
     .send-btn {

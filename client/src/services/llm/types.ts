@@ -90,6 +90,10 @@ export type FetchModelContextLengthResponse =
     | {success: true; contextLength: number | null}
     | ErrorResponse;
 
+export type FetchModelReadsImagesResponse =
+    | {success: true; readsImages: boolean | null}
+    | ErrorResponse;
+
 /** A tool the model may call during a fetchAIResponse exchange: its schema, its settings, and what runs it. */
 export type ToolEntry = {
     schema: ToolSchema,

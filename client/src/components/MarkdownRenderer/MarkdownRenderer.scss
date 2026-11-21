@@ -54,7 +54,10 @@
         background: rgba(255, 255, 255, 0.03);
     }
 
-    ul {
+    /* Both kinds of list: without the indent, a numbered list's markers sit outside the box and are cut off where it
+       clips (the AI Buddy chat showed only the "."). */
+    ul,
+    ol {
         margin: 0 0 0 40px;
     }
 }

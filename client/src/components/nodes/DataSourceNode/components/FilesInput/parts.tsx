@@ -20,7 +20,8 @@ import {fileText} from '../../utils';
 type FileTabLabelProps = {
     file: FileData;
     onToggleToolsPayload: () => void;
-    onRemove: () => void;
+    /** Without it, the tab has no cross. */
+    onRemove?: () => void;
 };
 
 /**
@@ -56,13 +57,15 @@ export function FileTabLabel ({file, onToggleToolsPayload, onRemove}: FileTabLab
                 <Lock style={{fontSize: 12, marginRight: 4, opacity: 0.5}} />
             )}
             <span style={{marginRight: 4}}>{file.name}</span>
-            <Xmark
-                style={{fontSize: 16, cursor: 'pointer'}}
-                onClick={e => {
-                    e.stopPropagation();
-                    onRemove();
-                }}
-            />
+            {onRemove && (
+                <Xmark
+                    style={{fontSize: 16, cursor: 'pointer'}}
+                    onClick={e => {
+                        e.stopPropagation();
+                        onRemove();
+                    }}
+                />
+            )}
         </Box>
     );
 }

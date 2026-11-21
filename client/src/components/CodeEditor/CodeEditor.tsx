@@ -26,6 +26,8 @@ import "ace-builds/src-noconflict/mode-batchfile";
 import "ace-builds/src-noconflict/theme-terminal";
 import {AceEditorMode} from "./types";
 import {withDefaults} from "../../utils";
+import {useReadOnlyLayer} from "../../context/WorkflowLayerContext";
+import {usePageTooltip} from "./usePageTooltip";
 import './CodeEditor.scss';
 
 
@@ -56,6 +58,9 @@ const CODE_EDITOR_DEFAULTS = {
 
 export function CodeEditor (props: CodeEditorProps) {
     const {value, onChange, placeholder, readOnly, disabled, mode, height, width, minHeight, showLineNumbers} = withDefaults(props, CODE_EDITOR_DEFAULTS);
+    // Ace isn't an MUI field, so the read-only dialog theme doesn't reach it.
+    const layerReadOnly = useReadOnlyLayer();
+    const putTooltipOnPage = usePageTooltip();
 
     return (
         <div className={`code-editor-container${disabled ? " disabled" : ""}`}>
@@ -70,7 +75,8 @@ export function CodeEditor (props: CodeEditorProps) {
                 highlightActiveLine={true}
                 value={value}
                 onChange={onChange}
-                readOnly={readOnly || disabled}
+                onLoad={putTooltipOnPage}
+                readOnly={readOnly || disabled || layerReadOnly}
                 width={width}
                 height={height}
                 style={{minHeight}}

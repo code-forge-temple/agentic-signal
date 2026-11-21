@@ -13,10 +13,11 @@ import {darkTheme} from "../../utils";
 import {PaperComponent, PaperComponentProps} from "../PaperComponent";
 import {ReactNode, useContext, useId, useState} from "react";
 import {DRAG_CANCEL_SELECTOR} from "../../constants";
-import {WorkflowLayerContext} from "../../context/WorkflowLayerContext";
+import {useReadOnlyLayer, WorkflowLayerContext} from "../../context/WorkflowLayerContext";
 import {useDialogFocus} from "./useDialogFocus";
 import {DialogTitleBar} from "./DialogTitleBar";
 import {contentSx, dialogSize, dialogSx} from "./styles";
+import {READ_ONLY_DARK_THEME} from "./readOnlyTheme";
 
 export interface BaseDialogProps {
     open: boolean;
@@ -46,6 +47,7 @@ export function BaseDialog ({
     compactTop = false
 }: BaseDialogProps) {
     const {isActive: isLayerActive} = useContext(WorkflowLayerContext);
+    const readOnly = useReadOnlyLayer();
     const [maximized, setMaximized] = useState(false);
     const {zIndex, isFocused, handleFocus} = useDialogFocus(open);
     // Each dialog's own: with one id for all, every open dialog was named after the first one's title (and its buttons).
@@ -57,7 +59,7 @@ export function BaseDialog ({
     };
 
     return (
-        <ThemeProvider theme={darkTheme}>
+        <ThemeProvider theme={readOnly ? READ_ONLY_DARK_THEME : darkTheme}>
             <Dialog
                 open={open}
                 onClose={(_event, reason) => {
@@ -81,6 +83,7 @@ export function BaseDialog ({
                     <DialogTitleBar
                         id={titleId}
                         title={title}
+                        readOnly={readOnly}
                         maximizable={maximizable}
                         maximized={maximized}
                         onToggleMaximized={() => setMaximized(m => !m)}

@@ -13,6 +13,7 @@ import {DebouncedTextField} from "../../../DebouncedTextField";
 import {ChangeLlmProcessNodeData, LlmProcessNodeData} from "../types/workflow";
 import {runSettings} from "../utils/runSettings";
 import {saveCountWithin} from "../../../../utils/countWithin";
+import {useReadOnlyLayer} from "../../../../context/WorkflowLayerContext";
 
 
 function SettingSwitch ({label, checked, onChange}: {label: string; checked: boolean | undefined; onChange: (checked: boolean) => void}) {
@@ -29,6 +30,8 @@ function SettingSwitch ({label, checked, onChange}: {label: string; checked: boo
 /** Feedback loops, tool retries, orchestration, thinking and temperature. */
 export function RunOptions ({data, change, currentLoop}: {data: LlmProcessNodeData; change: ChangeLlmProcessNodeData; currentLoop: number}) {
     const settings = runSettings(data);
+    // The theme's read-only default doesn't reach a slider that says whether it's disabled.
+    const readOnly = useReadOnlyLayer();
 
     return (
         <>
@@ -61,7 +64,7 @@ export function RunOptions ({data, change, currentLoop}: {data: LlmProcessNodeDa
                 />
                 <Slider
                     size="small"
-                    disabled={!settings.temperatureEnabled}
+                    disabled={!settings.temperatureEnabled || readOnly}
                     min={0}
                     max={2}
                     step={0.1}

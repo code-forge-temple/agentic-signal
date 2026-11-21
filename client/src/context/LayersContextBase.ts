@@ -35,6 +35,8 @@ export const AI_LAYER: Layer = {
 
 export const AI_LAYER_READ_ONLY_HINT = `the ${AI_ASSISTANT_TITLE} layer is read-only`;
 
+export const AI_LAYER_READ_ONLY_DIALOG_HINT = `Read-only: this is the ${AI_ASSISTANT_TITLE} layer. To change the workflow, save it and edit it on a layer of your own.`;
+
 export type LoadWorkflowOptions = {
     onError?: (error: string) => void;
     /** The file it was read from: a layer still named "Layer N" takes the file's name when the workflow becomes all of it. */

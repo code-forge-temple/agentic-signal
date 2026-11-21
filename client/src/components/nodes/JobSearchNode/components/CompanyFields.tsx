@@ -16,6 +16,7 @@ import {DebouncedTextField} from "../../../DebouncedTextField";
 import {ALL_SEED_KEYS, SEED_COMPANIES, seedKeyOf} from "../seedCompanies";
 import {isGroupSelected, SEED_GROUPS, seedCompaniesOf, toggleAll, toggleGroup} from "../utils/seedSelection";
 import {JobSearchNodeData} from "../types/workflow";
+import {useReadOnlyLayer} from "../../../../context/WorkflowLayerContext";
 
 
 type ChangeData = (data: Partial<JobSearchNodeData>) => void;
@@ -30,7 +31,9 @@ const COMPANIES_PLACEHOLDER = [
 ].join("\n");
 
 function SelectionChip ({label, active, onClick}: {label: string; active: boolean; onClick: () => void}) {
-    return <Chip label={label} size="small" color={active ? "primary" : "default"} variant={active ? "filled" : "outlined"} onClick={onClick} />;
+    const readOnly = useReadOnlyLayer();
+
+    return <Chip label={label} size="small" color={active ? "primary" : "default"} variant={active ? "filled" : "outlined"} onClick={readOnly ? undefined : onClick} />;
 }
 
 // Picks the built-in companies all at once, none, or one ATS's.

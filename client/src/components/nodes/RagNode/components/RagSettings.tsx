@@ -19,6 +19,7 @@ import {ModelSelect} from "../../../ModelSelect";
 import {saveCountWithin} from "../../../../utils/countWithin";
 import {defaultRagNodeData, RagNodeData} from "../types/workflow";
 import {CollectionItem, useWeaviateCollections} from "../hooks/useWeaviateCollections";
+import {useReadOnlyLayer} from "../../../../context/WorkflowLayerContext";
 
 
 const EMBEDDING_MODEL_LABEL = "Embedding Model";
@@ -60,6 +61,7 @@ const OWNER_KEY_HINT = "Collections this node makes can then be changed (files a
 
 // The generate button shows only while the field is empty: a new key would lock this node out of the collections the old one made.
 function OwnerKeyField ({ownerKey, setOwnerKey}: {ownerKey: string; setOwnerKey: (value: string) => void}) {
+    const readOnly = useReadOnlyLayer();
     const generateButton = (
         <InputAdornment position="end">
             <Tooltip title="Generate a key">
@@ -78,7 +80,7 @@ function OwnerKeyField ({ownerKey, setOwnerKey}: {ownerKey: string; setOwnerKey:
             value={ownerKey}
             onChange={setOwnerKey}
             helperText={OWNER_KEY_HINT}
-            slotProps={{input: {endAdornment: ownerKey ? undefined : generateButton}}}
+            slotProps={{input: {endAdornment: ownerKey || readOnly ? undefined : generateButton}}}
         />
     );
 }
@@ -123,6 +125,7 @@ function CollectionField ({collectionName, weaviateUrl, change, collections, onP
     collectionName: string; weaviateUrl: string; change: ChangeData; collections: Collections; onPick: (item: DropdownMenuItem) => void;
 }) {
     const {menuItems, confirmation, deleteError, clearDeleteError} = useCollectionDeletion(collections, collectionName);
+    const readOnly = useReadOnlyLayer();
 
     return (
         <Box sx={{display: "flex", alignItems: "flex-start", gap: 1}}>
@@ -144,7 +147,7 @@ function CollectionField ({collectionName, weaviateUrl, change, collections, onP
                 buttonLabel={<DocMagnifyingGlass style={{verticalAlign: "middle"}} />}
                 menuItems={menuItems}
                 loading={collections.loadingCollections}
-                disabled={!weaviateUrl}
+                disabled={!weaviateUrl || readOnly}
                 noItemsAvailable="No collections found"
                 onButtonClick={() => {
                     clearDeleteError();

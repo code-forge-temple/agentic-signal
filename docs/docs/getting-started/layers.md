@@ -58,4 +58,5 @@ The first layer, **AI Buddy**, is where the AI Buddy runs the commands you call 
 It's read-only:
 
 - You can't add nodes to it, clear it, or load a workflow into it. A **Load Workflow** while it's shown offers to open the workflow on a new layer instead.
-- You can open its nodes' settings and logs to see how a command ran, and **Save Workflow** works. Saving is how you make a command's workflow your own: save the built-in `research` workflow, change it on your own layer, and save it back to the workflows folder to replace `/research`.
+- You can open its nodes' settings and logs to see how a command ran, but not change anything in them, credentials included. A lock in each dialog's title says so.
+- **Save Workflow** works. Saving is how you make a command's workflow your own: save the built-in `research` workflow, change it on your own layer, and save it back to the workflows folder to replace `/research`.

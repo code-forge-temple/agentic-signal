@@ -18,6 +18,7 @@ import {fileDataFromBytes} from '../../utils';
 import {useDebouncedReport, useWheelScrollsTabs} from './hooks';
 import {tabAfterRemoval} from './utils';
 import {FilePreview, FileTabLabel} from './parts';
+import {useReadOnlyLayer} from '../../../../../context/WorkflowLayerContext';
 
 
 type FilesInputProps = {
@@ -31,6 +32,7 @@ export const FilesInput = ({value, onChange}: FilesInputProps) => {
     const tabsRef = useRef<HTMLDivElement>(null);
     const [attachedFiles, setAttachedFiles] = useState<FileData[]>(value?.files || []);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const readOnly = useReadOnlyLayer();
 
     useDebouncedReport(userInput, attachedFiles, onChange);
     useWheelScrollsTabs(tabsRef);
@@ -76,12 +78,12 @@ export const FilesInput = ({value, onChange}: FilesInputProps) => {
                         {attachedFiles.map((file, idx) => (
                             <Tab
                                 key={file.name + idx}
-                                label={<FileTabLabel file={file} onToggleToolsPayload={() => toggleIsToolsPayload(idx)} onRemove={() => removeFile(idx)} />}
+                                label={<FileTabLabel file={file} onToggleToolsPayload={() => toggleIsToolsPayload(idx)} onRemove={readOnly ? undefined : () => removeFile(idx)} />}
                             />
                         ))}
                     </Tabs>
                 </div>
-                <IconButton sx={{ml: 1}} size="small" onClick={()=> {
+                <IconButton sx={{ml: 1}} size="small" disabled={readOnly} onClick={()=> {
                     fileInputRef.current?.click();
                 }}>
                     <Attachment />

@@ -104,6 +104,7 @@ export function FooNode ({data, id}: NodeProps<AppNode>) {
 - Pass on the incoming `toolsPayload` unless the node deliberately drops it.
 - A node with a timer port (`TimerTriggerPort` in `extraPorts`) also calls `useTimerTrigger(input?.timerTrigger, run)`. `useRunOnInputChange` skips an input that is only a timer trigger, so each trigger runs the node once.
 - Settings dialogs use `BaseDialog` and the shared fields (`DebouncedTextField`, `PathField`, `CodeEditor`, ...).
+- **On the AI Buddy layer every dialog is read-only.** `BaseDialog` switches to `READ_ONLY_DARK_THEME`, which makes MUI's text fields, selects, switches, checkboxes and autocompletes `readOnly` by default and disables sliders, and it shows a lock in the title. `CodeEditor` turns read-only by itself. Anything else that changes something has to check `useReadOnlyLayer()` (from `WorkflowLayerContext`) and disable itself: a button, a clickable chip, a slider that sets `disabled` itself.
 
 ### The Backend Module
 

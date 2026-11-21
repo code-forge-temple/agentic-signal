@@ -13,6 +13,7 @@ import {globalToolProp} from "../utils";
 import {ACCESS_TOKEN_KEY, GOOGLE_CLIENT_ID_KEY} from "./oauth";
 import {DebouncedTextField} from "../../../../../DebouncedTextField";
 import {FieldsetGroup} from "../../../../../FieldsetGroup";
+import {useReadOnlyLayer} from "../../../../../../context/WorkflowLayerContext";
 
 
 type UserConfig = Record<string, string | undefined>;
@@ -64,12 +65,15 @@ type ConnectionProps = {
 };
 
 function Connection ({provider, isConnected, onConnect, onDisconnect}: ConnectionProps) {
+    const readOnly = useReadOnlyLayer();
+
     return (
         <Box sx={{display: 'flex', alignItems: 'center', gap: 1, mb: 1}}>
             <Button
                 variant={isConnected ? "outlined" : "contained"}
                 color={isConnected ? "success" : "primary"}
                 onClick={onConnect}
+                disabled={readOnly}
                 size="small"
             >
                 {isConnected ? 'Reconnect' : 'Connect'} {provider}
@@ -79,7 +83,7 @@ function Connection ({provider, isConnected, onConnect, onDisconnect}: Connectio
                     label="Connected"
                     color="success"
                     size="small"
-                    onDelete={onDisconnect}
+                    onDelete={readOnly ? undefined : onDisconnect}
                 />
             )}
         </Box>

@@ -4,7 +4,7 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {createContext} from "react";
+import {createContext, useContext} from "react";
 
 
 export type WorkflowLayerContextType = {
@@ -19,3 +19,6 @@ export type WorkflowLayerContextType = {
  * know it too. Anything outside a layer (the dock's own dialogs) counts as always shown.
  */
 export const WorkflowLayerContext = createContext<WorkflowLayerContextType>({isActive: true, layerId: null, isAiLayer: false});
+
+/** Whether what renders here can only be looked at: everything on the AI Buddy layer is read-only, its credentials too. */
+export const useReadOnlyLayer = (): boolean => useContext(WorkflowLayerContext).isAiLayer;

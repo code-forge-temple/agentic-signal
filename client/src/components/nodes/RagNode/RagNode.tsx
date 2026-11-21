@@ -11,7 +11,7 @@ import {Icon} from "./constants";
 import {AppNode} from "../workflow.gen";
 import {assertIsEnhancedNodeData} from "../../../types/workflow";
 import {assertIsRagNodeData, RagNodeData} from "./types/workflow";
-import {isModelGone, useFetchModels} from "../../../hooks/useFetchModels";
+import {useFetchModels, useModelMissing} from "../../../hooks/useFetchModels";
 import {useOnOpen} from "../../../hooks/useOnOpen";
 import {DropdownMenuItem} from "../../DropdownButton/DropdownButton";
 import {FAILED_TO_FETCH_COLLECTIONS_ERROR_PREFIX, useWeaviateCollections} from "./hooks/useWeaviateCollections";
@@ -31,6 +31,7 @@ export function RagNode ({data, id}: NodeProps<AppNode>) {
     const showError = useCallback((message: string) => setError(prev => [...prev, message]), []);
     const {title, embeddingModel, collectionName, weaviateUrl, onConfigChange} = data;
     const {models, isFetchingModels, fetchModels} = useFetchModels(showError);
+    const embeddingModelMissing = useModelMissing(embeddingModel);
     const [weaviateApiKey, setWeaviateApiKey] = useRagSecret(GLOBAL_SECRETS.API_KEY, data.weaviateApiKey);
     const [ownerKey, setOwnerKey] = useRagSecret(GLOBAL_SECRETS.OWNER_KEY, data.ownerKey);
     const change = (changes: Partial<RagNodeData>) => onConfigChange(id, changes);
@@ -38,11 +39,9 @@ export function RagNode ({data, id}: NodeProps<AppNode>) {
 
     useRagHandler({id, settings: data, weaviateApiKey, ownerKey, onConfigChange, showError});
 
-    // A model Ollama no longer has is dropped, unless the collection locks it; the lock itself is checked again.
+    // Asked again as Settings opens, with the collection's lock. A model Ollama doesn't have is kept, shown missing.
     useOnOpen(openSettings, () => {
-        void fetchModels().then((fetchedModels) => {
-            if (isModelGone(embeddingModel, fetchedModels) && !collections.isEmbeddingModelLockedRef.current) change({embeddingModel: ""});
-        });
+        void fetchModels();
 
         collections.checkCollectionLockByName(collectionName ?? "").catch(() => { /* ignore */ });
     });
@@ -53,7 +52,7 @@ export function RagNode ({data, id}: NodeProps<AppNode>) {
         void collections.selectCollection(item);
     };
 
-    const hasMissingConfig = !embeddingModel || !collectionName || !weaviateUrl;
+    const hasMissingConfig = !embeddingModel || embeddingModelMissing || !collectionName || !weaviateUrl;
 
     return (
         <>
@@ -78,6 +77,7 @@ export function RagNode ({data, id}: NodeProps<AppNode>) {
                 setOwnerKey={setOwnerKey}
                 models={models}
                 isFetchingModels={isFetchingModels}
+                embeddingModelMissing={embeddingModelMissing}
                 collections={collections}
                 onPickCollection={pickCollection}
             />

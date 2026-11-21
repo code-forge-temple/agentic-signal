@@ -16,7 +16,9 @@ The **AI Data Processing Node** is the main AI component in your workflow. It us
 
 <UrlDefaultTabs defaultTab="model">
     <TabItem value="model" label="Model" default>
-        Choose an Ollama model to use for processing (e.g., `llama3.1:8b`).
+        Choose an Ollama model to use for processing (e.g., `llama3.1:8b`). It's required.
+
+        When a workflow you load names a model your Ollama doesn't have, the node's settings button turns red, and its settings show the model as **not installed**. Choose another model, or pull that one in **Settings → Ollama**: either clears the error.
 
         ![AI Data Processing Node Model](/img/nodes/llm-process-node-system-prompt.webp)
     </TabItem>

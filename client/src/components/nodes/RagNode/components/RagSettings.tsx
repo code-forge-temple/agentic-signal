@@ -6,12 +6,8 @@
 
 import {useState} from "react";
 import Box from "@mui/material/Box";
-import FormControl from "@mui/material/FormControl";
 import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
-import InputLabel from "@mui/material/InputLabel";
-import MenuItem from "@mui/material/MenuItem";
-import Select from "@mui/material/Select";
 import Tooltip from "@mui/material/Tooltip";
 import {DocMagnifyingGlass, Shuffle, Trash} from "iconoir-react";
 import {v4 as uuidv4} from "uuid";
@@ -19,7 +15,7 @@ import {BaseDialog} from "../../../BaseDialog";
 import {ConfirmDialog} from "../../../ConfirmDialog";
 import {DebouncedTextField} from "../../../DebouncedTextField";
 import {DropdownButton, DropdownMenuItem} from "../../../DropdownButton/DropdownButton";
-import {modelOptions} from "../../../../hooks/useFetchModels";
+import {ModelSelect} from "../../../ModelSelect";
 import {saveCountWithin} from "../../../../utils/countWithin";
 import {defaultRagNodeData, RagNodeData} from "../types/workflow";
 import {CollectionItem, useWeaviateCollections} from "../hooks/useWeaviateCollections";
@@ -30,28 +26,26 @@ const EMBEDDING_MODEL_LABEL = "Embedding Model";
 type ChangeData = (data: Partial<RagNodeData>) => void;
 type Collections = ReturnType<typeof useWeaviateCollections>;
 
-function ModelField ({embeddingModel, models, isFetchingModels, locked, change}: {
-    embeddingModel: string; models: string[]; isFetchingModels: boolean; locked: boolean; change: ChangeData;
+// A collection keeps the model it was made with, so a locked model can't be swapped for another here.
+const LOCKED_MISSING_HELP = "The collection was made with it: pull it in Settings → Ollama, or use another collection name.";
+
+function ModelField ({embeddingModel, models, isFetchingModels, locked, missing, change}: {
+    embeddingModel: string; models: string[]; isFetchingModels: boolean; locked: boolean; missing: boolean; change: ChangeData;
 }) {
     return (
         <>
-            <FormControl fullWidth size="small">
-                <InputLabel id="rag-embedding-model-label">{EMBEDDING_MODEL_LABEL}</InputLabel>
-                <Select
-                    labelId="rag-embedding-model-label"
-                    label={EMBEDDING_MODEL_LABEL}
-                    value={embeddingModel || ""}
-                    onChange={event => change({embeddingModel: event.target.value})}
-                    disabled={isFetchingModels || locked}
-                >
-                    <MenuItem value="" disabled>
-                        {isFetchingModels ? "Loading models..." : "Select a model..."}
-                    </MenuItem>
-                    {modelOptions(embeddingModel, models).map(model => (
-                        <MenuItem key={model} value={model}>{`${model}${locked && embeddingModel === model ? " (locked by collection)" : ""}`}</MenuItem>
-                    ))}
-                </Select>
-            </FormControl>
+            <ModelSelect
+                id="rag-embedding-model"
+                label={EMBEDDING_MODEL_LABEL}
+                value={embeddingModel}
+                models={models}
+                isFetchingModels={isFetchingModels}
+                missing={missing}
+                missingHelp={locked ? LOCKED_MISSING_HELP : undefined}
+                disabled={locked}
+                optionSuffix={model => (locked && embeddingModel === model ? " (locked by collection)" : "")}
+                onChange={model => change({embeddingModel: model})}
+            />
             {locked && (
                 <Box sx={{mt: -1.5, ml: 1.75, fontSize: "0.75rem", color: "text.secondary"}}>
                     Model is locked to the existing collection. Edit the collection name to unlock.
@@ -208,6 +202,8 @@ type RagSettingsProps = {
     setOwnerKey: (value: string) => void;
     models: string[];
     isFetchingModels: boolean;
+    /** Ollama doesn't have the node's embedding model. */
+    embeddingModelMissing: boolean;
     collections: Collections;
     /** A collection picked from the list; the dialog clears an old "couldn't fetch collections" error first. */
     onPickCollection: (item: DropdownMenuItem) => void;
@@ -215,7 +211,7 @@ type RagSettingsProps = {
 
 /** The RAG node's settings dialog. */
 export function RagSettings (props: RagSettingsProps) {
-    const {open, onClose, title, data, change, apiKey, setApiKey, ownerKey, setOwnerKey, models, isFetchingModels, collections, onPickCollection} = props;
+    const {open, onClose, title, data, change, apiKey, setApiKey, ownerKey, setOwnerKey, models, isFetchingModels, embeddingModelMissing, collections, onPickCollection} = props;
 
     return (
         <BaseDialog open={open} onClose={onClose} title={title}>
@@ -242,6 +238,7 @@ export function RagSettings (props: RagSettingsProps) {
                     models={models}
                     isFetchingModels={isFetchingModels}
                     locked={collections.isEmbeddingModelLocked}
+                    missing={embeddingModelMissing}
                     change={change}
                 />
                 <CollectionField collectionName={data.collectionName} weaviateUrl={data.weaviateUrl} change={change} collections={collections} onPick={onPickCollection} />

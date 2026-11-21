@@ -8,7 +8,7 @@
 
 import {act, cleanup, renderHook} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {isModelGone, modelOptions, useFetchModels} from './useFetchModels';
+import {isModelGone, modelOptions, useFetchModels, useModelMissing} from './useFetchModels';
 import {LlmService} from '../services/llm/llmService';
 import {useOllamaModels} from '../stores/ollamaModels';
 
@@ -200,5 +200,95 @@ describe('modelOptions', () => {
         expect(modelOptions('qwen3:32b', models)).toBe(models);
         expect(modelOptions('', models)).toBe(models);
         expect(modelOptions(undefined, models)).toBe(models);
+    });
+});
+
+describe('useModelMissing', () => {
+    let asked = 0;
+
+    const ollamaLists = (names: string[]) => {
+        asked = 0;
+        LlmService.getInstance().fetchModels = async () => {
+            asked++;
+
+            return {success: true, models: names.map(name => ({name}))} as Awaited<ReturnType<LlmService['fetchModels']>>;
+        };
+    };
+
+    beforeEach(() => {
+        LlmService.reloadInstance();
+        useOllamaModels.setState({models: [], reachable: false, isFetching: false});
+    });
+
+    afterEach(() => {
+        cleanup();
+    });
+
+    it('asks Ollama once when nodes with a model appear (a workflow just loaded), and flags a model it doesn\'t have', async () => {
+        ollamaLists(['qwen3.5:4b']);
+
+        const missing = renderHook(() => useModelMissing('medgemma1.5:4b'));
+        const present = renderHook(() => useModelMissing('qwen3.5:4b'));
+
+        await act(async () => {});
+
+        expect(asked).toBe(1);
+        expect(missing.result.current).toBe(true);
+        expect(present.result.current).toBe(false);
+    });
+
+    it('takes an untagged name for its :latest', async () => {
+        ollamaLists(['llama3:latest']);
+
+        const {result} = renderHook(() => useModelMissing('llama3'));
+
+        await act(async () => {});
+
+        expect(result.current).toBe(false);
+    });
+
+    it('flags nothing while Ollama can\'t be reached: nothing is known then', async () => {
+        LlmService.getInstance().fetchModels = async () => ({success: false, error: 'daemon not running'});
+
+        const {result} = renderHook(() => useModelMissing('medgemma1.5:4b'));
+
+        await act(async () => {});
+
+        expect(result.current).toBe(false);
+    });
+
+    it('asks nothing for a node with no model', async () => {
+        ollamaLists([]);
+
+        const {result} = renderHook(() => useModelMissing(''));
+
+        await act(async () => {});
+
+        expect(asked).toBe(0);
+        expect(result.current).toBe(false);
+    });
+
+    it('doesn\'t ask again while the current host\'s list is known', async () => {
+        ollamaLists(['a']);
+        renderHook(() => useModelMissing('a'));
+        await act(async () => {});
+        renderHook(() => useModelMissing('b'));
+        await act(async () => {});
+
+        expect(asked).toBe(1);
+    });
+
+    it('clears once the model is pulled: the list is the app\'s, so a refresh by anyone reaches the node', async () => {
+        ollamaLists(['a']);
+
+        const {result} = renderHook(() => useModelMissing('b'));
+
+        await act(async () => {});
+
+        expect(result.current).toBe(true);
+
+        act(() => useOllamaModels.setState({models: ['a', 'b']}));
+
+        expect(result.current).toBe(false);
     });
 });

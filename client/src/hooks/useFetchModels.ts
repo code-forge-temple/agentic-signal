@@ -4,8 +4,8 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {useCallback} from 'react';
-import {refreshOllamaModels, useOllamaModels} from '../stores/ollamaModels';
+import {useCallback, useEffect} from 'react';
+import {ensureOllamaModels, refreshOllamaModels, useOllamaModels} from '../stores/ollamaModels';
 import {errorMessage} from '@shared/utils';
 
 
@@ -47,4 +47,20 @@ export function useFetchModels (onError?: (error: string) => void) {
     }, [onError]);
 
     return {models, isFetchingModels, reachable, fetchModels};
+}
+
+/**
+ * Whether Ollama doesn't have `model`. The list is asked for when the node appears, so a workflow just loaded is
+ * checked before anything else asks; false while it isn't known (Ollama out of reach), since nothing is known then.
+ */
+export function useModelMissing (model: string | undefined): boolean {
+    const models = useOllamaModels(state => state.models);
+    const reachable = useOllamaModels(state => state.reachable);
+    const hasModel = Boolean(model);
+
+    useEffect(() => {
+        if (hasModel) ensureOllamaModels();
+    }, [hasModel]);
+
+    return reachable && isModelGone(model, models);
 }

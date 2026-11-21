@@ -14,7 +14,7 @@ import {runTask} from "../BaseNode/utils";
 import {useRunOnTriggerChange as useAutoRunOnFeedbackChange} from "../../../hooks/useRunOnTriggerChange";
 import {useRunOnInputChange as useAutoRunOnInputChange} from "../../../hooks/useRunOnTriggerChange";
 import {useTimerTrigger} from "../../../hooks/useTimerTrigger";
-import {isModelGone} from "../../../hooks/useFetchModels";
+import {useModelMissing} from "../../../hooks/useFetchModels";
 import {useOnOpen} from "../../../hooks/useOnOpen";
 import {Message} from "../../../services/llm/types";
 import {Icon} from "./constants";
@@ -45,6 +45,7 @@ export function LlmProcessNode ({data, id}: NodeProps<AppNode>) {
     const {title, model, prompt, message, format, conversationHistory, input, feedback, onResultUpdate, onConfigChange, onFeedbackSend} = data;
     const {maxFeedbackLoops} = runSettings(data);
     const change = (changes: Partial<LlmProcessNodeData & Pick<GenericNodeData, "feedback">>) => onConfigChange(id, changes);
+    const modelMissing = useModelMissing(model);
 
     const {processAIRequest, fetchModels, models, isFetchingModels, error, clearError} = useAIProcessor({
         // toolsPayload is deliberately never forwarded: it ends here. A workflow that wants an attachment to reach a
@@ -101,11 +102,10 @@ export function LlmProcessNode ({data, id}: NodeProps<AppNode>) {
 
     const feedbackLoopsLeft = () => currentRetryRef.current < maxFeedbackLoops;
 
-    // A model Ollama no longer has is dropped when Settings opens.
+    // Asked again as Settings opens, for models pulled or deleted outside the app. A model Ollama doesn't have is kept,
+    // shown missing, so the user sees which one the workflow wanted.
     useOnOpen(openSettings, () => {
-        void fetchModels().then(fetchedModels => {
-            if (isModelGone(model, fetchedModels)) change({model: ""});
-        });
+        void fetchModels();
     });
 
     useAutoRunOnFeedbackChange({
@@ -134,7 +134,7 @@ export function LlmProcessNode ({data, id}: NodeProps<AppNode>) {
 
     useTimerTrigger(input?.timerTrigger, handleRun);
 
-    const hasMissingConfig = !model || (models.length > 0 && isModelGone(model, models));
+    const hasMissingConfig = !model || modelMissing;
 
     return (
         <>
@@ -157,6 +157,7 @@ export function LlmProcessNode ({data, id}: NodeProps<AppNode>) {
                 change={change}
                 models={models}
                 isFetchingModels={isFetchingModels}
+                modelMissing={modelMissing}
                 currentLoop={currentRetryRef.current}
             />
         </>

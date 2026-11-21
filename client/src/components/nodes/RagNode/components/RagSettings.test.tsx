@@ -49,6 +49,7 @@ function renderSettings (change: Props["change"], overrides: Partial<Props> = {}
             setOwnerKey={vi.fn()}
             models={['nomic-embed-text']}
             isFetchingModels={false}
+            embeddingModelMissing={false}
             collections={collections}
             onPickCollection={vi.fn()}
             {...overrides}
@@ -200,5 +201,34 @@ describe('RagSettings deleting a collection', () => {
         // Opening the list again starts over.
         fireEvent.click(document.getElementById('dropdown-button')!);
         expect(screen.queryByText(reason)).toBeNull();
+    });
+});
+
+describe('RagSettings embedding model', () => {
+    afterEach(() => {
+        cleanup();
+    });
+
+    it('is marked mandatory', () => {
+        renderSettings(vi.fn());
+
+        expect(screen.getByText('Embedding Model').closest('label')?.textContent).toMatch(/Embedding Model\s*\*/);
+    });
+
+    it('keeps a model Ollama doesn\'t have, marked, and says to choose another or pull it', () => {
+        renderSettings(vi.fn(), {data: {...defaultRagNodeData, embeddingModel: 'mxbai-embed-large'}, embeddingModelMissing: true});
+
+        expect(screen.getByRole('combobox').textContent).toBe('mxbai-embed-large (not installed)');
+        expect(screen.getByText('mxbai-embed-large isn\'t installed on your Ollama. Choose another model, or pull it in Settings → Ollama.')).toBeTruthy();
+    });
+
+    it('says only to pull it when the collection locks the model', () => {
+        renderSettings(vi.fn(), {
+            data: {...defaultRagNodeData, embeddingModel: 'mxbai-embed-large'},
+            embeddingModelMissing: true,
+            collections: {...collections, isEmbeddingModelLocked: true} as Props['collections'],
+        });
+
+        expect(screen.getByText(/mxbai-embed-large isn't installed on your Ollama\. The collection was made with it: pull it/)).toBeTruthy();
     });
 });

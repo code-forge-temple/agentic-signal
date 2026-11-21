@@ -163,10 +163,12 @@ function AppLayers () {
 export function App () {
     return (
         <div style={{width: '100vw', height: '100vh', position: 'relative'}}>
-            <VersionTag />
-            <LayersProvider>
-                <AppLayers />
-            </LayersProvider>
+            <div className="app-workspace">
+                <VersionTag />
+                <LayersProvider>
+                    <AppLayers />
+                </LayersProvider>
+            </div>
         </div>
     );
 }

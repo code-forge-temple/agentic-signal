@@ -31,7 +31,8 @@ type ChatHeaderProps = {
     /** Why the selected model's context window is too small for the AI Buddy, if it is. */
     contextWarning: string | null;
     onClose: () => void;
-    onMinimize: () => void;
+    /** Left out while docked: the panel then covers nothing. */
+    onMinimize?: () => void;
     isMinimized: boolean;
     onDragHandleMouseDown: (e: React.MouseEvent) => void;
     /*
@@ -42,6 +43,33 @@ type ChatHeaderProps = {
      */
     onOpenSettings: () => void;
 };
+
+type WindowButtonsProps = Pick<ChatHeaderProps, 'onClose' | 'onMinimize' | 'isMinimized'>;
+
+const WindowButtons = ({onClose, onMinimize, isMinimized}: WindowButtonsProps) => (
+    <div className="chat-header-actions">
+        {onMinimize && (
+            <IconButton
+                onClick={onMinimize}
+                size="small"
+                aria-label={isMinimized ? `Expand ${AI_ASSISTANT_TITLE}` : `Minimize ${AI_ASSISTANT_TITLE}`}
+                className="minimize-btn"
+                onMouseDown={(e) => e.stopPropagation()}
+            >
+                {isMinimized ? <Plus /> : <Minus />}
+            </IconButton>
+        )}
+        <IconButton
+            onClick={onClose}
+            size="small"
+            aria-label={`Close ${AI_ASSISTANT_TITLE}`}
+            className="close-btn"
+            onMouseDown={(e) => e.stopPropagation()}
+        >
+            <Xmark />
+        </IconButton>
+    </div>
+);
 
 export const ChatHeader = ({
     selectedModel,
@@ -109,26 +137,7 @@ export const ChatHeader = ({
                     )}
                 </div>
             </div>
-            <div className="chat-header-actions">
-                <IconButton
-                    onClick={onMinimize}
-                    size="small"
-                    aria-label={isMinimized ? `Expand ${AI_ASSISTANT_TITLE}` : `Minimize ${AI_ASSISTANT_TITLE}`}
-                    className="minimize-btn"
-                    onMouseDown={(e) => e.stopPropagation()}
-                >
-                    {isMinimized ? <Plus /> : <Minus />}
-                </IconButton>
-                <IconButton
-                    onClick={onClose}
-                    size="small"
-                    aria-label={`Close ${AI_ASSISTANT_TITLE}`}
-                    className="close-btn"
-                    onMouseDown={(e) => e.stopPropagation()}
-                >
-                    <Xmark />
-                </IconButton>
-            </div>
+            <WindowButtons onClose={onClose} onMinimize={onMinimize} isMinimized={isMinimized} />
         </div>
     );
 };

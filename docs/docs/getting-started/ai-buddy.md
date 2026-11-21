@@ -10,6 +10,18 @@ Open it with the blue **AI Buddy** button at the left of the docks.
 
 ![AI Buddy chat](/img/ai-buddy-chat.webp)
 
+## Moving and Docking the Chat
+
+Drag the chat by its header to move it. Its **−** shrinks it to the header, so you can see the workflow behind it, and **+** opens it again.
+
+Drag it to the left or right edge of the window to **dock** it there. When the pointer reaches the edge, the column the chat will take is outlined: drop it there. Docked, the chat takes the window's full height, and the canvas, the docks, the layer switcher, dialogs and notices move aside, so it covers nothing. Docked left, the zoom controls stay in view; docked right, the minimap and the layer switcher do. A docked chat has no **−**, since there's nothing behind it to see.
+
+- **To float it again**, drag its header away from the edge.
+- **Closing the chat** frees its column. It docks on the same side when you open it again, after a restart too.
+- **Docking needs a window at least 1,100 pixels wide**, so the canvas keeps 600. In a narrower window a docked chat floats, and docks again once the window is wide enough.
+
+The workflow keeps its place on the canvas, so docking on the left moves it right, with the canvas's left edge.
+
 ## Choosing a Model
 
 Pick a model in the chat's **Model** list. The AI Buddy works best with capable models: 27B parameters and up.

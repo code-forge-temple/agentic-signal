@@ -8,17 +8,34 @@ Back to the [overview](../ARCHITECTURE.md). User-facing docs: `docs/docs/getting
 
 | Part | Role |
 |------|------|
-| `AIAssistantDock.tsx` | The dock button; opens and closes the panel. |
-| `components/ChatPanel/ChatPanel.tsx` | The conversation (component state; not kept across a reload), sending, streaming, `/command` runs. |
+| `AIAssistantDock.tsx` | The dock button; opens and closes the panel, which opens under it. |
+| `components/ChatPanel/ChatPanel.tsx` | The conversation (component state; not kept across a reload), sending, streaming, `/command` runs. The panel itself is portaled into `document.body` and placed by `usePanelDock` ([Docking](#docking)). |
 | `.../ChatHeader/` | The model picker, the per-model settings dialog (`LlmSettingsDialog`: thinking, temperature, context window), and the ⚠ warnings (cloud model, context window too small). |
 | `.../ChatLog/` | The messages. Each is a memoized `ChatLogMessage`; thinking folds into `ThinkingAccordion`; a prepared workflow gets a **Load Workflow** button. Above them, the tip (`ChatTip`): closed with its ×, opened again with the ⓘ left in its place, and kept closed across restarts (`aiBuddyTipHidden`). |
 | `.../ChatInput/` | The message box, with suggestions for the `@` keywords and the `/` commands (and their descriptions), the paperclip, and the attached files above it (`AttachedFilesBar`). |
 | `.../AttachmentChips/`, `.../AttachmentPreviewDialog/` | Files as chips, above the message box and in the messages that sent them; a file opened from its chip: an image full size, a text file through Data Source's own `FilePreview`, any other file's type and size. |
 | `hooks/useAiLayerRun.ts` | Loads a command's workflow onto the AI Buddy layer and runs it through the `CommandRouter` ([commands.md](commands.md#calls-from-the-chat)). |
+| `hooks/usePanelDock.ts`, `utils/panelDock.ts` | Dragging and docking the panel ([Docking](#docking)). |
 | `hooks/useChatAttachments.ts` | The attached files: added by the paperclip, a paste or a drop on the panel (`useFileDrop.ts`), kept until removed; the ⚠ when the model can't read images; the image shown full size. |
 | `utils/` | Model settings and context-window math (`llmSettings.ts`, `modelContext.ts`), the command prompt, suggestion parsing and what a message does (`chatCommands.ts`), attached files in messages and command inputs (`chatAttachments.ts`), the messages the model is sent (`modelMessages.ts`), finding a workflow in a reply (`workflowJson.ts`), the model-switch line (`modelSwitch.ts`). |
 
 The selected model and the per-model settings live in the global store, persisted: `selectedModel`, `aiAssistantLlmSettings` (thinking, temperature) and `aiAssistantModelContext` (context window), the last two as JSON maps keyed by model.
+
+## Docking
+
+The panel floats (500px wide, under its toolbar button at first) or docks in a full-height column at the window's left or right edge.
+
+- **Out of the toolbar.** The panel is `position: fixed`, and the toolbar (`.dock`) is centred with a transform, which would place a fixed child from the toolbar's corner. So `ChatPanel` portals it into `document.body`; its left and top are window coordinates. Its z-index (31) is just above the toolbar's (30), below the version tag, dialogs and snackbars.
+- **Dragging** is `hooks/useDraggable.ts` (writes left/top straight to the DOM while the pointer moves): a start threshold, move and drop callbacks, `moveTo`. `usePanelDock` builds on it:
+  - while a drag's pointer is within `DOCK_EDGE_ZONE_PX` (32) of an edge, or past it, `.chat-panel-dock-preview` outlines the column, and a drop there docks;
+  - a docked panel comes off its edge once dragged `UNDOCK_THRESHOLD_PX` (8), so a click doesn't undock it;
+  - a floating drop is pulled back so the header stays inside the window (`keepInWindow`), and so is a floating panel on a window resize.
+- **The side** is persisted as `globalData.aiBuddyDockSide` (`"left"` / `"right"`, removed when floating), so reopening, and a restart, dock it again. Clear App Data removes it.
+- **Narrow windows.** `canDock` needs `PANEL_WIDTH_PX + MIN_CANVAS_WIDTH_PX` (1,100px). In a narrower window the saved side stays, but the panel floats (where it last floated, or under its button) until the window is wide enough.
+- **No minimize when docked.** `ChatHeader` gets no `onMinimize`; docking expands a minimized panel, and a panel the window lets dock again shows whole.
+- **The column.** While the panel is open and docked, `usePanelDock` sets `--ai-buddy-column-left` / `--ai-buddy-column-right` on the page's root (`AI_BUDDY_COLUMN_VARIABLES`; 500px on the docked side, 0 on the other; removed on close). Everything else keeps out of it with CSS ([client.md](client.md#the-app-shell)): the workspace (canvas, toolbar, layer switcher, version tag), `BaseDialog`'s root (dialogs centre on the canvas and maximize to it), and the bottom-left snackbars. React Flow keeps its viewport when its container narrows, so docking left moves the nodes right with the canvas's left edge.
+
+The pure parts (`dockSideAt`, `dockInsets`, `canDock`, `dockedPosition`, `keepInWindow`, `parseDockSide`) are tested in `utils/panelDock.test.ts`.
 
 ## The System Prompt
 

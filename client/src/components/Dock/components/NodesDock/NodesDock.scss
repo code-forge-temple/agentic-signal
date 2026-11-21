@@ -14,7 +14,7 @@
 
     /* Once the dock stacks, claim a row of its own: the sliver left over beside the fixed
      * sections at these widths would show barely one node. */
-    @media (max-width: mixins.$dock-stack-breakpoint) {
+    @container (max-width: #{mixins.$dock-stack-breakpoint}) {
         flex: 1 1 100%;
     }
 

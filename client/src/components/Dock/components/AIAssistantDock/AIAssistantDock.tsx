@@ -4,7 +4,7 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 import {ThemeProvider} from '@mui/material/styles';
 import {Sparks} from 'iconoir-react';
 import {darkTheme} from '../../../../utils';
@@ -21,10 +21,11 @@ type AIAssistantDockProps = {
 
 export const AIAssistantDock = ({onLoadWorkflow, getWorkflowJson}: AIAssistantDockProps) => {
     const [isOpen, setIsOpen] = useState(false);
+    const buttonRef = useRef<HTMLDivElement>(null);
 
     return (
         <ThemeProvider theme={darkTheme}>
-            <div className="ai-buddy-dock">
+            <div className="ai-buddy-dock" ref={buttonRef}>
                 <div className="dock-items">
                     <DockItem
                         title={AI_ASSISTANT_TITLE}
@@ -34,7 +35,7 @@ export const AIAssistantDock = ({onLoadWorkflow, getWorkflowJson}: AIAssistantDo
                     />
                 </div>
             </div>
-            {isOpen && <ChatPanel onClose={() => setIsOpen(false)} onLoadWorkflow={onLoadWorkflow} getWorkflowJson={getWorkflowJson} />}
+            {isOpen && <ChatPanel anchorRef={buttonRef} onClose={() => setIsOpen(false)} onLoadWorkflow={onLoadWorkflow} getWorkflowJson={getWorkflowJson} />}
         </ThemeProvider>
     );
 };

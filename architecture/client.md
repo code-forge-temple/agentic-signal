@@ -6,7 +6,7 @@ Back to the [overview](../ARCHITECTURE.md).
 
 ## The App Shell
 
-`client/src/main.tsx` mounts `App` (`components/App/App.tsx`), which renders:
+`client/src/main.tsx` mounts `App` (`components/App/App.tsx`), which renders everything below inside **`.app-workspace`** (`App.scss`): the window less the column a docked AI Buddy panel takes. Its left and right are the `--ai-buddy-column-left/right` variables the panel sets ([ai-buddy.md](ai-buddy.md#docking)), so the canvas shrinks and the docks, layer switcher and version tag move with it. It's a CSS container: the docks' cap (`max-width` in `%`) and their stacking breakpoint (768px, a `@container` query) follow the workspace's width, not the window's. `BaseDialog`'s root and the bottom-left snackbars (`app-snackbars`, set in `main.tsx`) keep out of the same column. `useFitViewOnLoad` follows the docks' height with a ResizeObserver, so the fit view padding is right after they stack.
 
 - **The docks** (`components/Dock/`):
   - the AI Buddy button (`AIAssistantDock`);
@@ -86,7 +86,7 @@ Workflows are **not** kept across a reload: layers live in memory.
 | State | Where | Persisted |
 |-------|-------|-----------|
 | Ollama host, browser path, workflows folder, the update check | `context/SettingsContext.tsx`; the storage in `context/settingsStorage.ts`, also for code outside React and for Clear App Data | `localStorage` keys `ollamaHost`, `browserPath`, `workflowsFolder`, `checkForUpdates` |
-| Global key/value store (selected model, model settings, outside connections, whether the layer switcher is open, whether the AI Buddy's tip is closed, shared secrets for the session, ...) | `stores/globalConfig.ts` (zustand) | Only keys written with `persist: true`, under `agentic-signal.globalData.<key>`; kept in sync across tabs |
+| Global key/value store (selected model, model settings, outside connections, whether the layer switcher is open, whether the AI Buddy's tip is closed, the side the AI Buddy docks on, shared secrets for the session, ...) | `stores/globalConfig.ts` (zustand) | Only keys written with `persist: true`, under `agentic-signal.globalData.<key>`; kept in sync across tabs |
 | Saved credentials and outside connections' tokens | `stores/vault.ts` | Encrypted, in the `agentic-signal.vault` entry ([credentials.md](credentials.md#the-vault)) |
 | The Ollama host's models, one list for the app: Settings, the AI Buddy chat, the LLM and RAG nodes read it through `hooks/useFetchModels.ts`, so a fetch by any of them (Settings after a pull or delete) updates all; cleared when the host changes. A node with a model asks for it when it appears (`useModelMissing`, once per host), so a workflow just loaded shows a model Ollama doesn't have: its settings button turns red and `ModelSelect` keeps the model, marked not installed | `stores/ollamaModels.ts` | No, fetched again after a reload |
 

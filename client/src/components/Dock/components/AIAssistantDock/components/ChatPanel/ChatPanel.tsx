@@ -4,7 +4,8 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {useState, useCallback, useMemo} from 'react';
+import {useState, useCallback, useMemo, RefObject} from 'react';
+import {createPortal} from 'react-dom';
 import {ChatHeader} from './components/ChatHeader/ChatHeader';
 import {ChatLog} from './components/ChatLog/ChatLog';
 import {ChatInput} from './components/ChatInput/ChatInput';
@@ -12,7 +13,6 @@ import './ChatPanel.scss';
 import {buildSystemPrompt} from '../../../../../../services/buildSystemPrompt';
 import {DRAG_CANCEL_SELECTOR, ROLE} from '../../../../../../constants';
 import {ChatAttachment, ChatEntry, CommandCall, EMPTY_CONTEXT_USAGE} from '../../constants';
-import {useDraggable} from '../../../../../../hooks/useDraggable';
 import {LlmSettingsDialog} from './components/ChatHeader/components/LlmSettingsDialog';
 import {useLlmSettings} from '../../hooks/useLlmSettings';
 import {getModelSettings} from '../../utils/llmSettings';
@@ -28,17 +28,33 @@ import {useChatConversation} from '../../hooks/useChatConversation';
 import {useChatCommand} from '../../hooks/useChatCommand';
 import {useChatAttachments} from '../../hooks/useChatAttachments';
 import {AttachmentPreviewDialog} from './components/AttachmentPreviewDialog/AttachmentPreviewDialog';
+import {usePanelDock} from '../../hooks/usePanelDock';
+import {DockSide} from '../../utils/panelDock';
 
 
 type ChatPanelProps = {
+    anchorRef: RefObject<HTMLElement | null>;
     onClose: () => void;
     onLoadWorkflow: (json: string, onError?: (error: string) => void) => void;
     getWorkflowJson: () => string;
 };
 
-export const ChatPanel = ({onClose, onLoadWorkflow, getWorkflowJson}: ChatPanelProps) => {
+type PanelLook = {minimized: boolean; filesOver: boolean; dockedSide: DockSide | null};
+
+const panelClassName = ({minimized, filesOver, dockedSide}: PanelLook) => [
+    'chat-panel',
+    minimized && 'minimized',
+    filesOver && 'files-over',
+    dockedSide && `docked docked-${dockedSide}`,
+].filter(Boolean).join(' ');
+
+export const ChatPanel = ({anchorRef, onClose, onLoadWorkflow, getWorkflowJson}: ChatPanelProps) => {
     const {enqueueSnackbar} = useSnackbar();
     const [isMinimized, setIsMinimized] = useState(false);
+    // Docked, it covers nothing, so it has no minimize.
+    const expand = useCallback(() => setIsMinimized(false), []);
+    const dock = usePanelDock({anchorRef, cancelSelector: DRAG_CANCEL_SELECTOR, onDock: expand});
+    const minimized = isMinimized && !dock.dockedSide;
     const [settingsOpen, setSettingsOpen] = useState(false);
     const {settingsMap, contextMap} = useLlmSettings();
     const {selectedModel, models, isFetchingModels, chooseModel} = useChatModel();
@@ -51,8 +67,6 @@ export const ChatPanel = ({onClose, onLoadWorkflow, getWorkflowJson}: ChatPanelP
     // node and tool): shown in the tip, and checked against the selected model's window.
     const minimumContext = useMemo(() => minimumContextWindow(buildSystemPrompt()), []);
     const chatCommands = useMemo(() => commandWorkflows.map(w => ({value: `/${w.command}`, description: w.description})), [commandWorkflows]);
-
-    const {ref: panelRef, position, onMouseDown: handleDragHandleMouseDown} = useDraggable({initialPosition: {x: 0, y: 90}, cancelSelector: DRAG_CANCEL_SELECTOR});
 
     const warn = useCallback((warning: string) => {
         enqueueSnackbar(warning, {variant: 'warning'});
@@ -160,60 +174,65 @@ export const ChatPanel = ({onClose, onLoadWorkflow, getWorkflowJson}: ChatPanelP
     const resolvedContext = resolveContextLimit(selectedModel, getModelSettings(settingsMap, selectedModel), contextMap[selectedModel]);
     const contextWarning = contextWindowWarning(selectedModel, resolvedContext, minimumContext);
 
+    // Rendered into the body: the toolbar around the AI Buddy's button is placed with a transform, and a fixed panel
+    // inside it would be placed from the toolbar's corner instead of the window's.
     return (
         <>
-            <div
-                ref={panelRef}
-                className={`chat-panel${isMinimized ? ' minimized' : ''}${files.drop.isOver ? ' files-over' : ''}`}
-                onMouseDown={handleDragHandleMouseDown}
-                {...files.drop.dropHandlers}
-            >
-                <ChatHeader
-                    selectedModel={selectedModel}
-                    onModelChange={handleModelChange}
-                    models={models}
-                    isFetchingModels={isFetchingModels}
-                    // A reply or command in flight keeps the model it started with; a switch then would land mid-reply.
-                    isModelLocked={isLoading}
-                    contextWarning={contextWarning}
-                    onClose={handleClose}
-                    onMinimize={() => setIsMinimized(prev => !prev)}
-                    isMinimized={isMinimized}
-                    onDragHandleMouseDown={handleDragHandleMouseDown}
-                    onOpenSettings={() => setSettingsOpen(true)}
-                />
-
-                {!isMinimized && (
-                    <ChatLog
-                        messages={messages}
-                        minimumContext={minimumContext}
-                        isLoading={isLoading}
-                        onLoadWorkflow={handleImportWorkflow}
-                        onDeleteMessage={handleDeleteMessage}
-                        onResendMessage={handleResendMessage}
-                        commands={commandWorkflows}
-                        onRunSuggestion={handleRunSuggestion}
-                        onSkipSuggestion={handleSkipSuggestion}
-                        onPreviewFile={files.preview.show}
+            {createPortal(<>
+                {dock.previewSide && <div className={`chat-panel-dock-preview ${dock.previewSide}`} />}
+                <div
+                    ref={dock.ref}
+                    className={panelClassName({minimized, filesOver: files.drop.isOver, dockedSide: dock.dockedSide})}
+                    onMouseDown={dock.onMouseDown}
+                    {...files.drop.dropHandlers}
+                >
+                    <ChatHeader
+                        selectedModel={selectedModel}
+                        onModelChange={handleModelChange}
+                        models={models}
+                        isFetchingModels={isFetchingModels}
+                        // A reply or command in flight keeps the model it started with; a switch then would land mid-reply.
+                        isModelLocked={isLoading}
+                        contextWarning={contextWarning}
+                        onClose={handleClose}
+                        onMinimize={dock.dockedSide ? undefined : () => setIsMinimized(prev => !prev)}
+                        isMinimized={minimized}
+                        onDragHandleMouseDown={dock.onMouseDown}
+                        onOpenSettings={() => setSettingsOpen(true)}
                     />
-                )}
 
-                {!isMinimized && (
-                    <ChatInput
-                        onSend={handleSubmit}
-                        commands={chatCommands}
-                        disabled={!selectedModel || isLoading}
-                        panelPosition={position}
-                        contextGauge={{
-                            usedTokens: usedTokens(contextUsage, selectedModel),
-                            contextLimit: resolvedContext.limit,
-                            limitSource: resolvedContext.source,
-                            hasModel: !!selectedModel,
-                        }}
-                        attachments={files.input}
-                    />
-                )}
-            </div>
+                    {!minimized && (
+                        <ChatLog
+                            messages={messages}
+                            minimumContext={minimumContext}
+                            isLoading={isLoading}
+                            onLoadWorkflow={handleImportWorkflow}
+                            onDeleteMessage={handleDeleteMessage}
+                            onResendMessage={handleResendMessage}
+                            commands={commandWorkflows}
+                            onRunSuggestion={handleRunSuggestion}
+                            onSkipSuggestion={handleSkipSuggestion}
+                            onPreviewFile={files.preview.show}
+                        />
+                    )}
+
+                    {!minimized && (
+                        <ChatInput
+                            onSend={handleSubmit}
+                            commands={chatCommands}
+                            disabled={!selectedModel || isLoading}
+                            panelPosition={dock.position}
+                            contextGauge={{
+                                usedTokens: usedTokens(contextUsage, selectedModel),
+                                contextLimit: resolvedContext.limit,
+                                limitSource: resolvedContext.source,
+                                hasModel: !!selectedModel,
+                            }}
+                            attachments={files.input}
+                        />
+                    )}
+                </div>
+            </>, document.body)}
 
             {/*
               * Sibling of the panel, not a child: React events bubble through the React tree

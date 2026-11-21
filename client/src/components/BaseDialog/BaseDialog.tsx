@@ -12,7 +12,7 @@ import {ThemeProvider} from "@mui/material/styles";
 import {darkTheme} from "../../utils";
 import {PaperComponent, PaperComponentProps} from "../PaperComponent";
 import {ReactNode, useContext, useId, useState} from "react";
-import {DRAG_CANCEL_SELECTOR} from "../../constants";
+import {AI_BUDDY_COLUMN_VARIABLES, DRAG_CANCEL_SELECTOR} from "../../constants";
 import {useReadOnlyLayer, WorkflowLayerContext} from "../../context/WorkflowLayerContext";
 import {useDialogFocus} from "./useDialogFocus";
 import {DialogTitleBar} from "./DialogTitleBar";
@@ -33,6 +33,12 @@ export interface BaseDialogProps {
     /** Content starts right under the title, without the usual gap: for content that opens with tabs. */
     compactTop?: boolean;
 }
+
+/** Dialogs center on the canvas and maximize to it, beside a docked AI Buddy rather than over it. */
+const BESIDE_AI_BUDDY_COLUMN = {
+    left: `var(${AI_BUDDY_COLUMN_VARIABLES.LEFT}, 0px)`,
+    right: `var(${AI_BUDDY_COLUMN_VARIABLES.RIGHT}, 0px)`,
+};
 
 export function BaseDialog ({
     open,
@@ -69,7 +75,7 @@ export function BaseDialog ({
                 }}
                 PaperComponent={PaperComponent}
                 slotProps={{
-                    root: {style: {zIndex, pointerEvents: "none", visibility: isLayerActive ? undefined : "hidden"}},
+                    root: {style: {zIndex, pointerEvents: "none", visibility: isLayerActive ? undefined : "hidden", ...BESIDE_AI_BUDDY_COLUMN}},
                     paper: paperProps
                 }}
                 aria-labelledby={titleId}

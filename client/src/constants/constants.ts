@@ -31,6 +31,15 @@ export const ROLE = {
     ASSISTANT: "assistant"
 } as const;
 
+/**
+ * The CSS variables, set on the page's root, holding the room a docked AI Buddy panel takes at the window's left and
+ * right edge: the workspace (App.scss), dialogs (BaseDialog) and snackbars keep out of it. Unset while it isn't open.
+ */
+export const AI_BUDDY_COLUMN_VARIABLES = {
+    LEFT: "--ai-buddy-column-left",
+    RIGHT: "--ai-buddy-column-right",
+} as const;
+
 export const DRAG_CANCEL_SELECTOR = [
     'input',
     'textarea',

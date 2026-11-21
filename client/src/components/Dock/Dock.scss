@@ -28,14 +28,14 @@ $dock-stack-breakpoint: 768px;
     flex-direction: row;
     align-items: center;
 
-    /* Never wider than the viewport: 90% of it, and never into the version chip's corner.
+    /* Never wider than the workspace (.app-workspace): 90% of it, and never into the version chip's corner.
      * The overflow is absorbed by .nodes-dock, which pages its items instead. */
-    max-width: min(90vw, calc(100vw - #{$version-tag-clearance * 2}));
+    max-width: min(90%, calc(100% - #{$version-tag-clearance * 2}));
 
     /* Last resort: the fixed-width sections stack rather than spill out of the cap. Kept
      * behind the breakpoint because a zero flex basis stops the shrink-to-fit width from
      * following the nodes' natural width, which would page them on roomy screens too. */
-    @media (max-width: $dock-stack-breakpoint) {
+    @container (max-width: #{$dock-stack-breakpoint}) {
         flex-wrap: wrap;
         justify-content: center;
     }

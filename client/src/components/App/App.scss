@@ -13,6 +13,23 @@
     border-radius: 10px;
 }
 
+/* The window less a docked AI Buddy's column (AI_BUDDY_COLUMN_VARIABLES). A container, so the toolbar stacks by this
+ * width rather than the window's. */
+.app-workspace {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--ai-buddy-column-left, 0px);
+    right: var(--ai-buddy-column-right, 0px);
+    container-type: inline-size;
+}
+
+/* notistack's own offset is 20px from each side; two classes, to outrank its one. */
+.notistack-SnackbarContainer.app-snackbars {
+    left: calc(var(--ai-buddy-column-left, 0px) + 20px);
+    max-width: calc(100% - var(--ai-buddy-column-left, 0px) - var(--ai-buddy-column-right, 0px) - 40px);
+}
+
 .version-tag {
     position: absolute !important;
     top: 10px !important;

@@ -14,7 +14,7 @@ import {SnackbarProvider} from 'notistack'
 
 createRoot(document.getElementById('root')!).render(
     <StrictMode>
-        <SnackbarProvider maxSnack={3} autoHideDuration={3000}>
+        <SnackbarProvider maxSnack={3} autoHideDuration={3000} classes={{containerAnchorOriginBottomLeft: 'app-snackbars'}}>
             <SettingsProvider>
                 <App />
             </SettingsProvider>

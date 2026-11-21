@@ -1,6 +1,11 @@
+/* PANEL_WIDTH_PX in utils/panelDock.ts. */
+$panel-width: 500px;
+$highlight-color: #E91E63;
+
 .chat-panel {
     position: fixed;
-    width: 500px;
+    width: $panel-width;
+    box-sizing: border-box;
     height: calc(100vh - 80px);
     max-height: calc(100vh - 100px);
     display: flex;
@@ -8,13 +13,34 @@
     background: #0e2f4a;
     border-radius: 8px;
     box-shadow: 6px 6px 20px rgba(0, 0, 0, 0.6);
-    z-index: 25;
+    /* Over the toolbar (z-index 30), which it can be dragged across; under the version tag, dialogs and snackbars. */
+    z-index: 31;
     overflow: hidden;
     transition: height 0.2s ease, max-height 0.2s ease;
 
     &.minimized {
         height: auto;
         max-height: none;
+    }
+
+    /* Left and top come from usePanelDock. */
+    &.docked {
+        height: 100vh;
+        max-height: none;
+        border-radius: 0;
+        box-shadow: none;
+
+        .chat-header {
+            border-radius: 0;
+        }
+    }
+
+    &.docked-left {
+        border-right: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    &.docked-right {
+        border-left: 1px solid rgba(255, 255, 255, 0.12);
     }
 
     &.dragging {
@@ -27,7 +53,7 @@
         content: "";
         position: absolute;
         inset: 0;
-        border: 2px dashed #E91E63;
+        border: 2px dashed $highlight-color;
         border-radius: inherit;
         pointer-events: none;
         z-index: 2;
@@ -40,4 +66,25 @@
 
 .chat-header {
     cursor: move;
+}
+
+/* The column a dragged panel would dock in. Drawn before the panel, so under it. */
+.chat-panel-dock-preview {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    width: $panel-width;
+    box-sizing: border-box;
+    border: 2px dashed $highlight-color;
+    background: rgba(233, 30, 99, 0.08);
+    z-index: 31;
+    pointer-events: none;
+
+    &.left {
+        left: 0;
+    }
+
+    &.right {
+        right: 0;
+    }
 }

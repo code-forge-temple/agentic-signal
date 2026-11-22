@@ -13,7 +13,8 @@ import {AI_ASSISTANT_TITLE, ChatEntry, ChatMessage, CommandCall} from '../consta
 import {commandInput} from '../utils/chatAttachments';
 import {DEFAULT_CONTEXT_WINDOW, getModelSettings, LlmSettingsMap} from '../utils/llmSettings';
 import {ModelContextMap, resolveContextLimit} from '../utils/modelContext';
-import {commandFailureText, commandReplySystemPrompt, commandResultsLabel, commandResultsMessage, MESSAGE_TIME_NOTE} from '../utils/chatCommands';
+import {commandFailureText, commandReplySystemPrompt, commandResults, MESSAGE_TIME_NOTE} from '../utils/chatCommands';
+import {chatChartsPrompt} from '../utils/chatCharts';
 import {useAiLayerRun} from './useAiLayerRun';
 import {ChatConversation} from './useChatConversation';
 
@@ -56,13 +57,14 @@ export function useChatCommand ({model, settingsMap, contextMap, conversation}: 
         }
 
         const {limit} = resolveContextLimit(model, getModelSettings(settingsMap, model), contextMap[model]);
-        const results = {label: commandResultsLabel(command), content: commandResultsMessage(command, text, result, limit ?? DEFAULT_CONTEXT_WINDOW)};
+        const results = commandResults(command, text, result, limit ?? DEFAULT_CONTEXT_WINDOW);
+        const systemPrompt = commandReplySystemPrompt(command, description, text) + chatChartsPrompt(results.charts) + MESSAGE_TIME_NOTE;
 
         // The reply takes the status message's place (still the last: nothing can be sent while it runs, and deleting
         // it stops the run), opening with the results folded away.
         setMessages(prev => prev.slice(0, -1));
 
-        await streamReply(asked, commandReplySystemPrompt(command, description, text) + MESSAGE_TIME_NOTE, {role: ROLE.ASSISTANT, content: '', commandResults: results});
+        await streamReply(asked, systemPrompt, {role: ROLE.ASSISTANT, content: '', commandResults: results});
     }, [model, settingsMap, contextMap, run, setMessages, setIsLoading, replaceReply, streamReply]);
 
     /** Stops the command's run, if one is going. */

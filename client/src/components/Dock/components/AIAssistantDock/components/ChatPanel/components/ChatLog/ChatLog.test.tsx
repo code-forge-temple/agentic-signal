@@ -57,6 +57,7 @@ const props = (overrides: Partial<ComponentProps<typeof ChatLog>> = {}): Compone
     commands: [],
     onRunSuggestion: vi.fn(),
     onSkipSuggestion: vi.fn(),
+    onPlotAnswer: vi.fn(),
     onPreviewFile: vi.fn(),
     ...overrides,
 });

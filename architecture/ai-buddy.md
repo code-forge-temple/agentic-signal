@@ -11,13 +11,13 @@ Back to the [overview](../ARCHITECTURE.md). User-facing docs: `docs/docs/getting
 | `AIAssistantDock.tsx` | The dock button; opens and closes the panel, which opens under it. |
 | `components/ChatPanel/ChatPanel.tsx` | The conversation (component state; not kept across a reload), sending, streaming, `/command` runs. The panel itself is portaled into `document.body` and placed by `usePanelDock` ([Docking](#docking)). |
 | `.../ChatHeader/` | The model picker, the per-model settings dialog (`LlmSettingsDialog`: thinking, temperature, context window), and the ⚠ warnings (cloud model, context window too small). |
-| `.../ChatLog/` | The messages. Each is a memoized `ChatLogMessage`; thinking folds into `ThinkingAccordion`; a prepared workflow gets a **Load Workflow** button. Above them, the tip (`ChatTip`): closed with its ×, opened again with the ⓘ left in its place, and kept closed across restarts (`aiBuddyTipHidden`). |
+| `.../ChatLog/` | The messages. Each is a memoized `ChatLogMessage`; thinking folds into `ThinkingAccordion`; a prepared workflow gets a **Load Workflow** button; charts are `ChatCharts.tsx` ([Charts](#charts)). Above them, the tip (`ChatTip`): closed with its ×, opened again with the ⓘ left in its place, and kept closed across restarts (`aiBuddyTipHidden`). |
 | `.../ChatInput/` | The message box, with suggestions for the `@` keywords and the `/` commands (and their descriptions), the paperclip, and the attached files above it (`AttachedFilesBar`). |
 | `.../AttachmentChips/`, `.../AttachmentPreviewDialog/` | Files as chips, above the message box and in the messages that sent them; a file opened from its chip: an image full size, a text file through Data Source's own `FilePreview`, any other file's type and size. |
 | `hooks/useAiLayerRun.ts` | Loads a command's workflow onto the AI Buddy layer and runs it through the `CommandRouter` ([commands.md](commands.md#calls-from-the-chat)). |
 | `hooks/usePanelDock.ts`, `utils/panelDock.ts` | Dragging and docking the panel ([Docking](#docking)). |
 | `hooks/useChatAttachments.ts` | The attached files: added by the paperclip, a paste or a drop on the panel (`useFileDrop.ts`), kept until removed; the ⚠ when the model can't read images; the image shown full size. |
-| `utils/` | Model settings and context-window math (`llmSettings.ts`, `modelContext.ts`), the command prompt, suggestion parsing and what a message does (`chatCommands.ts`), attached files in messages and command inputs (`chatAttachments.ts`), the messages the model is sent (`modelMessages.ts`), finding a workflow in a reply (`workflowJson.ts`), the model-switch line (`modelSwitch.ts`). |
+| `utils/` | Model settings and context-window math (`llmSettings.ts`, `modelContext.ts`), the command prompt, suggestion parsing, a command's results and what a message does (`chatCommands.ts`), charts in results and replies and their prompt (`chatCharts.ts`), changes to the chat's entries (`chatEntries.ts`), attached files in messages and command inputs (`chatAttachments.ts`), the messages the model is sent (`modelMessages.ts`), finding a workflow in a reply (`workflowJson.ts`), the model-switch line (`modelSwitch.ts`). |
 
 The selected model and the per-model settings live in the global store, persisted: `selectedModel`, `aiAssistantLlmSettings` (thinking, temperature) and `aiAssistantModelContext` (context window), the last two as JSON maps keyed by model.
 
@@ -48,11 +48,12 @@ The pure parts (`dockSideAt`, `dockInsets`, `canDock`, `dockedPosition`, `keepIn
 Each request appends:
 
 - `chatCommandsPrompt(commands)`: the current commands and their descriptions, and how to suggest one;
+- `chatChartsPrompt()`: how to draw a chart ([Charts](#charts)). A command's reply gets it too, after `commandReplySystemPrompt`;
 - `MESSAGE_TIME_NOTE`, which explains the time stamps.
 
 Every user message is sent with a `[Sun 1 Nov 2026, 14:03 GMT-5]`-style stamp of when it was written, never shown in the chat, so the model knows "today". The AI Buddy's own messages aren't stamped, because models copy the pattern.
 
-`minimumContextWindow(systemPrompt)` estimates the context the prompt needs (characters / 4, plus an 8K reserve, rounded up to 8K; about 32K today). `contextWindowWarning` shows the ⚠ when the selected model's window (`resolveContextLimit`: the model's setting, Ollama's default, or a cloud model's maximum) is smaller. When a local model's window overflows, Ollama silently drops the oldest messages, and then the start of the system prompt.
+`minimumContextWindow(systemPrompt)` estimates the context the prompt needs (characters / 4, plus an 8K reserve, rounded up to 8K; about 32K today), measured on `buildSystemPrompt()` and the charts section; the commands section, which changes with the workflows folder, isn't counted. `contextWindowWarning` shows the ⚠ when the selected model's window (`resolveContextLimit`: the model's setting, Ollama's default, or a cloud model's maximum) is smaller. When a local model's window overflows, Ollama silently drops the oldest messages, and then the start of the system prompt.
 
 ## Keywords
 
@@ -72,9 +73,36 @@ Files of any type are attached with the paperclip, a paste or a drop on the pane
 
 ## Commands in the Chat
 
-- **Typed:** `/research <topic>` runs the command ([commands.md](commands.md#calls-from-the-chat)). The model then answers from the result (`commandReplySystemPrompt`), and only from it: the workflow has already read any attached files, so a chat model with vision is told not to read them itself. The reply holds the folded result, the thinking, then the answer.
+- **Typed:** `/research <topic>` runs the command ([commands.md](commands.md#calls-from-the-chat)). The model then answers from the result (`commandReplySystemPrompt`), and only from it: the workflow has already read any attached files, so a chat model with vision is told not to read them itself. `commandResults` builds the reply's `commandResults` once, when the run ends:
+  - `content`: what the model reads, written by `commandResultsMessage`. Text stays as it is, anything else becomes compact JSON. In an array, its charts (`chartElements`, the same parts the chat draws or offers) move after the rest, because an Async Data Aggregator lists its inputs in edge order, which the canvas doesn't show. A table's rows, and lists too short to chart, keep their order. The whole is then cut to half the context window, so a cut loses numbers rather than text. It's fixed when written, so earlier messages read the same on every request.
+  - `shown`: what the fold shows for a result that isn't text: indented JSON in the model's order (`fencedCode`, so backticks in the result can't end the block). It's capped at `MAX_FOLD_CHARS` (100,000), since laying out Markdown takes about 2.4 s a megabyte. A line follows for each cut: the fold's, and the model's when its copy was cut. A text result has no `shown`, and the fold shows `content`.
+  - `charts`: the result's charts ([Charts](#charts)).
+
+  The reply holds the folded result, the thinking, the answer, then the charts.
 - **Rewind & resend** (`handleResendMessage`): on a user message, drops every entry after it and sends it again through the same paths as a new message, `respond(history)` or `handleCommand(…, history)`, so a command runs again. It uses the stored text, so an expanded `@current-workflow` stays the workflow as it was. If a model-switch notice is among the dropped entries, the switch is redrawn before the resent message with `withModelSwitch`, which merges it with a notice already there, as switching models does. The button is disabled while a reply or a command runs.
 - **Suggested:** the model may end a reply with a ` ```command ` block holding one command. `MarkdownRenderer`'s `codeBlockRenderer` hook draws it as a card with **Run** / **Skip** (`parseCommandSuggestion`). **Run** sends the command as the user's own message. Nothing runs without the user, by design: an LLM must not run tools unasked. There is no Ollama tool calling here: the model knows the commands from the prompt. The prompt also tells it to write `@attached-files` in a suggestion for a command whose description says it reads files; **Run** then sends the files of the chat's latest user message that sent some (`latestSentFiles`), not the files attached at that moment, and the card names them (`sentFilesUpTo`).
+
+## Charts
+
+The chat draws line charts with the Display Chart node's own `LineChart` ([client.md](client.md#rendering-notes)), in two ways. Both are drawn by `ChatCharts.tsx`. A row that shows a chart gets `draws-chart`, which makes it 92% of the chat's width: Chart.js sizes the canvas from its box, and a bubble otherwise sizes to its content. That's a reply with a result chart drawn (`isChartShown`; not one still waiting for Plot, or skipped) or a chart block (`hasChartBlock`, which reads fences as the Markdown renderer does: backticks or tildes, an info string starting with `chart` and no word character after it, so `chart-json` counts and `charts` doesn't). The chat's charts set `hideCrowdedPoints`, so a long series (100 days of prices) shows no dots in a reply's small chart.
+
+- **From a command's result** (`resultCharts`, `chatCharts.ts`). The chat checks the whole payload and, for an array (an Async Data Aggregator's output), each element; nothing nested deeper. A part counts when the node's `ChartDataSchema` accepts it, and it's kept as parsed (unknown keys dropped), whole, whatever the model's copy lost to the cut.
+  - Chart.js data and `{labels, data}` are built for a chart, so they're drawn when they hold a label and a value (`ask: false`).
+  - A number array or a list of points may be just a list, so it's asked about (`ask: true`), from three values on.
+  - A table has no charts: an array whose items are all arrays (rows, a header row included; even a short one, so a row with a gap doesn't reorder the rest for the model), or one with more than four chart elements (`MAX_RESULT_CHARTS`), where `chartElements` stops looking at the fifth. The case this leaves out: an Aggregator joining only number lists, with no text.
+  - `mayBeChart` checks the shape first: an object with `labels`, or an array starting with a number or a point. Only those go to zod, whose failures cost about 0.15 ms each; a 4,000-row result once took 3.8 s.
+  - Charts are keyed by their place in the result, so Plot adds the asked ones without handing a drawn chart other data.
+  - `ResultCharts` draws them under the reply, once it has finished streaming. Otherwise the chart would sit at the bottom, where auto-scroll keeps the view, while the text grows above it.
+  - One **Plot the command output?** card covers every asked chart of a reply. `withPlotAnswer` keeps the answer in `commandResults.plot`, so it isn't asked again; after Skip the card becomes a muted line.
+  - A single line the data doesn't name (a list, points or `{labels, data}`) is called after the command in the legend (`lineLabel`, "/stock"). An unnamed dataset in Chart.js data stays unnamed, as in the node.
+  - When a chart is drawn straight away, `chatChartsPrompt(charts)` tells the model it's already under its reply, so it doesn't draw it again or list every value.
+- **In the AI Buddy's own reply.** The prompt shows the model a ` ```chart ` block holding Chart.js JSON: when to draw one, only numbers from the conversation, and that it draws in the chat, while a workflow uses a Display Chart node (the workflow-building prompt documents that node).
+  - `ChatLogMessage`'s code-block renderer draws a `chart` block as `ChartBlock`, in its place; `command` blocks stay suggestions. `MarkdownRenderer` then leaves out the block's code and its Load Workflow button.
+  - `chartFromBlock` tries `JSON.parse` on every redraw. The forgiving `dirty-json` (about 100 ms on 15 KB) is tried only once the reply has finished, and kept in a separate memo, so a chart the strict parse drew isn't drawn anew as the reply ends.
+  - While the block streams in, it shows **Drawing chart…**. A finished block holding no chart, or nothing to draw (no values, or values with no labels), shows as code under **Couldn't draw this chart**; it isn't sent back to the model.
+  - The block stays in the reply's text, so the model sees its earlier charts' numbers in later turns.
+
+Charts follow their reply's lifecycle. `withReplyReplaced` keeps `commandResults`, so a model error leaves the chart under the error line. Deleting the reply removes its charts. Rewind & resend runs the command again, with new charts and no remembered answer. Closing the panel drops the chat, charts included. The model never reads `shown`, `charts` or `plot`, only `content`. Line charts only, as in the node: a new chart type would come to both.
 
 ## Ollama Calls
 
@@ -91,6 +119,7 @@ Fast models stream many large replies (workflow JSON, command results). These ru
 - code blocks shown plain at once and coloured in the background; huge blocks stay plain;
 - memoized chat messages with stable callbacks, and a static Markdown `components` map;
 - folded sections (thinking, results) mount their content only while open or closing;
-- the Load Workflow button's JSON check tries `JSON.parse` before the slow `dirty-json`.
+- the Load Workflow button's JSON check tries `JSON.parse` before the slow `dirty-json`, and a `chart` block tries `dirty-json` only once its reply has finished;
+- a chart's Chart.js data is computed once per chart (`useMemo`), so streamed chunks don't redraw it.
 
 Measured on a production build with six 15 KB workflows: a layer switch during a streamed reply went from 3–9 s to 0.1–0.2 s.

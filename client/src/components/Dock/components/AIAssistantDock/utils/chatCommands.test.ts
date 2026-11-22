@@ -9,6 +9,8 @@ import {
     chatCommandsPrompt,
     commandFailureText,
     commandReplySystemPrompt,
+    commandResults,
+    commandResultsLabel,
     commandResultsMessage,
     formatUtcOffset,
     messageTimeStamp,
@@ -94,8 +96,27 @@ describe('commandResultsMessage', () => {
         expect(message).toMatch(/# Bees\nThey dance\.$/);
     });
 
-    it('writes a structured result out as JSON', () => {
-        expect(commandResultsMessage('x', '', {payload: {findings: ['a']}}, 4096)).toContain('"findings": [');
+    it('writes a structured result out as compact JSON', () => {
+        expect(commandResultsMessage('x', '', {payload: {findings: ['a']}}, 4096)).toMatch(/\{"findings":\["a"\]\}$/);
+    });
+
+    it('puts chart data after the rest of an Aggregator\'s output, whatever the edge order', () => {
+        const chart = {labels: ['Mon', 'Tue'], datasets: [{label: 'Close', data: [230.5, 228.1]}]};
+        const message = commandResultsMessage('stock', 'TSLA', {payload: [chart, [1, 2, 3], 'Bearish below 230.']}, 4096);
+
+        expect(message).toMatch(/\["Bearish below 230\.",\{"labels".*\},\[1,2,3\]\]$/);
+    });
+
+    it('keeps an Aggregator\'s text when chart data that came first is too long for the window', () => {
+        const closes = Array.from({length: 300}, (_, day) => 200 + day);
+        const message = commandResultsMessage('stock', '', {payload: [{labels: closes, data: closes}, 'Bearish below 230.']}, 1000);
+
+        expect(message).toContain('Bearish below 230.');
+        expect(message).toMatch(/cut to fit the model's context window\]$/);
+    });
+
+    it('leaves a result that is only chart data as it is, compact', () => {
+        expect(commandResultsMessage('x', '', {payload: [3, 1, 2]}, 4096)).toMatch(/\[3,1,2\]$/);
     });
 
     it('cuts a result too long for the context window, and says so', () => {
@@ -105,6 +126,76 @@ describe('commandResultsMessage', () => {
         expect(message).toContain('a'.repeat(150));
         expect(message).not.toContain('a'.repeat(151));
         expect(message).toMatch(/cut to fit the model's context window\]$/);
+    });
+});
+
+describe('commandResults', () => {
+    const CHART = {labels: ['Mon', 'Tue'], datasets: [{label: 'Close', data: [230.5, 228.1]}]};
+
+    it('keeps a text result as the model reads it, for the fold too, with no charts', () => {
+        expect(commandResults('research', 'bees', {payload: '# Bees'}, 4096)).toEqual({
+            label: commandResultsLabel('research'),
+            content: commandResultsMessage('research', 'bees', {payload: '# Bees'}, 4096),
+        });
+    });
+
+    it('shows a structured result in the fold as indented JSON, in the order the model reads it', () => {
+        const {shown, content} = commandResults('stock', 'TSLA', {payload: [CHART, 'Bearish below 230.']}, 4096);
+
+        expect(content).toContain('["Bearish below 230.",{"labels"');
+        expect(shown).toContain('/stock for "TSLA"');
+        expect(shown).toMatch(/```json\n\[\n {4}"Bearish below 230\.",\n {4}\{\n {8}"labels": \[/);
+        expect(shown).toMatch(/\]\n```$/);
+    });
+
+    it('says in the fold how much of the result the model read when it was cut', () => {
+        const closes = Array.from({length: 300}, (_, day) => 200 + day);
+        const {shown} = commandResults('stock', '', {payload: {labels: closes, data: closes}}, 1000);
+
+        expect(shown).toContain('"data": [\n        200,');
+        expect(shown).toMatch(/the first 1,500 of its [\d,]+ characters, compact\.\*$/);
+        expect(shown).not.toContain('Shown here');
+    });
+
+    it('shows at most 100,000 characters of a result in the fold, and says so', () => {
+        const rows = Array.from({length: 4000}, (_, day) => ({day, close: 200 + day, note: 'steady'}));
+        const {shown} = commandResults('stock', '', {payload: rows}, 4096);
+        const block = /```json\n([\s\S]*)\n```/.exec(shown ?? '')?.[1] ?? '';
+
+        expect(block).toHaveLength(100_000);
+        expect(shown).toMatch(/\*Shown here: the first 100,000 of its [\d,]+ characters, indented\.\*\n\n\*The model read it cut/);
+    });
+
+    it('keeps the order of a table\'s rows, and of lists too short to chart', () => {
+        const table = Array.from({length: 5}, (_, day) => [day, 230 + day, 229 + day]);
+        const withHeader = [['day', 'high', 'low'], ...table];
+
+        const gappy = [[230, 231, 229], [228, null, 227], [226, 227, 225]];
+
+        expect(commandResultsMessage('x', '', {payload: withHeader}, 4096)).toContain(JSON.stringify(withHeader));
+        expect(commandResultsMessage('x', '', {payload: gappy}, 4096)).toContain(JSON.stringify(gappy));
+        expect(commandResultsMessage('x', '', {payload: [[], [1, 2], 'Nothing found.']}, 4096)).toMatch(/\[\[\],\[1,2\],"Nothing found\."\]$/);
+    });
+
+    it('fences the fold\'s JSON past any backticks the result holds', () => {
+        const {shown} = commandResults('x', '', {payload: {note: 'run ```npm i``` first'}}, 4096);
+
+        expect(shown).toMatch(/````json\n[\s\S]*\n````$/);
+    });
+
+    it('keeps the charts whole when the model\'s copy of the result was cut', () => {
+        const closes = Array.from({length: 300}, (_, day) => 200 + day);
+        const chart = {labels: closes, data: closes};
+        const {content, charts} = commandResults('stock', '', {payload: ['Bearish below 230.', chart]}, 1000);
+
+        expect(content).toMatch(/cut to fit the model's context window\]$/);
+        expect(charts).toEqual([{data: chart, ask: false, lineLabel: '/stock'}]);
+    });
+
+    it('holds the charts an Aggregator\'s outputs carry, drawn or asked about', () => {
+        const {charts} = commandResults('stock', '', {payload: ['text', CHART, [1, 2, 3]]}, 4096);
+
+        expect(charts?.map(chart => chart.ask)).toEqual([false, true]);
     });
 });
 

@@ -117,6 +117,15 @@
             flex-direction: row-reverse;
         }
 
+        /* A chart sizes itself to its box: the row takes the chat's width, and the message the row's. */
+        &.draws-chart {
+            width: 92%;
+
+            .chat-log-message {
+                flex: 1;
+            }
+        }
+
         .chat-message-actions {
             display: flex;
             flex-direction: column;
@@ -254,6 +263,32 @@
             b {
                 font-weight: 500;
             }
+        }
+
+        /* A chart in a reply (drawn under it from a command's result, or where the AI Buddy wrote a `chart` block). */
+        .chat-log-chart {
+            height: 240px;
+            margin: 6px 0;
+        }
+
+        .chat-log-chart-note {
+            margin: 0;
+            padding: 5px;
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.5);
+
+            .chat-log-inline-spinner {
+                margin-right: 6px;
+                vertical-align: middle;
+            }
+        }
+
+        .chat-log-chart-failed pre {
+            margin: 0 0 4px;
+            padding: 8px;
+            border-radius: 4px;
+            background: rgba(0, 0, 0, 0.25);
+            font-size: 12px;
         }
 
         /* In the link color, since it acts as one; a tag's corners rather than a pill's. */

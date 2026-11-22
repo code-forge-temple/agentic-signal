@@ -5,31 +5,34 @@
  ************************************************************************/
 
 import {describe, expect, it} from 'vitest';
-import {randomColor, toLineData} from './lineData';
-import {ChartData, ChartDataset} from '../types/input.types';
+import {lineColor, toLineData} from './lineData';
+import {ChartData, ChartDataset} from '../nodes/ChartNode/types/input.types';
 
 
-const COLOR = /^rgb\((\d+),(\d+),(\d+)\)$/;
-const isColor = (value: unknown) => typeof value === 'string' && COLOR.test(value);
+const hueOf = (color: unknown) => Number(/^hsl\((\d+), 75%, 65%\)$/.exec(String(color))?.[1]);
 
-// One line: the data, the label, random colors, and a curve.
+// One line: the data, the label, one color for the line and its points, and a curve.
 function expectLine (dataset: ChartDataset | undefined, data: number[], label = 'Sales') {
-    expect(dataset).toMatchObject({label, data, tension: 0.4});
-    expect(isColor(dataset?.borderColor) && isColor(dataset?.backgroundColor)).toBe(true);
+    expect(dataset).toMatchObject({label, data, tension: 0.4, borderColor: lineColor(0, 1), backgroundColor: lineColor(0, 1)});
 }
 
 describe('toLineData', () => {
-    it('keeps Chart.js data, giving a dataset without colors random ones, and keeps the title', () => {
-        const input = {labels: ['a', 'b'], datasets: [{label: 'One', data: [1, 2], borderColor: 'red'}, {data: [3, 4]}], title: 'Chart'};
+    it('keeps Chart.js data and its title, giving each line one color', () => {
+        const input = {labels: ['a', 'b'], datasets: [{label: 'One', data: [1, 2]}, {data: [3, 4]}], title: 'Chart'};
         const result = toLineData(input, 'Sales');
         const [first, second] = result?.datasets ?? [];
 
         expect(result?.labels).toEqual(['a', 'b']);
         expect(result?.title).toBe('Chart');
-        expect(first).toMatchObject({label: 'One', data: [1, 2], borderColor: 'red'});
-        expect(isColor(first?.backgroundColor)).toBe(true);
-        expect(second?.data).toEqual([3, 4]);
-        expect(isColor(second?.borderColor) && isColor(second?.backgroundColor)).toBe(true);
+        expect(first).toMatchObject({label: 'One', data: [1, 2], borderColor: lineColor(0, 2), backgroundColor: lineColor(0, 2)});
+        expect(second).toMatchObject({data: [3, 4], borderColor: lineColor(1, 2), backgroundColor: lineColor(1, 2)});
+    });
+
+    it('keeps a line\'s own color, for its points and legend box too', () => {
+        const datasets = [{data: [1], borderColor: 'red'}, {data: [2], backgroundColor: 'teal'}, {data: [3], borderColor: 'red', backgroundColor: 'pink'}];
+        const result = toLineData({labels: ['a'], datasets}, '');
+
+        expect(result?.datasets.map(({borderColor, backgroundColor}) => [borderColor, backgroundColor])).toEqual([['red', 'red'], ['teal', 'teal'], ['red', 'pink']]);
     });
 
     it('draws labels with one data array as one line named after the node, and keeps the title', () => {
@@ -63,12 +66,20 @@ describe('toLineData', () => {
     });
 });
 
-describe('randomColor', () => {
-    it('keeps each channel between 30 and 229', () => {
-        for (let attempt = 0; attempt < 50; attempt++) {
-            const channels = COLOR.exec(randomColor())!.slice(1).map(Number);
+describe('lineColor', () => {
+    it('spreads the lines\' hues evenly round the color wheel, by how many there are', () => {
+        expect([0, 1].map(index => hueOf(lineColor(index, 2)))).toEqual([210, 30]);
+        expect([0, 1, 2, 3].map(index => hueOf(lineColor(index, 4)))).toEqual([210, 300, 30, 120]);
+    });
 
-            expect(channels.every(channel => channel >= 30 && channel <= 229)).toBe(true);
-        }
+    it('keeps lines at least 30 degrees apart for up to twelve of them', () => {
+        const hues = Array.from({length: 12}, (_, index) => hueOf(lineColor(index, 12))).sort((a, b) => a - b);
+        const gaps = hues.map((hue, index) => (hues[index + 1] ?? hues[0] + 360) - hue);
+
+        expect(Math.min(...gaps)).toBe(30);
+    });
+
+    it('gives the same colors on every call', () => {
+        expect(lineColor(2, 5)).toBe(lineColor(2, 5));
     });
 });

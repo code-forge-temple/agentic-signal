@@ -50,6 +50,8 @@ The Chart Node accepts multiple data formats:
 [10, 20, 30, 25, 35]
 ```
 
+The [AI Buddy](../../getting-started/ai-buddy#charts) draws the same chart in its chat, from a command's result in one of these formats, or when you ask it for one.
+
 ## Example Usage
 
 For example usage, see the [Timeseries Chart workflow](/docs/workflows/data/timeseries-chart) which demonstrates fetching API data, reformatting it, and displaying it as a chart.

@@ -22,7 +22,8 @@ import {useSnackbar} from 'notistack';
 import {useCommandWorkflows} from '../../../../../../hooks/useCommandWorkflows';
 import {chatCommandsPrompt, MESSAGE_TIME_NOTE, NO_SENT_FILES_TEXT, submitAction, SubmitAction} from '../../utils/chatCommands';
 import {latestSentFiles} from '../../utils/chatAttachments';
-import {historyBefore, importFailureMessage, usedTokens, withCurrentWorkflow} from '../../utils/chatEntries';
+import {historyBefore, importFailureMessage, usedTokens, withCurrentWorkflow, withPlotAnswer, withSuggestionSkipped} from '../../utils/chatEntries';
+import {chatChartsPrompt} from '../../utils/chatCharts';
 import {useChatModel} from '../../hooks/useChatModel';
 import {useChatConversation} from '../../hooks/useChatConversation';
 import {useChatCommand} from '../../hooks/useChatCommand';
@@ -64,8 +65,8 @@ export const ChatPanel = ({anchorRef, onClose, onLoadWorkflow, getWorkflowJson}:
     const commandWorkflows = useCommandWorkflows();
     const files = useChatAttachments(selectedModel);
     // What the instructions and a reply need, measured on the instructions themselves (they grow with every
-    // node and tool): shown in the tip, and checked against the selected model's window.
-    const minimumContext = useMemo(() => minimumContextWindow(buildSystemPrompt()), []);
+    // node and tool), charts section included: shown in the tip, and checked against the selected model's window.
+    const minimumContext = useMemo(() => minimumContextWindow(buildSystemPrompt() + chatChartsPrompt()), []);
     const chatCommands = useMemo(() => commandWorkflows.map(w => ({value: `/${w.command}`, description: w.description})), [commandWorkflows]);
 
     const warn = useCallback((warning: string) => {
@@ -77,7 +78,7 @@ export const ChatPanel = ({anchorRef, onClose, onLoadWorkflow, getWorkflowJson}:
 
         const commandsSection = commandWorkflows.length > 0 ? chatCommandsPrompt(commandWorkflows) : '';
 
-        await streamReply(entries, buildSystemPrompt() + commandsSection + MESSAGE_TIME_NOTE);
+        await streamReply(entries, buildSystemPrompt() + commandsSection + chatChartsPrompt() + MESSAGE_TIME_NOTE);
     }, [commandWorkflows, streamReply, setMessages]);
 
     const handleSend = useCallback(async (text: string, files?: ChatAttachment[]) => {
@@ -130,9 +131,8 @@ export const ChatPanel = ({anchorRef, onClose, onLoadWorkflow, getWorkflowJson}:
         else void respond([...history, {...message, sentAt: Date.now()}]);
     }, [messages, selectedModel, isLoading, commandWorkflows, warn, setContextUsage, handleCommand, respond]);
 
-    const handleSkipSuggestion = useCallback((index: number) => {
-        setMessages(prev => prev.map((message, i) => i === index && message.role === ROLE.ASSISTANT ? {...message, suggestionSkipped: true} : message));
-    }, [setMessages]);
+    const handleSkipSuggestion = useCallback((index: number) => setMessages(prev => withSuggestionSkipped(prev, index)), [setMessages]);
+    const handlePlotAnswer = useCallback((index: number, plot: boolean) => setMessages(prev => withPlotAnswer(prev, index, plot)), [setMessages]);
 
     const handleDeleteMessage = useCallback((index: number) => {
         // The reply still streaming stops, and so does the run of a command whose status line it is.
@@ -212,6 +212,7 @@ export const ChatPanel = ({anchorRef, onClose, onLoadWorkflow, getWorkflowJson}:
                             commands={commandWorkflows}
                             onRunSuggestion={handleRunSuggestion}
                             onSkipSuggestion={handleSkipSuggestion}
+                            onPlotAnswer={handlePlotAnswer}
                             onPreviewFile={files.preview.show}
                         />
                     )}

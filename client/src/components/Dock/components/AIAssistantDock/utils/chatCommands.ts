@@ -9,9 +9,10 @@ import {NodeEnvelope} from "../../../../../types/workflow";
 import {Message, MessageRole} from "../../../../../services/llm/types";
 import {CommandError} from "../../../../../services/commandRouter";
 import type {CommandWorkflow} from "../../../../../workflows";
-import {AI_ASSISTANT_TITLE, ChatAttachment, ChatEntry, ChatMessage, CommandCall, NOTICE_ROLE} from "../constants";
+import {AI_ASSISTANT_TITLE, ChatAttachment, ChatEntry, ChatMessage, CommandCall, CommandResults, NOTICE_ROLE} from "../constants";
 import {attachmentsFor, messageWithAttachments, withAttachedFilesNamed} from "./chatAttachments";
-import {errorMessage} from "@shared/utils";
+import {chartElements, resultCharts} from "./chatCharts";
+import {errorMessage, fencedCode} from "@shared/utils";
 
 
 // How much of the model's context window a result may take, leaving the rest to the conversation
@@ -107,16 +108,75 @@ export function commandReplySystemPrompt (command: string, description: string, 
     return `You are ${AI_ASSISTANT_TITLE}. You ran the workflow /${command}${what} for the user's request "${request}", and its result is in the last message. Answer that request from it: clear and well structured, in Markdown, keeping any sources (with their URLs) the result cites. Say nothing the result doesn't support. Use only that result: the workflow has already read any files the user attached, so don't read them yourself, even if you can see them.`;
 }
 
+/**
+ * A structured result in the order the model reads it: in an array, as an Async Data Aggregator puts out, its charts
+ * (those the chat draws or offers) go last, whatever order the edges were made in. A result cut to fit then loses numbers
+ * rather than the text around them. A table's rows keep their order.
+ */
+function modelOrder (payload: unknown): unknown {
+    if (!Array.isArray(payload)) return payload;
+
+    const parts: unknown[] = payload;
+    const charts = chartElements(parts);
+
+    return [...parts.filter((_, index) => !charts.has(index)), ...parts.filter((_, index) => charts.has(index))];
+}
+
+/** A result's payload as the model reads it: text as it is, anything else as compact JSON, since indenting only doubles its length. */
+const resultText = (payload: unknown): string => (typeof payload === "string" ? payload : JSON.stringify(modelOrder(payload)) ?? "");
+
+const maxResultChars = (contextLimit: number) => Math.floor(contextLimit * RESULTS_SHARE_OF_CONTEXT * CHARS_PER_TOKEN);
+
+const resultsHeading = (command: string, text: string) =>
+    `Results of /${command}${text ? ` for "${text}"` : ""}, from the workflow you ran on the ${AI_ASSISTANT_TITLE} layer:`;
+
 /** The workflow's result as the message the AI Buddy's model reads, cut to fit a `contextLimit`-token window. */
 export function commandResultsMessage (command: string, text: string, result: NodeEnvelope, contextLimit: number): string {
-    const raw = typeof result.payload === "string" ? result.payload : JSON.stringify(result.payload, null, 4) ?? "";
-    const maxChars = Math.floor(contextLimit * RESULTS_SHARE_OF_CONTEXT * CHARS_PER_TOKEN);
+    const raw = resultText(result.payload);
+    const maxChars = maxResultChars(contextLimit);
     const body = raw.length > maxChars
         ? `${raw.slice(0, maxChars)}\n\n[… cut to fit the model's context window]`
         : raw;
-    const asked = text ? ` for "${text}"` : "";
 
-    return `Results of /${command}${asked}, from the workflow you ran on the ${AI_ASSISTANT_TITLE} layer:\n\n${body}`;
+    return `${resultsHeading(command, text)}\n\n${body}`;
+}
+
+// The most of a structured result the fold shows: laying out Markdown takes about 2.4 s a megabyte.
+const MAX_FOLD_CHARS = 100_000;
+
+const formatChars = (chars: number) => chars.toLocaleString("en-US");
+
+const foldCutNote = (length: number) =>
+    (length > MAX_FOLD_CHARS ? `\n\n*Shown here: the first ${formatChars(MAX_FOLD_CHARS)} of its ${formatChars(length)} characters, indented.*` : "");
+
+const modelCutNote = (length: number, readChars: number) =>
+    (length > readChars ? `\n\n*The model read it cut to fit its context window: the first ${formatChars(readChars)} of its ${formatChars(length)} characters, compact.*` : "");
+
+/**
+ * What the fold shows for a structured result: indented JSON in the order the model read it, up to `MAX_FOLD_CHARS`,
+ * with a line for each cut, the fold's and the model's. Undefined for text, which the fold shows as the model read it.
+ */
+function resultsFoldText (command: string, text: string, payload: unknown, contextLimit: number): string | undefined {
+    const indented = typeof payload === "string" ? undefined : JSON.stringify(modelOrder(payload), null, 4);
+
+    if (indented === undefined) return undefined;
+
+    const notes = foldCutNote(indented.length) + modelCutNote(resultText(payload).length, maxResultChars(contextLimit));
+
+    return `${resultsHeading(command, text)}\n\n${fencedCode(indented.slice(0, MAX_FOLD_CHARS), "json")}${notes}`;
+}
+
+/** A command's results as its reply keeps them: the text the model reads, what the fold shows, and the charts to draw. */
+export function commandResults (command: string, text: string, result: NodeEnvelope, contextLimit: number): CommandResults {
+    const shown = resultsFoldText(command, text, result.payload, contextLimit);
+    const charts = resultCharts(result.payload, command);
+
+    return {
+        label: commandResultsLabel(command),
+        content: commandResultsMessage(command, text, result, contextLimit),
+        ...(shown === undefined ? {} : {shown}),
+        ...(charts.length > 0 ? {charts} : {}),
+    };
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

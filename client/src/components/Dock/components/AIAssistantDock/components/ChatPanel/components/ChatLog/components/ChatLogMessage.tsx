@@ -9,13 +9,15 @@ import CircularProgress from '@mui/material/CircularProgress';
 import {Import} from 'iconoir-react';
 import {sanitizeJsonInput} from '../../../../../../../../nodes/ToolNode/tools/utils/sanitize';
 import {ROLE} from '../../../../../../../../../constants';
-import {ChatAttachment, ChatMessage} from '../../../../../constants';
+import {ChatAttachment, ChatMessage, CommandResults} from '../../../../../constants';
 import {parseCommandSuggestion} from '../../../../../utils/chatCommands';
 import {attachmentsFor} from '../../../../../utils/chatAttachments';
+import {CHART_BLOCK_LANGUAGE, hasChartBlock, isChartShown} from '../../../../../utils/chatCharts';
 import {findWorkflowJson} from '../../../../../utils/workflowJson';
 import {MessageActions} from './MessageActions';
 import {MessageBody} from './MessageBody';
 import {SuggestionCard} from './SuggestionCard';
+import {ChartBlock} from './ChatCharts';
 
 
 type ChatLogMessageProps = {
@@ -35,8 +37,13 @@ type ChatLogMessageProps = {
     onResend: (index: number) => void;
     onRunSuggestion: (message: string) => void;
     onSkipSuggestion: (index: number) => void;
+    onPlotAnswer: (index: number, plot: boolean) => void;
     onPreviewFile: (file: ChatAttachment) => void;
 };
+
+const showsResultChart = (results: CommandResults | undefined) => Boolean(results?.charts?.some(chart => isChartShown(chart, results.plot)));
+
+const drawsChart = (message: ChatMessage) => showsResultChart(message.commandResults) || (message.role === ROLE.ASSISTANT && hasChartBlock(message.content));
 
 /**
  * One message in the chat. Memoized, and its props stay the same while the message does: the chat redraws for
@@ -56,6 +63,7 @@ export const ChatLogMessage = memo(({
     onResend,
     onRunSuggestion,
     onSkipSuggestion,
+    onPlotAnswer,
     onPreviewFile,
 }: ChatLogMessageProps) => {
     const isAssistant = message.role === ROLE.ASSISTANT;
@@ -92,6 +100,10 @@ export const ChatLogMessage = memo(({
         );
     }, [commandNames, suggestionFiles, suggestionSkipped, nextMessage, busy, index, onRunSuggestion, onSkipSuggestion, onPreviewFile]);
 
+    const renderCodeBlock = useCallback((code: string, language: string | undefined): ReactNode | undefined =>
+        (language?.toLowerCase() === CHART_BLOCK_LANGUAGE ? <ChartBlock code={code} finished={!isStreaming} /> : renderSuggestion(code, language)),
+    [isStreaming, renderSuggestion]);
+
     const renderImportButton = useCallback((codeBlock: string): ReactNode => {
         if (isStreaming) {
             return codeBlock.startsWith('{') ? (
@@ -127,9 +139,10 @@ export const ChatLogMessage = memo(({
 
     const handleDelete = useCallback(() => onDelete(index), [onDelete, index]);
     const handleResend = useCallback(() => onResend(index), [onResend, index]);
+    const handlePlotAnswer = useCallback((plot: boolean) => onPlotAnswer(index, plot), [onPlotAnswer, index]);
 
     return (
-        <div className={`chat-log-row ${message.role}`}>
+        <div className={`chat-log-row ${message.role}${drawsChart(message) ? ' draws-chart' : ''}`}>
             <MessageActions
                 onDelete={handleDelete}
                 deleteTooltip={busy && isLast ? 'Cancel & delete' : 'Delete message'}
@@ -141,7 +154,8 @@ export const ChatLogMessage = memo(({
                 isAssistant={isAssistant}
                 isStreaming={isStreaming}
                 renderImportButton={renderImportButton}
-                renderSuggestion={renderSuggestion}
+                renderCodeBlock={renderCodeBlock}
+                onPlotAnswer={handlePlotAnswer}
                 onPreviewFile={onPreviewFile}
             />
         </div>

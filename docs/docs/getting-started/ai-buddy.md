@@ -78,9 +78,10 @@ A **command** is a workflow the AI Buddy can run for you. Type `/` followed by i
 
 The AI Buddy runs the command's workflow on its own [AI Buddy layer](./layers#the-ai-buddy-layer). Then it answers from the result. Its reply holds:
 
-1. the workflow's result, folded away, which you can open to see exactly what the workflow returned;
+1. the workflow's result, folded away, which you can open to see exactly what the workflow returned. A result that isn't plain text shows as indented JSON, up to its first 100,000 characters. A line under it says when it was cut there, and when it was too long for the model's context window, how much of it the model read;
 2. its thinking, if the model thinks;
-3. its answer.
+3. its answer;
+4. a chart, when the result holds data a chart can show (see [Charts](#charts)).
 
 If a node in the workflow fails, the reply says which one. Switch to the AI Buddy layer and open that node's logs to see why.
 
@@ -137,6 +138,36 @@ The same workflows can be called by other programs too. See [Calling Workflows f
 When one of the commands fits what you asked, the AI Buddy may end its reply by suggesting it, with **Run** and **Skip** buttons. Nothing runs until you press **Run**.
 
 A suggestion can pass on files you sent with `@attached-files`, to a command whose description says it reads files (such as `/medical-analysis`). The suggestion then shows them under its **Run** line, and **Run** sends the files of your latest message that sent some, whatever is attached at that moment.
+
+## Charts
+
+The AI Buddy draws line charts in the chat, the same way a [Display Chart Node](../nodes/output/chart) does. In the chat's smaller charts, the points of a long series have no dots, so the lines stay readable; all the data is still drawn, and hovering shows the nearest point's value. Lines without colours of their own get colours spread evenly round the colour wheel.
+
+### Charts from Commands
+
+When a command's result is chart data, the chart shows under the AI Buddy's answer, once the answer is complete. The chat checks the whole result and, when the result is a list (such as an [Async Data Aggregator](../nodes/data/async-data-aggregator)'s output), each item in it. It doesn't look inside items any deeper than that.
+
+<div className="fullWidthTable">
+
+    | The result (or an item) is | What happens |
+    |----------------------------|--------------|
+    | Chart.js data, `{"labels": [...], "datasets": [...]}` | Drawn straight away. |
+    | Labels with one data list, `{"labels": [...], "data": [...]}` | Drawn straight away. |
+    | A list of numbers, `[10, 20, 30]`, or of points, `[{"x": "Mon", "y": 10}, ...]` | It might just be a list, so the reply asks **Plot the command output?** with **Plot** and **Skip**. The reply remembers your answer. |
+    | One or two values | Nothing. |
+    | A table: a list whose items are all lists (rows), or a list with more than four charts in it | Nothing: it's a table, not charts. |
+
+</div>
+
+To make your own command draw a chart, have its workflow return chart data. To return it with text, such as an analysis, join the two with an Async Data Aggregator before the [Workflow Output](../nodes/output/workflow-output). For example, a JSON Reformatter can turn a price series into Chart.js data, while an LLM node writes the analysis. [Outside apps](./outside-apps) get the result unchanged: the chart is only how the chat shows it.
+
+The AI Buddy still reads the chart data, so you can ask about its values afterwards. Chart data goes after the rest of the result, so if the result is too long for the model's context window, the cut drops numbers rather than the text. The chart itself always shows all the data. The AI Buddy is told the chart is already drawn, so it doesn't list every value.
+
+### Asking for a Chart
+
+Ask the AI Buddy for a chart or a plot of numbers from the conversation, such as values you gave it or a command's results, and it draws one in its reply. It may also draw one unasked, when a series of numbers reads better as a chart. It's told to use only numbers from the conversation, never invented ones.
+
+The AI Buddy writes the chart as a `chart` block of JSON, which the chat draws in its place. While the reply is still coming in, the block shows **Drawing chart…**. A block the chat can't read as a chart shows as code, under **Couldn't draw this chart**. Smaller models make this mistake more often.
 
 ## Message Buttons
 

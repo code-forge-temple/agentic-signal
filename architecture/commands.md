@@ -69,7 +69,7 @@ sequenceDiagram
 1. **Which workflow:** `hooks/useCommandWorkflows.ts` lists the built-in workflows (`client/src/workflows/builtin/*.json`) plus the saved workflows in the workflows folder that have a Workflow Input. A saved one overrides a built-in of the same name.
 2. **Load it:** `useAiLayerRun` (`AIAssistantDock/hooks/`) loads the workflow onto the AI Buddy layer with `replaceWorkflow`. `withDefaultModel` first gives every LLM node with no model the chat's selected model.
 3. **Run it:** `router.request({source: "chat", awaitNewListener: true, input})`. With `awaitNewListener`, only a Workflow Input mounted after the request counts, so a listener from the workflow being replaced can't take it. The input is the text, and with `@attached-files` the attached files too, built by `commandInputEnvelope` as for an outside app's body ([ai-buddy.md](ai-buddy.md#attached-files)); without files that's `{payload: text}`.
-4. **Answer:** the AI Buddy writes its answer from the result (`commandReplySystemPrompt`). The result stays in the reply, folded away.
+4. **Answer:** the AI Buddy writes its answer from the result (`commandReplySystemPrompt`). The result stays in the reply, folded away, and any chart data in it is drawn under the answer ([ai-buddy.md](ai-buddy.md#charts)).
 
 ## Calls from Outside Apps
 

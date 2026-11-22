@@ -53,6 +53,7 @@ export const DRAG_CANCEL_SELECTOR = [
     '.MuiIconButton-root',
     "[role='combobox']",
     '.markdown-renderer',
+    '.line-chart',
     '.ace_editor',
     '.ace_text-input',
 ].join(', ');

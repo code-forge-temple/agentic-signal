@@ -7,10 +7,11 @@
 import {ReactNode} from 'react';
 import CircularProgress from '@mui/material/CircularProgress';
 import {MarkdownRenderer} from '../../../../../../../../MarkdownRenderer';
-import {ChatAttachment, ChatMessage} from '../../../../../constants';
+import {ChatAttachment, ChatMessage, CommandResults} from '../../../../../constants';
 import {AttachmentChips} from '../../AttachmentChips/AttachmentChips';
 import {ThinkingAccordion} from './ThinkingAccordion';
 import {AiLayerChip} from './AiLayerChip';
+import {ResultCharts} from './ChatCharts';
 
 
 type MessageBodyProps = {
@@ -19,21 +20,23 @@ type MessageBodyProps = {
     isStreaming: boolean;
     /** What follows a reply's code block: its Load Workflow button. */
     renderImportButton: (codeBlock: string) => ReactNode;
-    /** A reply's command suggestion in place of its code block; undefined keeps the block. */
-    renderSuggestion: (code: string, language: string | undefined) => ReactNode | undefined;
+    /** What a reply draws in place of a code block (a chart, a command suggestion); undefined keeps the block. */
+    renderCodeBlock: (code: string, language: string | undefined) => ReactNode | undefined;
+    /** "Plot the command output?" answered: Plot (`plot` true) or Skip. */
+    onPlotAnswer: (plot: boolean) => void;
     onPreviewFile: (file: ChatAttachment) => void;
 };
 
 /** A message's text: the command a reply is running, or its Markdown (a reply's code blocks with their buttons). */
-function MessageText ({message, isAssistant, renderImportButton, renderSuggestion}: Omit<MessageBodyProps, "isStreaming" | "onPreviewFile">) {
+function MessageText ({message, isAssistant, renderImportButton, renderCodeBlock}: Pick<MessageBodyProps, "message" | "isAssistant" | "renderImportButton" | "renderCodeBlock">) {
     if (isAssistant && message.runningCommand) {
         // Drawn here, not from its Markdown text, so the layer can be a chip; the
-        // spinner is the one a reply shows while it loads.
+        // spinner is the one a reply shows while it loads. A div, not a p: the chip is a div.
         return (
-            <p className="chat-log-running">
+            <div className="chat-log-running">
                 Running <b>/{message.runningCommand}</b> on the <AiLayerChip />
                 <CircularProgress size={14} className="chat-log-running-spinner" />
-            </p>
+            </div>
         );
     }
 
@@ -44,25 +47,32 @@ function MessageText ({message, isAssistant, renderImportButton, renderSuggestio
             content={message.content}
             disableLoadingDelay
             codeBlockSuffix={isAssistant ? renderImportButton : undefined}
-            codeBlockRenderer={isAssistant ? renderSuggestion : undefined}
+            codeBlockRenderer={isAssistant ? renderCodeBlock : undefined}
         />
     );
 }
 
+// A reply's command results whose charts it draws under it: once it's finished, since the text above is still growing.
+const withChartsToDraw = (results: CommandResults | undefined, isStreaming: boolean) => (results?.charts && !isStreaming ? results : undefined);
+
+const isStarting = (message: ChatMessage, isStreaming: boolean) => isStreaming && !message.content && !message.thinking;
+
 /**
- * A message's content: its command results and thinking, its text (or the command it's running), the files it sent,
- * and a spinner while it starts.
+ * A message's content: its command results and thinking, its text (or the command it's running), the charts of its
+ * command's result once it's finished, the files it sent, and a spinner while it starts.
  */
-export function MessageBody ({message, isAssistant, isStreaming, renderImportButton, renderSuggestion, onPreviewFile}: MessageBodyProps) {
+export function MessageBody ({message, isAssistant, isStreaming, renderImportButton, renderCodeBlock, onPlotAnswer, onPreviewFile}: MessageBodyProps) {
+    const results = message.commandResults;
+    const chartResults = withChartsToDraw(results, isStreaming);
+
     return (
         <div className={`chat-log-message ${message.role}`}>
-            {message.commandResults && (
-                <ThinkingAccordion thinking={message.commandResults.content} isStreaming={false} label={message.commandResults.label} defaultOpen={false} />
-            )}
+            {results && <ThinkingAccordion thinking={results.shown ?? results.content} isStreaming={false} label={results.label} defaultOpen={false} />}
             {message.thinking && <ThinkingAccordion thinking={message.thinking} isStreaming={isStreaming && !message.content} />}
-            <MessageText message={message} isAssistant={isAssistant} renderImportButton={renderImportButton} renderSuggestion={renderSuggestion} />
+            <MessageText message={message} isAssistant={isAssistant} renderImportButton={renderImportButton} renderCodeBlock={renderCodeBlock} />
+            {chartResults && <ResultCharts results={chartResults} onPlotAnswer={onPlotAnswer} />}
             {message.attachments && <AttachmentChips attachments={message.attachments} onPreview={onPreviewFile} />}
-            {isStreaming && !message.content && !message.thinking && <CircularProgress size={14} />}
+            {isStarting(message, isStreaming) && <CircularProgress size={14} />}
         </div>
     );
 }

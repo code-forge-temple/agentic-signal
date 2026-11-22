@@ -16,7 +16,7 @@ import {AppNode} from "../workflow.gen";
 import {assertIsEnhancedNodeData} from "../../../types/workflow";
 import {formatFeedbackMessage} from "../StockAnalysisNode/utils";
 import {formatErrorMessage} from "../../../utils/utils";
-import {toLineData} from "./utils/lineData";
+import {toLineData} from "../../LineChart";
 import {ChartOutput, ChartSettings} from "./components/ChartDialogs";
 
 

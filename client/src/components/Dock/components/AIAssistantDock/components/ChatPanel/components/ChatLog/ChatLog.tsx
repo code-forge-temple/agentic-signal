@@ -29,6 +29,8 @@ type ChatLogProps = {
     /** Runs a suggested command, `/research …`, as the user's own message. */
     onRunSuggestion: (message: string) => void;
     onSkipSuggestion: (index: number) => void;
+    /** "Plot the command output?" answered on the reply at `index`: Plot (`plot` true) or Skip. */
+    onPlotAnswer: (index: number, plot: boolean) => void;
     onPreviewFile: (file: ChatAttachment) => void;
 };
 
@@ -42,6 +44,7 @@ export const ChatLog = ({
     commands,
     onRunSuggestion,
     onSkipSuggestion,
+    onPlotAnswer,
     onPreviewFile,
 }: ChatLogProps) => {
     const chatLogRef = useRef<HTMLDivElement>(null);
@@ -53,12 +56,13 @@ export const ChatLog = ({
 
     // The same functions on every redraw, so the messages' memo holds: the chat panel's own callbacks change with
     // every streamed chunk and every layer switch. Each calls the newest one.
-    const latest = useLatestValue({onLoadWorkflow, onDeleteMessage, onResendMessage, onRunSuggestion, onSkipSuggestion, onPreviewFile});
+    const latest = useLatestValue({onLoadWorkflow, onDeleteMessage, onResendMessage, onRunSuggestion, onSkipSuggestion, onPlotAnswer, onPreviewFile});
     const loadWorkflow = useCallback((json: string) => latest.current.onLoadWorkflow(json), [latest]);
     const deleteMessage = useCallback((index: number) => latest.current.onDeleteMessage(index), [latest]);
     const resendMessage = useCallback((index: number) => latest.current.onResendMessage(index), [latest]);
     const runSuggestion = useCallback((message: string) => latest.current.onRunSuggestion(message), [latest]);
     const skipSuggestion = useCallback((index: number) => latest.current.onSkipSuggestion(index), [latest]);
+    const answerPlot = useCallback((index: number, plot: boolean) => latest.current.onPlotAnswer(index, plot), [latest]);
     const previewFile = useCallback((file: ChatAttachment) => latest.current.onPreviewFile(file), [latest]);
 
     // Each message's next one, notices aside.
@@ -131,6 +135,7 @@ export const ChatLog = ({
                             onResend={resendMessage}
                             onRunSuggestion={runSuggestion}
                             onSkipSuggestion={skipSuggestion}
+                            onPlotAnswer={answerPlot}
                             onPreviewFile={previewFile}
                         />
                     );

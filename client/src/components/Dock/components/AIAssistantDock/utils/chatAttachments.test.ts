@@ -7,6 +7,7 @@
 import {describe, expect, it} from 'vitest';
 import {
     attachmentDataUrl,
+    attachmentKind,
     attachmentSize,
     attachmentsFor,
     formatFileSize,
@@ -29,6 +30,15 @@ const IMAGE: ChatAttachment = {name: 'chart.png', base64: 'iVBORw0KGgo=', mimeTy
 const NOTES: ChatAttachment = {name: 'notes.md', base64: btoa('# hi'), mimeType: 'text/markdown'};
 const REPORT: ChatAttachment = {name: 'report.pdf', base64: btoa('%PDF-'), mimeType: 'application/pdf'};
 const SONG: ChatAttachment = {name: 'song.mp3', base64: btoa('ID3\u0004'), mimeType: 'audio/mpeg'};
+
+describe('attachmentKind', () => {
+    it('goes by the extension, else by the bytes; an SVG is text, and bytes that aren\'t base64 are bytes', () => {
+        expect(attachmentKind({name: 'a.png', base64: 'iVBORw0KGgo='})).toBe('image');
+        expect(attachmentKind({name: 'logo.svg', base64: btoa('<svg/>')})).toBe('text');
+        expect(attachmentKind({name: 'README', base64: btoa('# Hello')})).toBe('text');
+        expect(attachmentKind({name: 'README', base64: '%%%'})).toBe('binary');
+    });
+});
 
 describe('uniqueName', () => {
     it('keeps a free name', () => {
@@ -59,9 +69,11 @@ describe('toAttachment', () => {
         expect(toAttachment({name: 'a.png', base64: 'x', mimeType: 'image/png'})).toEqual({name: 'a.png', base64: 'x', mimeType: 'image/png'});
     });
 
-    it('works the type out from the extension when the browser gave none', () => {
+    it('works the type out from the extension when the browser gave none, else from the bytes', () => {
         expect(toAttachment({name: 'a.jpg', base64: 'x'}).mimeType).toBe('image/jpeg');
-        expect(toAttachment({name: 'a.ts', base64: 'x'}).mimeType).toBe('text/plain');
+        expect(toAttachment({name: 'a.ts', base64: btoa('const a = 1;')}).mimeType).toBe('text/plain');
+        expect(toAttachment({name: 'README', base64: btoa('# Hello')}).mimeType).toBe('text/plain');
+        expect(toAttachment({name: 'blob', base64: btoa('\u0000\u0001')}).mimeType).toBe('application/octet-stream');
     });
 });
 
@@ -155,7 +167,7 @@ describe('messageWithAttachments', () => {
         const message = messageWithAttachments('describe @attached-files', [IMAGE, NOTES], true);
 
         expect(message.startsWith('describe the attached files\n\n')).toBe(true);
-        expect(message).toContain('### Image 1 (file name chart.png) attached\n![chart.png](data:image/png;base64,iVBORw0KGgo=)');
+        expect(message).toContain('### Image 1 (file name "chart.png") attached\n![chart.png](data:image/png;base64,iVBORw0KGgo=)');
         expect(message).toContain('### File name "notes.md"\n```');
         expect(message).toContain('# hi');
     });
@@ -171,7 +183,7 @@ describe('messageWithAttachments', () => {
     it('leaves the images out, with a note, for a model that can\'t read images', () => {
         const message = messageWithAttachments('compare @attached-files', [IMAGE, NOTES], false);
 
-        expect(message).toContain('### Image 1 (file name chart.png) attached\n[Left out: the model in use can\'t read images.]');
+        expect(message).toContain('### Image 1 (file name "chart.png") attached\n[Left out: the model in use can\'t read images.]');
         expect(message).not.toContain('data:image');
         expect(message).toContain('# hi');
     });

@@ -60,7 +60,7 @@ what's wrong in @attached-files?
 In the text the AI Buddy or the command reads, `@attached-files` becomes "the attached file" (or files), and the files follow the text.
 
 - **Sent to the AI Buddy:**
-  - Text and code files go in as text.
+  - Text and code files go in as text, an SVG too, and so does a file with an unknown extension or none (a README) when its contents are text.
   - Images reach models that can read images, such as qwen3.5 or gemma3. For any other model they're left out, and the AI Buddy is told an image was there; a **⚠** above the message box says so as soon as you attach one.
   - Any other file (PDF, Office documents, audio, video, archives, ...) is only named: the chat has no tools to read it.
 - **Sent to a command:** the workflow gets the files as an [outside app](./outside-apps) would send them. Images and text files go into the text, and any other file goes to its tools. To see an image, the workflow's LLM node needs a model that reads images.
@@ -79,7 +79,7 @@ A **command** is a workflow the AI Buddy can run for you. Type `/` followed by i
 The AI Buddy runs the command's workflow on its own [AI Buddy layer](./layers#the-ai-buddy-layer). Then it answers from the result. Its reply holds:
 
 1. the workflow's result, folded away, which you can open to see exactly what the workflow returned. A result that isn't plain text shows as indented JSON, up to its first 100,000 characters. A line under it says when it was cut there, and when it was too long for the model's context window, how much of it the model read;
-2. its thinking, if the model thinks;
+2. its thinking, if the model thinks (if no answer comes after it, when the model stops at its token limit say, the reply says so);
 3. its answer;
 4. a chart, when the result holds data a chart can show (see [Charts](#charts)).
 

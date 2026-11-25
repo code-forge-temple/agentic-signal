@@ -58,9 +58,11 @@ Return a JSON-serializable result. On failure, return `{error: "..."}` with a me
 
 1. **The AI Tool node** (`ToolNode.tsx`) looks up its tool in `toolRegistry` by `toolSubtype`. It checks that required config is present, then stores `handler`, `cleanup` and `toolSchema` in its node data.
 2. **The LLM node** (`LlmProcessNode`) finds the AI Tool nodes connected to its `tool` port and builds the list of `{schema, handler, systemUserConfigValues}` for the run (`LlmProcessNode/utils/connections.ts`).
+   - Its request (`runAIRequest` in `LlmProcessNode/utils/aiRequest.ts`) wraps each handler to note a run without an error (`trackedTools`), and any failure of the request names those tools (`withToolsRun`), whichever step failed: the tool loop (no answer, a required tool out of retries, a lost connection), a schema's reformat, the parse or an onError match, a later agent or the aggregation in orchestration. What they did stands: a form already sent shouldn't be sent again by a rerun. A cancel's error passes as it came.
 3. **The tool loop** (`services/llm/toolLoop.ts`, behind `LlmService.fetchAIResponse`) sends the schemas with the chat request, executes each tool call through the matching handler, and sends the results back to the model until it answers.
    - Tools with `requireToolUse` are retried, up to the LLM node's `maxToolRetries`, until the model calls them.
    - A call to a tool the agent doesn't have is answered with the list of tools it can call, instead of failing the run.
+   - The answer leaves out the model's thinking: the reply's own `thinking` field, and what a model writes into the reply (`splitInlineThinking`: MedGemma's `<unused94>`, a `<think>` block). A reply with no text left once its thinking is taken out (empty, blank lines, or thinking alone) fails the run (`finalAnswer`), since an empty output would pass for an answer, and a schema's reformat would make one up from nothing.
 4. **After the run**, the LLM node calls every connected tool's `cleanup(sessionId)`.
 
 In **orchestration mode**, the LLM node plans tasks and runs each as its own agent with its own subset of tools (`LlmProcessNode/utils/aiOrchestration/`). Tools need nothing special for it.

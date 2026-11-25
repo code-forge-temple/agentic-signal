@@ -38,7 +38,27 @@ describe("splitInlineThinking", () => {
         expect(splitInlineThinking("<unu", true)).toEqual({thinking: "", reply: "<unu"});
     });
 
-    it("once the reply is complete, an opening marker that never closed was no thinking: the text after it is the reply", () => {
+    it("once the reply is complete, thinking cut short stays thinking: a <think> block, or MedGemma's labelled thought", () => {
+        expect(splitInlineThinking("<think>Let me consider... step 3 is", true)).toEqual({thinking: "Let me consider... step 3 is", reply: ""});
+        expect(splitInlineThinking("<unused94> thought\nThe left lung looks", true)).toEqual({thinking: "The left lung looks", reply: ""});
+    });
+
+    it("once the reply is complete, an answer after MedGemma's marker alone that starts with \"Thought\" is the reply, not the lowercase label", () => {
+        expect(splitInlineThinking("<unused94>Thought patterns in the report suggest stress.", true))
+            .toEqual({thinking: "", reply: "Thought patterns in the report suggest stress."});
+    });
+
+    it("once the reply is complete, an answer after MedGemma's marker alone that starts \"thought-provoking\" is the reply: the label is a word of its own", () => {
+        expect(splitInlineThinking("<unused94>thought-provoking findings in the left lung.", true))
+            .toEqual({thinking: "", reply: "thought-provoking findings in the left lung."});
+        expect(splitInlineThinking("<unused94> thought", true)).toEqual({thinking: "", reply: ""});
+    });
+
+    it("takes MedGemma's label right before its closing marker, an empty thought, for the label", () => {
+        expect(splitInlineThinking("<unused94>thought<unused95>Haemoglobin is low.", true)).toEqual({thinking: "", reply: "Haemoglobin is low."});
+    });
+
+    it("once the reply is complete, MedGemma's marker alone, never closed, was no thinking: the text after it is the reply", () => {
         // What MedGemma sent as /medical-analysis's last step, shortened.
         const unclosed = "<unused94> ```markdown\n**xray-400.jpg: Chest X-ray**\n* **Findings:** bilateral opacities.\n```";
 

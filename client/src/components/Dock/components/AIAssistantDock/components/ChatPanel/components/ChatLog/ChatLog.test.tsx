@@ -22,6 +22,9 @@ vi.mock('../../../../../../../nodes/ToolNode/tools/utils/sanitize', async (impor
     return {...original, sanitizeJsonInput: vi.fn(original.sanitizeJsonInput)};
 });
 
+// The running-command line's layer chip reads the layers, which these tests don't provide.
+vi.mock('./components/AiLayerChip', () => ({AiLayerChip: () => <span>AI Buddy layer</span>}));
+
 // The highlighter loads lazily: loaded once here, so each test waits for React alone.
 beforeAll(async () => {
     await import('react-syntax-highlighter');
@@ -199,5 +202,57 @@ describe('ChatLog command suggestions', () => {
         await screen.findByRole('button', {name: 'Run'});
 
         expect(suggestedFiles()).toEqual([]);
+    });
+});
+
+describe('a reply that is only thinking', () => {
+    const NOTE = 'The model gave no answer, only its thinking.';
+    const thoughtOnly: ChatEntry[] = [{role: ROLE.USER, content: 'why?'}, {role: ROLE.ASSISTANT, content: '', thinking: 'Let me consider'}];
+
+    it('says so under the thinking once it\'s finished', async () => {
+        render(<ChatLog {...props({messages: thoughtOnly})} />);
+
+        expect(await screen.findByText(NOTE)).not.toBeNull();
+    });
+
+    it('says nothing while it still streams, nor when it got to an answer', async () => {
+        const {rerender} = render(<ChatLog {...props({messages: thoughtOnly, isLoading: true})} />);
+
+        await screen.findByText('Thinking…');
+        expect(screen.queryByText(NOTE)).toBeNull();
+
+        rerender(<ChatLog {...props({messages: [thoughtOnly[0], {role: ROLE.ASSISTANT, content: 'Because.', thinking: 'Let me consider'}]})} />);
+
+        await screen.findByText('Because.');
+        expect(screen.queryByText(NOTE)).toBeNull();
+    });
+});
+
+describe('a reply with no answer and no thinking (an empty marker, say)', () => {
+    const NOTE = 'The model gave no answer.';
+    const asked: ChatEntry = {role: ROLE.USER, content: 'why?'};
+
+    it('says so once it\'s finished, and not under the user\'s own message', async () => {
+        render(<ChatLog {...props({messages: [asked, {role: ROLE.ASSISTANT, content: ''}]})} />);
+
+        expect(await screen.findByText(NOTE)).not.toBeNull();
+        expect(screen.getAllByText(NOTE)).toHaveLength(1);
+    });
+
+    it('says so for a reply of blank lines alone', async () => {
+        render(<ChatLog {...props({messages: [asked, {role: ROLE.ASSISTANT, content: '\n\n  \n'}]})} />);
+
+        expect(await screen.findByText(NOTE)).not.toBeNull();
+    });
+
+    it('says nothing while it starts, nor while a command runs', async () => {
+        const {rerender} = render(<ChatLog {...props({messages: [asked, {role: ROLE.ASSISTANT, content: ''}], isLoading: true})} />);
+
+        expect(screen.queryByText(NOTE)).toBeNull();
+
+        rerender(<ChatLog {...props({messages: [asked, {role: ROLE.ASSISTANT, content: '', runningCommand: 'weather'}]})} />);
+
+        await screen.findByText('/weather');
+        expect(screen.queryByText(NOTE)).toBeNull();
     });
 });

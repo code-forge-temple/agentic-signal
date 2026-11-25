@@ -6,8 +6,7 @@
 
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {useSnackbar} from 'notistack';
-import {errorMessage} from '@shared/utils';
-import {readFileBytes} from '../../../../../utils/files';
+import {readEachFile, unreadFilesMessage} from '../../../../../utils/files';
 import {ChatAttachment, ChatInputAttachments} from '../constants';
 import {isImageAttachment, toAttachment, withAddedAttachments} from '../utils/chatAttachments';
 import {modelReadsImages} from '../utils/modelMessages';
@@ -40,28 +39,31 @@ function useImageWarning (model: string, attachments: ChatAttachment[]): string 
 /**
  * The files attached in the chat, by the paperclip, a paste or a drop on the panel (`drop`). They stay until removed,
  * and a message sends them when its text has @attached-files. `input` is what the message box needs; `preview` is
- * the file opened, if any.
+ * the file opened, if any. `onDrop` runs before dropped files are added: the panel shows itself whole (it may be
+ * minimized), so they're seen where they're attached.
  */
-export function useChatAttachments (model: string) {
+export function useChatAttachments (model: string, onDrop?: () => void) {
     const {enqueueSnackbar} = useSnackbar();
     const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
     const [previewFile, setPreviewFile] = useState<ChatAttachment | null>(null);
 
     const addFiles = useCallback(async (files: File[]) => {
-        try {
-            const read = await Promise.all(files.map(readFileBytes));
+        const {read, failed} = await readEachFile(files);
 
-            setAttachments(prev => withAddedAttachments(prev, read.map(toAttachment)));
-        } catch (error) {
-            enqueueSnackbar(`The files couldn't be read: ${errorMessage(error)}`, {variant: 'error'});
-        }
+        setAttachments(prev => withAddedAttachments(prev, read.map(toAttachment)));
+
+        if (failed.length > 0) enqueueSnackbar(unreadFilesMessage(failed), {variant: 'error'});
     }, [enqueueSnackbar]);
 
     const onAdd = useCallback((files: File[]) => void addFiles(files), [addFiles]);
     const onRemove = useCallback((index: number) => setAttachments(prev => prev.filter((_, i) => i !== index)), []);
     const closePreview = useCallback(() => setPreviewFile(null), []);
     const warning = useImageWarning(model, attachments);
-    const drop = useFileDrop(onAdd);
+    const addDropped = useCallback((files: File[]) => {
+        onDrop?.();
+        onAdd(files);
+    }, [onDrop, onAdd]);
+    const drop = useFileDrop(addDropped);
     const input = useMemo<ChatInputAttachments>(
         () => ({files: attachments, onAdd, onRemove, onPreview: setPreviewFile, warning}),
         [attachments, onAdd, onRemove, warning]

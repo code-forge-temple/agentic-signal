@@ -79,6 +79,30 @@ describe('useChatAttachments', () => {
         expect(result.current.input.warning).toBeUndefined();
     });
 
+    it('attaches the files that could be read, and names the ones that couldn\'t', async () => {
+        const locked = new File(['x'], 'locked.txt');
+
+        locked.arrayBuffer = () => Promise.reject(new Error('busy'));
+
+        const {result} = renderHook(() => useChatAttachments('m'));
+
+        act(() => result.current.input.onAdd([new File(['# hi'], 'notes.md'), locked]));
+        await waitFor(() => expect(result.current.attachments.map(file => file.name)).toEqual(['notes.md']));
+
+        expect(mocks.enqueueSnackbar).toHaveBeenCalledWith('Couldn\'t read "locked.txt".', {variant: 'error'});
+    });
+
+    it('shows the panel whole before files dropped on it are added, so they\'re seen', async () => {
+        const onDrop = vi.fn();
+        const {result} = renderHook(() => useChatAttachments('m', onDrop));
+        const event = {dataTransfer: {types: ['Files'], files: [png()]}, preventDefault: vi.fn(), stopPropagation: vi.fn()} as unknown as DragEvent;
+
+        act(() => result.current.drop.dropHandlers.onDrop(event));
+
+        expect(onDrop).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(result.current.attachments).toHaveLength(1));
+    });
+
     it('shows one image full size until closed', () => {
         const {result} = renderHook(() => useChatAttachments('m'));
         const image = {name: 'a.png', base64: 'x', mimeType: 'image/png'};

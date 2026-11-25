@@ -1,4 +1,4 @@
-import {CODE_BLOCK_LANG_BY_EXTENSION, DEFAULT_RAG_COLLECTION, IMAGE_FILE_EXTENSIONS} from "./constants.ts";
+import {BINARY_FILE_EXTENSIONS, CODE_BLOCK_LANG_BY_EXTENSION, DEFAULT_RAG_COLLECTION, IMAGE_FILE_EXTENSIONS, TEXT_OR_VIDEO_EXTENSIONS} from "./constants.ts";
 
 
 export const EXTRACTION_TYPE = {
@@ -139,16 +139,171 @@ export const fileExtensionToCodeBlockLang = (extension: string | undefined): str
 };
 
 /**
- * How the app carries a file, by its extension: a text file in a code block, an image as an image, and any other
- * file as its bytes, for tools (a model sees only its name).
+ * How the app carries a file: a text file in a code block, an image as an image, and any other file as its bytes,
+ * for tools (a model sees only its name).
  */
 export type FileKind = "text" | "image" | "binary";
 
-export const fileKind = (extension: string): FileKind => {
+/**
+ * A file's kind by its extension alone; undefined when the extension says nothing (none, one no list has, or one a text
+ * type shares with a video type: ts, mts).
+ */
+export const kindByExtension = (extension: string): FileKind | undefined => {
     if (IMAGE_FILE_EXTENSIONS.has(extension)) return "image";
 
-    return CODE_BLOCK_LANG.has(extension) ? "text" : "binary";
+    if (TEXT_OR_VIDEO_EXTENSIONS.has(extension)) return undefined;
+
+    if (CODE_BLOCK_LANG.has(extension)) return "text";
+
+    return BINARY_FILE_EXTENSIONS.has(extension) ? "binary" : undefined;
 };
+
+// An MPEG transport stream comes in packets that each start with this byte: 188 bytes apart, or 192 where each packet
+// carries a 4-byte timestamp first (Blu-ray, AVCHD camcorders).
+const TS_SYNC_BYTE = 0x47;
+const TS_PACKETS = [{size: 188, start: 0}, {size: 192, start: 4}];
+// How much of a file isTransportStream reads (about 21 packets), and the fewest packets it takes for a stream: text
+// with a "G" at three packet starts is rare, at every one in 4 KB it doesn't happen.
+const TS_SNIFF_BYTES = 4096;
+const TS_MIN_PACKETS = 3;
+
+/** Where packets of `size`, the first at `start`, begin in the first `length` bytes. */
+function packetStarts (length: number, {size, start}: {size: number; start: number}): number[] {
+    const count = length > start ? Math.ceil((length - start) / size) : 0;
+
+    return Array.from({length: count}, (_, packet) => start + packet * size);
+}
+
+/** Whether bytes start as an MPEG transport stream (a .ts recording, an .mts clip): every packet in their first 4 KB. */
+export function isTransportStream (bytes: Uint8Array): boolean {
+    const length = Math.min(bytes.length, TS_SNIFF_BYTES);
+
+    return TS_PACKETS.some(packets => {
+        const starts = packetStarts(length, packets);
+
+        return starts.length >= TS_MIN_PACKETS && starts.every(at => bytes[at] === TS_SYNC_BYTE);
+    });
+}
+
+// How much of a file the text checks read: enough to tell, and quick on a big file.
+const TEXT_SNIFF_BYTES = 64 * 1024;
+
+function isUtf8Text (bytes: Uint8Array): boolean {
+    try {
+        // `stream` when only the start is read: a character cut off where the slice ends isn't an error. Read whole, a
+        // file has to end in a whole character.
+        const text = new TextDecoder("utf-8", {fatal: true}).decode(bytes.subarray(0, TEXT_SNIFF_BYTES), {stream: bytes.length > TEXT_SNIFF_BYTES});
+
+        return !text.includes("\u0000");
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * The control bytes text in an 8-bit encoding holds: those the Unix `file` command takes for text (bell, backspace, tab,
+ * line feed, vertical tab, form feed, carriage return, escape: an old printout's overstrikes, a page break, a log's
+ * colours), and Ctrl-Z, DOS's end-of-file mark, which old Windows tools put after the last line.
+ */
+const TEXT_CONTROL_BYTES = new Set([0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x1a, 0x1b]);
+
+/** Whether bytes are text in an 8-bit encoding (Windows-1252, say): no control bytes but those text holds. */
+const isEightBitText = (bytes: Uint8Array): boolean => bytes.subarray(0, TEXT_SNIFF_BYTES).every(byte => byte >= 0x20 || TEXT_CONTROL_BYTES.has(byte));
+
+// The byte order marks of UTF-16, the "Unicode" of Windows Notepad and PowerShell 5's `>`.
+const UTF16_MARKS = [{first: 0xff, second: 0xfe, encoding: "utf-16le"}, {first: 0xfe, second: 0xff, encoding: "utf-16be"}];
+
+const utf16Encoding = (bytes: Uint8Array): string | undefined => UTF16_MARKS.find(({first, second}) => bytes[0] === first && bytes[1] === second)?.encoding;
+
+/** Whether bytes start with UTF-16's byte order mark: text, though with a NUL byte in every English character. */
+const hasUtf16Mark = (bytes: Uint8Array): boolean => utf16Encoding(bytes) !== undefined;
+
+/**
+ * Whether bytes read as text, judged on their start: UTF-16 by its byte order mark, UTF-8 with no NUL character, or text
+ * in an 8-bit encoding (an old README with an "é" in Windows-1252). Binary data nearly always holds a NUL byte or another
+ * control byte.
+ */
+export const looksLikeText = (bytes: Uint8Array): boolean => hasUtf16Mark(bytes) || isUtf8Text(bytes) || isEightBitText(bytes);
+
+const REPLACEMENT_CHARACTER = 0xfffd;
+
+/**
+ * Whether text a lenient UTF-8 read gave is UTF-8 with a few bad bytes (a log cut mid-character, a stray byte): more
+ * real characters past ASCII than bad bytes, each read as the replacement character. Text in an 8-bit encoding read so
+ * is bad bytes and next to nothing else.
+ */
+function isMostlyUtf8 (text: string): boolean {
+    let balance = 0;
+
+    for (let index = 0; index < text.length; index++) {
+        const code = text.charCodeAt(index);
+
+        if (code === REPLACEMENT_CHARACTER) balance--;
+        else if (code > 0x7f) balance++;
+    }
+
+    return balance > 0;
+}
+
+/**
+ * A text file's bytes as text: UTF-16 when they start with its byte order mark (dropped), UTF-8 when they are, or are
+ * but for a few bad bytes (each a "�"), else Windows-1252, so an old file's accents survive.
+ */
+export function decodeText (bytes: Uint8Array): string {
+    const utf16 = utf16Encoding(bytes);
+
+    if (utf16) return new TextDecoder(utf16).decode(bytes);
+
+    try {
+        return new TextDecoder("utf-8", {fatal: true}).decode(bytes);
+    } catch {
+        const lenient = new TextDecoder("utf-8").decode(bytes);
+
+        return isMostlyUtf8(lenient) ? lenient : new TextDecoder("windows-1252").decode(bytes);
+    }
+}
+
+/** Whether bytes hold a NUL byte in their start: video and other binary data do, text in an 8-bit encoding never. */
+export const hasNulByte = (bytes: Uint8Array): boolean => bytes.subarray(0, TEXT_SNIFF_BYTES).includes(0);
+
+/**
+ * Whether a ts or mts is video: a transport stream by its packets, or any other (a DVB recording's 204-byte packets, one
+ * cut mid-packet) by a NUL byte, unless it starts with UTF-16's byte order mark (TypeScript saved as Notepad's
+ * "Unicode"). The packets come first, so a recording whose first bytes happen to be the mark is still video.
+ */
+const isTsVideo = (bytes: Uint8Array): boolean => isTransportStream(bytes) || (!hasUtf16Mark(bytes) && hasNulByte(bytes));
+
+/**
+ * A file's kind by its bytes, for an extension that says nothing. A ts or mts is TypeScript unless the bytes are video;
+ * any other file is text when the bytes read as text. Without the bytes, a file is carried as bytes.
+ */
+function kindByBytes (extension: string, bytes: Uint8Array | undefined): FileKind {
+    if (!bytes) return "binary";
+
+    const isText = TEXT_OR_VIDEO_EXTENSIONS.has(extension) ? !isTsVideo(bytes) : looksLikeText(bytes);
+
+    return isText ? "text" : "binary";
+}
+
+/**
+ * A file's kind: by its extension, else (an extension no list has, or none: README, Dockerfile; or ts and mts, which
+ * may be video) by its `bytes` (`kindByBytes`).
+ */
+export const fileKind = (extension: string, bytes?: Uint8Array): FileKind => kindByExtension(extension) ?? kindByBytes(extension, bytes);
+
+// The base64 of the bytes `looksLikeText` reads: four characters for every three bytes.
+const TEXT_SNIFF_BASE64_CHARS = Math.ceil(TEXT_SNIFF_BYTES / 3) * 4;
+
+/**
+ * `fileKind` for a file given as base64, without decoding all of a big one: only the start, and only when the
+ * extension says nothing. Twice the characters are taken first, so line breaks in the base64 (MIME wraps it) still
+ * leave enough once they're taken out. Throws on text that isn't base64.
+ */
+export function fileKindOfBase64 (extension: string, base64: string): FileKind {
+    const start = base64.slice(0, TEXT_SNIFF_BASE64_CHARS * 2).replace(/\s/g, "").slice(0, TEXT_SNIFF_BASE64_CHARS);
+
+    return kindByExtension(extension) ?? kindByBytes(extension, base64ToBytes(start));
+}
 
 export const arrayBufferToBase64 = (buffer: ArrayBuffer): string => {
     const bytes = new Uint8Array(buffer);
@@ -162,10 +317,13 @@ export const arrayBufferToBase64 = (buffer: ArrayBuffer): string => {
     return globalThis.btoa(binary);
 };
 
+/** Throws on text that isn't base64. */
+export const base64ToBytes = (base64: string): Uint8Array => Uint8Array.from(globalThis.atob(base64), c => c.charCodeAt(0));
+
 /** A file name's own extension, lower-cased; empty when it has none ("Makefile", "pdf"). */
 export const fileExtension = (name: string): string => (name.includes('.') ? name.split('.').pop()!.toLowerCase() : "");
 
-export const markdownImageFilePrefix = (index: number, fileName: string): string => `### Image ${index} (file name ${fileName}) attached\n`;
+export const markdownImageFilePrefix = (index: number, fileName: string): string => `### Image ${index} (file name "${fileName}") attached\n`;
 
 export const markdownFilePrefix = (fileName: string): string => `### File name "${fileName}"\n`;
 

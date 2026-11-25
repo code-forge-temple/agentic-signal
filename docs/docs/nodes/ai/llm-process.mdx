@@ -29,7 +29,8 @@ The **AI Data Processing Node** is the main AI component in your workflow. It us
     </TabItem>
     <TabItem value="max-tool-retries" label="Max Tool Retries">
         Set the maximum number of retry attempts for each required tool call.  
-        If a tool call fails (for example, due to invalid parameters or an external API error), the node will retry up to this number of times before failing.
+        If a tool call fails (for example, due to invalid parameters or an external API error), the node will retry up to this number of times before failing.  
+        When the node fails after some of its tools have run (a required tool kept failing, no answer came, a later step such as the reformat to the schema failed), the error names those tools, since what they did stands: check it (a form already sent, say) before running the workflow again.
 
         ![AI Data Processing Node Max Tool Retries](/img/nodes/llm-process-node-system-prompt.webp)
     </TabItem>
@@ -44,6 +45,8 @@ The **AI Data Processing Node** is the main AI component in your workflow. It us
     <TabItem value="reasoning" label="Thinking & Temperature">
         Enable **Thinking** to let the node use the model's internal reasoning mode during response generation.
         This can help the model produce more structured, step-by-step responses for difficult tasks.
+
+        The node passes on only the model's answer. Thinking that a model writes into its reply, as MedGemma does, or in a `<think>` block, is left out. If the model gives no answer, nothing at all or only its thinking (it stopped mid-thought, at its token limit, say), the node fails with an error that says so, instead of passing on an empty answer.
 
         Use **Temperature** to control response randomness:
         - Lower values make output more deterministic.

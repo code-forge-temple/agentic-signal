@@ -12,8 +12,9 @@ import Tab from '@mui/material/Tab';
 import {Attachment} from 'iconoir-react';
 import './FilesInput.scss';
 import {useRef, useState} from 'react';
+import {useSnackbar} from 'notistack';
 import {FileData, MarkdownAndFilesDataSource} from '../../types/workflow';
-import {readFileBytes} from '../../../../../utils/files';
+import {readEachFile, unreadFilesMessage} from '../../../../../utils/files';
 import {fileDataFromBytes} from '../../utils';
 import {useDebouncedReport, useWheelScrollsTabs} from './hooks';
 import {tabAfterRemoval} from './utils';
@@ -27,6 +28,7 @@ type FilesInputProps = {
 };
 
 export const FilesInput = ({value, onChange}: FilesInputProps) => {
+    const {enqueueSnackbar} = useSnackbar();
     const [userInput, setUserInput] = useState(value?.text || '');
     const [tab, setTab] = useState(0);
     const tabsRef = useRef<HTMLDivElement>(null);
@@ -58,9 +60,11 @@ export const FilesInput = ({value, onChange}: FilesInputProps) => {
 
         // Every file as bytes, so base64 is always there whatever the tools-only toggle says; the stored form
         // comes from the converter Workflow Input uses for files sent from outside. Added in the order picked.
-        const read = await Promise.all(files.map(readFileBytes));
+        const {read, failed} = await readEachFile(files);
 
         setAttachedFiles((prevFiles) => [...prevFiles, ...read.map(fileDataFromBytes)]);
+
+        if (failed.length > 0) enqueueSnackbar(unreadFilesMessage(failed), {variant: 'error'});
     };
 
     return (

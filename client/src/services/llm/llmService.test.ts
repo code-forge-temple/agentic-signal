@@ -10,7 +10,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {LlmService} from './llmService';
 import {ChatRequest, MessageRole, StreamAiResponse} from './types';
 
-type CannedResponse = {message: {role: string; content?: string; tool_calls?: any[]}};
+type CannedResponse = {message: {role: string; content?: string; thinking?: string; tool_calls?: any[]}};
 
 /** The service's provider (Ollama's), whose `chat` and client the tests replace. Loosely typed on purpose. */
 type ProviderInternals = {
@@ -115,6 +115,87 @@ describe('LlmService.fetchAIResponse', () => {
         const result = await service.fetchAIResponse({
             messages: [{role: MessageRole.USER, content: 'read this blood test', images: []}],
             model: 'medgemma1.5:4b',
+            maxToolRetries: 3,
+        });
+
+        expect(result).toEqual({success: true, final: true, reply: 'Haemoglobin is low.'});
+    });
+
+    it('fails when the model gave no answer, saying "only its thinking" only when some thinking came', async () => {
+        const noAnswer = [
+            {reply: {content: '<unused94> thought Check the ranges and'}, error: 'The model gave no answer, only its thinking'},
+            {reply: {content: '<think>Check the ranges and'}, error: 'The model gave no answer, only its thinking'},
+            // A model that thinks in the reply's own field (qwen3 with Thinking on).
+            {reply: {content: '', thinking: 'Check the ranges and'}, error: 'The model gave no answer, only its thinking'},
+            {reply: {content: '<unused94> thought'}, error: 'The model gave no answer (it may'},
+            {reply: {content: '<unused94>'}, error: 'The model gave no answer (it may'},
+            {reply: {content: '<think></think>'}, error: 'The model gave no answer (it may'},
+        ];
+
+        for (const {reply, error} of noAnswer) {
+            const {service} = mockService([{message: {role: 'assistant', ...reply}}]);
+
+            const result = await service.fetchAIResponse({
+                messages: [{role: MessageRole.USER, content: 'read this blood test', images: []}],
+                model: 'medgemma1.5:4b',
+                maxToolRetries: 3,
+            });
+
+            expect(result, reply.content).toEqual({success: false, error: expect.stringContaining(error) as string});
+        }
+    });
+
+    it('keeps a MedGemma answer that follows a bare marker, with no thinking label', async () => {
+        for (const answer of ['Haemoglobin is low.', 'thought-provoking findings in the left lung.']) {
+            const {service} = mockService([{message: {role: 'assistant', content: `<unused94>${answer}`}}]);
+
+            const result = await service.fetchAIResponse({
+                messages: [{role: MessageRole.USER, content: 'read this blood test', images: []}],
+                model: 'medgemma1.5:4b',
+                maxToolRetries: 3,
+            });
+
+            expect(result).toEqual({success: true, final: true, reply: answer});
+        }
+    });
+
+    it('asks for the summary after the tools when the reply is only thinking written into it, as when it is empty', async () => {
+        const handlerLog: any[] = [];
+        const {service, receivedRequests} = mockService([
+            {message: {role: 'assistant', content: '', tool_calls: [nativeToolCall()]}},
+            {message: {role: 'assistant', content: '<think>Now I summarise the form result.</think>'}},
+            {message: {role: 'assistant', content: 'All done, form submitted successfully.'}},
+        ]);
+
+        const result = await service.fetchAIResponse({
+            messages: [{role: MessageRole.USER, content: 'fill', images: []}],
+            model: 'm',
+            tools: makeTools(handlerLog),
+            maxToolRetries: 5,
+        });
+
+        expect(receivedRequests).toHaveLength(3);
+        expect(result).toEqual({success: true, final: true, reply: 'All done, form submitted successfully.'});
+    });
+
+    it('fails a reply with no text at all (none, null, empty, blank lines) as no answer, without a TypeError', async () => {
+        const replies = [{role: 'assistant'}, {role: 'assistant', content: null as unknown as string}, {role: 'assistant', content: ''}, {role: 'assistant', content: '\n\n  \n'}];
+
+        for (const message of replies) {
+            const {service} = mockService([{message}]);
+
+            const result = await service.fetchAIResponse({messages: [{role: MessageRole.USER, content: 'hi', images: []}], model: 'm', maxToolRetries: 3});
+
+            expect(result, JSON.stringify(message)).toEqual({success: false, error: 'The model gave no answer (it may have stopped at its token limit).'});
+        }
+    });
+
+    it('passes on the answer of a model that thinks in the reply\'s own field, without the thinking', async () => {
+        const {service} = mockService([{message: {role: 'assistant', content: 'Haemoglobin is low.', thinking: 'Check the ranges.'}}]);
+
+        const result = await service.fetchAIResponse({
+            messages: [{role: MessageRole.USER, content: 'read this blood test', images: []}],
+            model: 'qwen3',
             maxToolRetries: 3,
         });
 

@@ -63,7 +63,7 @@ export const ChatPanel = ({anchorRef, onClose, onLoadWorkflow, getWorkflowJson}:
     const {messages, setMessages, isLoading, setIsLoading, contextUsage, setContextUsage, streamReply, stopReply, dropBuffered} = conversation;
     const {runCommand, stopCommand} = useChatCommand({model: selectedModel, settingsMap, contextMap, conversation});
     const commandWorkflows = useCommandWorkflows();
-    const files = useChatAttachments(selectedModel);
+    const files = useChatAttachments(selectedModel, expand);
     // What the instructions and a reply need, measured on the instructions themselves (they grow with every
     // node and tool), charts section included: shown in the tip, and checked against the selected model's window.
     const minimumContext = useMemo(() => minimumContextWindow(buildSystemPrompt() + chatChartsPrompt()), []);

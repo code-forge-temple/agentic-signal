@@ -271,7 +271,9 @@
             margin: 6px 0;
         }
 
-        .chat-log-chart-note {
+        /* A muted line in a reply: a chart drawing or not drawn, a reply that gave no answer (or only its thinking). */
+        .chat-log-chart-note,
+        .chat-log-reply-note {
             margin: 0;
             padding: 5px;
             font-size: 12px;

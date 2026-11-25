@@ -8,18 +8,22 @@
 import {act, renderHook, waitFor} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {useAIProcessor} from './useAIProcessor';
+import {AIRequest} from '../utils/aiRequest';
 import {LlmService} from '../../../../services/llm/llmService';
 import {FetchAiResponse} from '../../../../services/llm/types';
 
+type FetchParams = Parameters<LlmService['fetchAIResponse']>[0];
+
 /** Mocks the public `fetchAIResponse` directly. Both the single/two-phase path
  * (via runSingleCall) and orchestration mode (via runOrchestration -> runSingleCall)
- * bottom out here, so this one mock point exercises every mode useAIProcessor supports. */
-function mockFetchAIResponse (responses: FetchAiResponse[]) {
+ * bottom out here, so this one mock point exercises every mode useAIProcessor supports.
+ * A step can be a function of the call, to run its tools first, as the tool loop would. */
+function mockFetchAIResponse (responses: (FetchAiResponse | ((params: FetchParams) => Promise<FetchAiResponse>))[]) {
     LlmService.reloadInstance();
 
     const service = LlmService.getInstance();
     let callIndex = 0;
-    const receivedCalls: Parameters<LlmService['fetchAIResponse']>[0][] = [];
+    const receivedCalls: FetchParams[] = [];
 
     service.fetchAIResponse = async (params) => {
         receivedCalls.push(params);
@@ -28,7 +32,7 @@ function mockFetchAIResponse (responses: FetchAiResponse[]) {
 
         if (!next) throw new Error(`Mock ran out of responses at call #${callIndex}`);
 
-        return next;
+        return typeof next === 'function' ? next(params) : next;
     };
 
     return {receivedCalls, getCallCount: () => callIndex};
@@ -216,9 +220,10 @@ describe('useAIProcessor.processAIRequest', () => {
             expect(history.onChange).toHaveBeenCalled();
         });
 
-        it('passes tools straight through to the single call', async () => {
+        it('passes the tools on to the single call, each running the node\'s own handler', async () => {
             const {receivedCalls} = mockFetchAIResponse([success('done')]);
-            const tools = [{schema: {name: 't1', parameters: {}}, systemUserConfigValues: {}, handler: async () => ({success: true})}];
+            const handler = vi.fn(async () => ({success: true}));
+            const tools = [{schema: {name: 't1', parameters: {}}, systemUserConfigValues: {}, handler}];
             const {result} = renderHook(() => useAIProcessor());
 
             await act(async () => {
@@ -228,7 +233,11 @@ describe('useAIProcessor.processAIRequest', () => {
                 });
             });
 
-            expect(receivedCalls[0].tools).toBe(tools);
+            const passed = receivedCalls[0].tools ?? [];
+
+            expect(passed.map(tool => tool.schema)).toEqual([tools[0].schema]);
+            expect(await passed[0].handler({url: 'x'})).toEqual({success: true});
+            expect(handler).toHaveBeenCalledWith({url: 'x'});
         });
 
         it('wraps serialized input with message prefix/suffix', async () => {
@@ -940,5 +949,73 @@ describe('useAIProcessor cancelling', () => {
         expect(onSuccess).toHaveBeenCalledTimes(1);
         expect(onSuccess).toHaveBeenCalledWith('fresh reply');
         expect(onError).not.toHaveBeenCalled();
+    });
+});
+
+describe('a failure after the tools ran', () => {
+    const NO_ANSWER = 'The model gave no answer (it may have stopped at its token limit).';
+    const NAMED = ' Its tools had already run: formInteraction.';
+    const formTool = (result: unknown = {success: true}) => [{schema: {name: 'formInteraction', parameters: {}}, systemUserConfigValues: {}, handler: async () => result}];
+    // A model turn that runs the tools it was given, as the tool loop does, then gives `response`.
+    const runsTools = (response: FetchAiResponse) => async (params: FetchParams) => {
+        for (const tool of params.tools ?? []) await tool.handler({});
+
+        return response;
+    };
+
+    /** The error the node reports for `request`. */
+    async function reportedError (request: Partial<AIRequest>): Promise<unknown> {
+        const onError = vi.fn();
+        const {result} = renderHook(() => useAIProcessor({onError}));
+
+        await act(async () => {
+            await result.current.processAIRequest({
+                payload: 'go', prompt: 'p', message: undefined, model: 'm', format: undefined,
+                maxToolRetries: 3, conversationHistory: makeHistory(), ...request,
+            });
+        });
+
+        return onError.mock.calls[0]?.[0];
+    }
+
+    beforeEach(() => {
+        LlmService.reloadInstance();
+    });
+
+    it('names them when no answer comes after them, but not a tool that returned an error', async () => {
+        mockFetchAIResponse([runsTools(failure(NO_ANSWER))]);
+        expect(await reportedError({tools: formTool()})).toBe(`Failed to fetch AI response: ${NO_ANSWER}${NAMED}`);
+
+        mockFetchAIResponse([runsTools(failure(NO_ANSWER))]);
+        expect(await reportedError({tools: formTool({error: 'The submit button is disabled.'})})).toBe(`Failed to fetch AI response: ${NO_ANSWER}`);
+    });
+
+    it('names them when a schema\'s reformat fails or throws after them, or the reply matches the onError schema', async () => {
+        const onSuccess = JSON.stringify({type: 'object', properties: {status: {type: 'string'}}});
+
+        mockFetchAIResponse([runsTools(success('Sent the form.')), failure('connection refused')]);
+        expect(await reportedError({tools: formTool(), format: {onSuccess}})).toBe(`Failed to fetch AI response (phase 2): connection refused.${NAMED}`);
+
+        // The mock throws on the reformat: an unexpected error, named too.
+        mockFetchAIResponse([runsTools(success('Sent the form.'))]);
+        expect(await reportedError({tools: formTool(), format: {onSuccess}})).toBe(`Unexpected error: Mock ran out of responses at call #2.${NAMED}`);
+
+        const onError = JSON.stringify({type: 'object', required: ['error'], properties: {error: {type: 'string'}}});
+
+        const captcha = success(JSON.stringify({error: 'The page asked for a captcha.'}));
+
+        // The tools' reply, then its reformat.
+        mockFetchAIResponse([runsTools(captcha), captcha]);
+        expect(await reportedError({tools: formTool(), format: {onSuccess, onError}})).toMatch(/onError schema[\s\S]*Its tools had already run: formInteraction\.$/);
+    });
+
+    it('names an agent\'s tools when a later step of orchestration fails', async () => {
+        mockFetchAIResponse([
+            success(JSON.stringify({tasks: [{content: 'fill in the form', tools: ['formInteraction']}]})), // planning
+            runsTools(success('Form sent.')), // the agent
+            failure('connection refused'), // aggregation
+        ]);
+
+        expect(await reportedError({payload: ['form'], tools: formTool(), orchestrationMode: true})).toBe(`Aggregation call failed: connection refused.${NAMED}`);
     });
 });

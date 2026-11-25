@@ -36,8 +36,10 @@ export function addStreamedPart (streamed: StreamedReply, part: StreamPart): voi
  */
 export function withInlineThinking ({reply, thinking}: StreamedReply, final: boolean): {reply: string; thinking?: string} {
     const inline = splitInlineThinking(reply, final);
+    // A blank line between the two, so one's last sentence doesn't run into the other's first.
+    const parts = [thinking, inline.thinking].filter(Boolean);
 
-    return {reply: inline.reply, thinking: (thinking + inline.thinking) || undefined};
+    return {reply: inline.reply, thinking: parts.join("\n\n") || undefined};
 }
 
 /** The token counts the server reported, leaving out any it didn't. */

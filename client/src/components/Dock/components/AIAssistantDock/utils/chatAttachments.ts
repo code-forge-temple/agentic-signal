@@ -5,7 +5,7 @@
  ************************************************************************/
 
 import {IMAGE_FILE_EXTENSIONS} from "@shared/constants";
-import {fileExtension} from "@shared/utils";
+import {FileKind, fileExtension, fileKindOfBase64} from "@shared/utils";
 import {AI_ASSISTANT_KEYWORDS, ROLE} from "../../../../../constants";
 import {NodeEnvelope} from "../../../../../types/workflow";
 import {commandInputEnvelope} from "../../../../../services/commandInput";
@@ -20,6 +20,18 @@ const TAG = AI_ASSISTANT_KEYWORDS.ATTACHED_FILES;
 const IMAGE_LEFT_OUT = "[Left out: the model in use can't read images.]";
 
 export const isImageAttachment = (file: ChatAttachment): boolean => IMAGE_FILE_EXTENSIONS.has(fileExtension(file.name));
+
+/**
+ * How the file is carried: by its extension, else by the start of its bytes (`fileKindOfBase64`, so a big file isn't
+ * decoded whole); base64 that isn't is bytes.
+ */
+export function attachmentKind ({name, base64}: Pick<ChatAttachment, "name" | "base64">): FileKind {
+    try {
+        return fileKindOfBase64(fileExtension(name), base64);
+    } catch {
+        return "binary";
+    }
+}
 
 export const attachmentDataUrl = ({base64, mimeType}: ChatAttachment): string => `data:${mimeType};base64,${base64}`;
 
@@ -39,9 +51,15 @@ export function formatFileSize (bytes: number): string {
     return kb < 1024 ? `${kb.toFixed(1)} KB` : `${(kb / 1024).toFixed(1)} MB`;
 }
 
-/** A read file as a chat attachment, its type worked out from its extension when the browser didn't say. */
-export const toAttachment = ({name, base64, mimeType}: {name: string; base64: string; mimeType?: string}): ChatAttachment =>
-    ({name, base64, mimeType: mimeType || mimeTypeFromExtension(fileExtension(name))});
+/**
+ * A read file as a chat attachment. When the browser gave no type, the one its kind gives (`attachmentKind`: a README is
+ * text by its bytes).
+ */
+export function toAttachment ({name, base64, mimeType}: {name: string; base64: string; mimeType?: string}): ChatAttachment {
+    if (mimeType) return {name, base64, mimeType};
+
+    return {name, base64, mimeType: mimeTypeFromExtension(fileExtension(name), attachmentKind({name, base64}))};
+}
 
 /** `name`, or `name-2.ext`, `name-3.ext`… when it's taken: every pasted screenshot is "image.png". */
 export function uniqueName (name: string, taken: Set<string>): string {

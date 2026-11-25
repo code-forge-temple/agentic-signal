@@ -142,4 +142,115 @@ describe('useChatConversation', () => {
         open();
         await streaming;
     });
+
+    it('shows an error in place of the reply when the chat can\'t be read for the model (a file that isn\'t base64)', async () => {
+        const calls = ollamaStreams([{success: true, final: true, reply: 'never'}]);
+        const asked: ChatEntry[] = [{role: ROLE.USER, content: 'read @attached-files', sentAt: 1, attachments: [{name: 'a.txt', base64: '%%%', mimeType: 'text/plain'}]}];
+        const {result} = renderConversation();
+
+        act(() => result.current.setMessages(asked));
+        await act(() => result.current.streamReply(asked, 'system'));
+
+        expect(calls).toHaveLength(0);
+        expect((lastEntry(result) as ChatMessage).content).toMatch(/^Error: /);
+        expect(result.current.isLoading).toBe(false);
+    });
+
+    it('leaves a newer reply loading when the one it took over from ends', async () => {
+        const gates = [gated(), gated()];
+        let call = 0;
+
+        LlmService.getInstance().streamAIResponse = async function * () {
+            await gates[call++].gate;
+
+            yield {success: true, final: true, reply: 'done'} satisfies StreamAiResponse;
+        };
+
+        const {result} = renderConversation();
+        let first: Promise<void> = Promise.resolve();
+        let second: Promise<void> = Promise.resolve();
+
+        act(() => result.current.setMessages(ASKED));
+        act(() => { first = result.current.streamReply(ASKED, 'system'); });
+        await act(async () => {});
+        act(() => { second = result.current.streamReply(ASKED, 'system'); });
+        await act(async () => {});
+
+        gates[0].open();
+        await act(() => first);
+
+        expect(result.current.isLoading).toBe(true);
+
+        gates[1].open();
+        await act(() => second);
+
+        expect(result.current.isLoading).toBe(false);
+    });
+
+    it('leaves what a newer reply buffered alone when the one it took over from sends again', async () => {
+        const gates = [gated(), gated()];
+        let call = 0;
+
+        LlmService.getInstance().streamAIResponse = async function * () {
+            const index = call++;
+
+            if (index === 0) {
+                await gates[0].gate;
+
+                yield {success: false, error: 'The request was aborted.'} satisfies StreamAiResponse;
+
+                return;
+            }
+
+            // Buffered for the throttle's next flush, then the stream ends.
+            yield {success: true, final: false, reply: 'partial'} satisfies StreamAiResponse;
+            await gates[1].gate;
+        };
+
+        const {result} = renderConversation();
+        let first: Promise<void> = Promise.resolve();
+        let second: Promise<void> = Promise.resolve();
+
+        act(() => result.current.setMessages(ASKED));
+        act(() => { first = result.current.streamReply(ASKED, 'system'); });
+        await act(async () => {});
+        act(() => result.current.stopReply());
+        act(() => { second = result.current.streamReply(ASKED, 'system'); });
+        await act(async () => {});
+
+        gates[0].open();
+        await act(() => first);
+        gates[1].open();
+        await act(() => second);
+
+        expect((lastEntry(result) as ChatMessage).content).toBe('partial');
+    });
+
+    it('sends nothing when stopped while Ollama is asked whether the model reads images', async () => {
+        const calls = ollamaStreams([{success: true, final: true, reply: 'never'}]);
+        const {gate, open} = gated();
+        const asked: ChatEntry[] = [{role: ROLE.USER, content: 'see @attached-files', sentAt: 1, attachments: [{name: 'a.png', base64: 'iVBORw0KGgo=', mimeType: 'image/png'}]}];
+        // A model of its own: Ollama's answers are kept per model.
+        const {result} = renderHook(() => useChatConversation({model: 'vision:stopped', settingsMap: NO_SETTINGS}));
+        let streaming: Promise<void> = Promise.resolve();
+
+        LlmService.getInstance().fetchModelReadsImages = async () => {
+            await gate;
+
+            return {success: true, readsImages: true};
+        };
+        act(() => result.current.setMessages(asked));
+        act(() => { streaming = result.current.streamReply(asked, 'system'); });
+        act(() => result.current.stopReply());
+        expect(result.current.isLoading).toBe(false);
+
+        // A command starts before Ollama answers.
+        act(() => result.current.setIsLoading(true));
+        open();
+        await act(() => streaming);
+
+        expect(calls).toHaveLength(0);
+        expect(lastEntry(result)).toEqual({role: ROLE.ASSISTANT, content: ''});
+        expect(result.current.isLoading).toBe(true);
+    });
 });

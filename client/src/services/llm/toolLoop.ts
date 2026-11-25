@@ -70,12 +70,7 @@ export async function runToolLoop (provider: LlmProvider, params: FetchAiParams)
         console.log("Returning reply:", reply.message.content);
         /* #endif */
 
-        // Thinking a model wrote into its reply (MedGemma's <unused94>, a <think> block) isn't part of the node's output.
-        return {
-            success: true,
-            final: true,
-            reply: splitInlineThinking(reply.message.content, true).reply
-        };
+        return finalAnswer(reply.message);
     } catch (error) {
         /* #if LOGS */
         console.error("fetchAIResponse error:", error);
@@ -91,6 +86,23 @@ export async function runToolLoop (provider: LlmProvider, params: FetchAiParams)
         console.groupEnd();
         /* #endif */
     }
+}
+
+const ONLY_THINKING = "The model gave no answer, only its thinking (it may have stopped at its token limit).";
+const NO_ANSWER = "The model gave no answer (it may have stopped at its token limit).";
+
+/**
+ * The node's output: the model's last reply without its thinking (its own field, or what a model writes into the reply:
+ * MedGemma's <unused94>, a <think> block). A reply with no text left (empty, blank lines or thinking alone) fails: an
+ * empty output would pass for an answer, and a schema's reformat would make one up from nothing.
+ */
+function finalAnswer ({content, thinking}: ChatReply["message"]): FetchAiResponse {
+    // Null (an OpenAI-style server's) or missing: no text.
+    const split = splitInlineThinking(content ?? "", true);
+
+    if (!split.reply.trim()) return {success: false, error: split.thinking || thinking ? ONLY_THINKING : NO_ANSWER};
+
+    return {success: true, final: true, reply: split.reply};
 }
 
 /**
@@ -211,7 +223,7 @@ async function runToolCall (exchange: Exchange, tools: ToolEntry[], toolCall: To
 async function replyAfterTools (exchange: Exchange, response: ChatReply): Promise<ChatReply | null> {
     const {tools} = exchange;
 
-    if (!tools || tools.length === 0 || hasText(response)) return response;
+    if (!tools || tools.length === 0 || hasAnswer(response)) return response;
 
     /* #if LOGS */
     console.groupCollapsed("[LlmService] Final summary call (no tools)");
@@ -416,13 +428,14 @@ function askForMissingTools ({toolStatus, maxToolRetries, messages}: Exchange, t
     });
 }
 
-function hasText (response: ChatReply): boolean {
-    return !!response.message.content?.trim();
+/** Whether a response answers: text left once the thinking a model writes into it is taken out. */
+function hasAnswer (response: ChatReply): boolean {
+    return !!splitInlineThinking(response.message.content ?? "", true).reply.trim();
 }
 
-/** A response's text joins the conversation. */
+/** A response that answers joins the conversation. */
 function keepTextReply (messages: Message[], response: ChatReply): void {
-    if (!hasText(response)) return;
+    if (!hasAnswer(response)) return;
 
     messages.push({
         role: response.message.role as MessageRole,

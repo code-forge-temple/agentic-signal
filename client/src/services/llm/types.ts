@@ -131,8 +131,8 @@ export type ChatRequest = {
     signal?: AbortSignal
 };
 
-/** The model's reply to a ChatRequest: its text, and the tool calls it asks for. */
-export type ChatReply = {message: {role: string; content: string; tool_calls?: ToolCall[]}};
+/** The model's reply to a ChatRequest: its text, its thinking (from a model that thinks in a field of its own), and the tool calls it asks for. */
+export type ChatReply = {message: {role: string; content: string; thinking?: string; tool_calls?: ToolCall[]}};
 
 /** One request to the model, streamed (the AI Buddy chat). */
 export type StreamRequest = {

@@ -14,6 +14,7 @@ import {LlmSettingsMap} from '../utils/llmSettings';
 import {streamOptionsFor} from '../utils/modelContext';
 import {chatModelMessages} from '../utils/modelMessages';
 import {contextUsageOf, withReplyReplaced, withReplyText} from '../utils/chatEntries';
+import {errorMessage} from '@shared/utils';
 
 
 /**
@@ -55,11 +56,29 @@ export function useChatConversation ({model, settingsMap}: {model: string; setti
         return true;
     }, [cancel, push, replaceReply, model]);
 
+    // A reply that failed rather than being stopped: the error takes its place, with nothing buffered to paint over it.
+    const failReply = useCallback((error: unknown) => {
+        cancel();
+        replaceReply(`Error: ${errorMessage(error)}`);
+    }, [cancel, replaceReply]);
+
     /** Streams the AI Buddy's reply to `conversation` (already on screen) into `reply`, added after it. */
     const streamReply = useCallback(async (conversation: ChatEntry[], systemPrompt: string, reply: ChatMessage = {role: ROLE.ASSISTANT, content: ''}) => {
         const requestId = Symbol('stream-request');
         const controller = new AbortController();
         const isCurrent = () => currentStreamRequestId.current === requestId;
+        // Neither stopped nor taken over by a newer reply.
+        const isWanted = () => isCurrent() && !controller.signal.aborted;
+        // Done with this reply. A newer one that took over keeps its loading state.
+        const settle = () => {
+            const newest = isCurrent() || abortControllerRef.current === controller;
+
+            if (isCurrent()) currentStreamRequestId.current = null;
+
+            if (abortControllerRef.current === controller) abortControllerRef.current = null;
+
+            if (newest) setIsLoading(false);
+        };
 
         currentStreamRequestId.current = requestId;
         abortControllerRef.current = controller;
@@ -72,33 +91,39 @@ export function useChatConversation ({model, settingsMap}: {model: string; setti
         try {
             const ollamaMessages = await chatModelMessages([...conversation, reply], systemPrompt, model);
 
-            for await (const chunk of LlmService.getInstance().streamAIResponse(ollamaMessages, model, streamOptionsFor(settingsMap, model), controller.signal)) {
-                // A newer reply took over.
-                if (!isCurrent()) {
-                    cancel();
+            // Stopped, or taken over, while Ollama was asked whether the model reads images.
+            if (!isWanted()) return;
 
-                    break;
+            for await (const chunk of LlmService.getInstance().streamAIResponse(ollamaMessages, model, streamOptionsFor(settingsMap, model), controller.signal)) {
+                // Stopped: what it buffered is dropped. Taken over (a reply sent right after a stop): the buffer is the
+                // newer reply's now, so this one neither drops it nor flushes it.
+                if (!isCurrent()) {
+                    if (currentStreamRequestId.current === null) cancel();
+
+                    return;
                 }
 
                 if (!takeChunk(chunk)) break;
             }
 
             flush();
-        } catch {
-            // ignore abort
+        } catch (error) {
+            // A stop aborts the request; anything else (an attached file that can't be read) takes the reply's place.
+            if (isWanted()) failReply(error);
         } finally {
-            if (isCurrent()) currentStreamRequestId.current = null;
-
-            if (abortControllerRef.current === controller) abortControllerRef.current = null;
-
-            setIsLoading(false);
+            settle();
         }
-    }, [model, settingsMap, cancel, flush, takeChunk]);
+    }, [model, settingsMap, cancel, flush, takeChunk, failReply]);
 
-    /** Stops the reply in flight. */
+    /**
+     * Stops the reply in flight, and its loading with it, at once. It's no longer the newest, so when it ends late
+     * (waiting on Ollama's model details) it leaves the loading state alone: a command started meanwhile keeps its own.
+     */
     const stopReply = useCallback(() => {
         abortControllerRef.current?.abort();
+        abortControllerRef.current = null;
         currentStreamRequestId.current = null;
+        setIsLoading(false);
     }, []);
 
     return {messages, setMessages, isLoading, setIsLoading, contextUsage, setContextUsage, streamReply, replaceReply, stopReply, dropBuffered: cancel};

@@ -58,18 +58,33 @@ const withChartsToDraw = (results: CommandResults | undefined, isStreaming: bool
 const isStarting = (message: ChatMessage, isStreaming: boolean) => isStreaming && !message.content && !message.thinking;
 
 /**
+ * What a finished reply with no text says instead: the model stopped (at its token limit, say) before it got to an
+ * answer, or gave an empty one, maybe after thinking. Only shown: the model never reads it back as the AI Buddy's words.
+ */
+function noAnswerNote (message: ChatMessage, isAssistant: boolean, isStreaming: boolean): string | undefined {
+    // Blank lines alone are no answer.
+    const hasText = Boolean(message.content.trim() || message.runningCommand);
+
+    if (!isAssistant || isStreaming || hasText) return undefined;
+
+    return message.thinking ? "The model gave no answer, only its thinking." : "The model gave no answer.";
+}
+
+/**
  * A message's content: its command results and thinking, its text (or the command it's running), the charts of its
  * command's result once it's finished, the files it sent, and a spinner while it starts.
  */
 export function MessageBody ({message, isAssistant, isStreaming, renderImportButton, renderCodeBlock, onPlotAnswer, onPreviewFile}: MessageBodyProps) {
     const results = message.commandResults;
     const chartResults = withChartsToDraw(results, isStreaming);
+    const note = noAnswerNote(message, isAssistant, isStreaming);
 
     return (
         <div className={`chat-log-message ${message.role}`}>
             {results && <ThinkingAccordion thinking={results.shown ?? results.content} isStreaming={false} label={results.label} defaultOpen={false} />}
             {message.thinking && <ThinkingAccordion thinking={message.thinking} isStreaming={isStreaming && !message.content} />}
             <MessageText message={message} isAssistant={isAssistant} renderImportButton={renderImportButton} renderCodeBlock={renderCodeBlock} />
+            {note && <p className="chat-log-reply-note">{note}</p>}
             {chartResults && <ResultCharts results={chartResults} onPlotAnswer={onPlotAnswer} />}
             {message.attachments && <AttachmentChips attachments={message.attachments} onPreview={onPreviewFile} />}
             {isStarting(message, isStreaming) && <CircularProgress size={14} />}

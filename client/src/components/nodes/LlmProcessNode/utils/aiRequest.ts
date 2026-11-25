@@ -6,6 +6,7 @@
 
 import Ajv from 'ajv';
 import {Message, MessageRole} from '../../../../services/llm/types';
+import {isToolError} from '../../../../types/tool.types';
 import {NodeEnvelope} from '../../../../types/workflow';
 import {formatErrorMessage} from '../../../../utils/utils';
 import {errorMessage, withoutFileBlocks} from '@shared/utils';
@@ -258,11 +259,53 @@ async function orchestrate (request: AIRequest, format: RequestFormat, signal: A
     return result.result;
 }
 
+/** The request's tools, each noting in `toolsRun` a run without an error (a result with no `error`). */
+function trackedTools (tools: AIRequest['tools'], toolsRun: Set<string>): AIRequest['tools'] {
+    return tools?.map(tool => ({
+        ...tool,
+        handler: async (params: unknown) => {
+            const result: unknown = await tool.handler(params);
+
+            if (!isToolError(result)) toolsRun.add(tool.schema.name);
+
+            return result;
+        },
+    }));
+}
+
+/** A message as a sentence of its own, which it may not be ("…for: formInteraction"). */
+const asSentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
+
+/**
+ * A failure, naming the tools that had already run: what they did (a form sent) stands, so the user can check it before
+ * running the workflow again. A RequestFailure stays one, to be reported as it is.
+ */
+function withToolsRun (error: unknown, toolsRun: Set<string>): unknown {
+    if (toolsRun.size === 0) return error;
+
+    const named = `${asSentence(errorMessage(error))} Its tools had already run: ${[...toolsRun].join(", ")}.`;
+
+    return error instanceof RequestFailure ? new RequestFailure(named) : new Error(named);
+}
+
 /**
  * Sends a valid request (see invalidRequest) and resolves with the node's output. Throws a RequestFailure for a failure
  * to report as it is, anything else for an unexpected error; after a cancel it throws too, so check the signal first.
+ * A failure after some of the tools ran names them, whichever step failed.
  */
 export async function runAIRequest (request: AIRequest, signal: AbortSignal): Promise<unknown> {
+    const toolsRun = new Set<string>();
+
+    try {
+        return await requestOutput({...request, tools: trackedTools(request.tools, toolsRun)}, signal);
+    } catch (error) {
+        // A cancel's error passes as it is: the node ends quietly on it.
+        throw signal.aborted ? error : withToolsRun(error, toolsRun);
+    }
+}
+
+/** runAIRequest's work: the node's output, by a single call (or two, with tools and a schema) or by orchestration. */
+async function requestOutput (request: AIRequest, signal: AbortSignal): Promise<unknown> {
     // Read first, for either path: a broken format fails the run before any call (and in orchestration, before the
     // agents and their tools, which can act on the world, have all run for nothing).
     const format = requestFormat(request);

@@ -4,10 +4,14 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {IMAGE_FILE_EXTENSIONS, TRIPLE_BACKTICK} from "@shared/constants";
+import {TRIPLE_BACKTICK} from "@shared/constants";
 import {arrayBufferToBase64,
+    decodeText,
+    base64ToBytes,
+    FileKind,
     fileExtension,
     fileKind,
+    kindByExtension,
     extractFromMarkdown,
     EXTRACTION_TYPE,
     fencedCode,
@@ -19,11 +23,10 @@ import {NodeEnvelope} from "../../../types/workflow";
 import {DATA_SOURCE_TYPES, DataSourceNodeData, FileData, MarkdownAndFilesDataSource} from "./types/workflow";
 
 
+// svg: for an SVG an earlier version kept as an image.
 const IMAGE_MIME_SUBTYPES: Partial<Record<string, string>> = {jpg: "jpeg", svg: "svg+xml"};
 
-export const mimeTypeFromExtension = (ext: string): string => {
-    const kind = fileKind(ext);
-
+export const mimeTypeFromExtension = (ext: string, kind: FileKind = fileKind(ext)): string => {
     if (kind === "image") return `image/${IMAGE_MIME_SUBTYPES[ext] ?? ext}`;
 
     if (kind === "binary") return "application/octet-stream";
@@ -41,6 +44,26 @@ const STORED_CODE_BLOCK = /^```([a-zA-Z0-9]*)\n([\s\S]*)\n```$/;
  */
 export const fileText = (content: string): string | undefined => content.match(STORED_CODE_BLOCK)?.[2];
 
+// How an image's `content` is saved: a Markdown image of its data URL, and nothing else (plain Markdown an earlier
+// version kept may start with one).
+const STORED_IMAGE = /^!\[.*?\]\(data:image\/[^)]*\)$/;
+
+// How a binary file's `content` is saved: a placeholder naming it.
+const BINARY_PLACEHOLDER_START = "[Binary attachment: ";
+const binaryPlaceholder = (name: string) => `${BINARY_PLACEHOLDER_START}${name}]`;
+
+/**
+ * A kept file's kind, from how it was kept: a Markdown image is an image, a code block is text, whatever the name.
+ * Content an earlier version kept goes by its extension, else a placeholder is binary and plain content text.
+ */
+export const storedFileKind = (file: FileData): FileKind => {
+    if (STORED_IMAGE.test(file.content)) return "image";
+
+    if (fileText(file.content) !== undefined) return "text";
+
+    return kindByExtension(fileExtension(file.name)) ?? (file.content.startsWith(BINARY_PLACEHOLDER_START) ? "binary" : "text");
+};
+
 /**
  * A file's `content` as a message carries it: a text file's code block fenced anew (fencedCode), so a file with code
  * blocks of its own stays one block; an image or a placeholder as it is. The saved `content` keeps three backticks.
@@ -56,41 +79,40 @@ const messageFileContent = (content: string): string => {
  * Markdown `content`: a text file's code block or an image's data URL, both rebuilt here. A binary file
  * (PDF, DOCX, …) can't be rebuilt from its placeholder text, so it returns `undefined`.
  */
-export const fileBase64 = (file: FileData, ext: string): string | undefined => {
+export const fileBase64 = (file: FileData): string | undefined => {
     if (file.base64 !== undefined) return file.base64;
 
-    if (IMAGE_FILE_EXTENSIONS.has(ext)) {
-        return extractFromMarkdown(file.content, EXTRACTION_TYPE.IMAGE)[0]?.split(",")[1];
-    }
+    const kind = storedFileKind(file);
 
-    if (fileKind(ext) === "binary") return undefined;
+    if (kind === "image") return extractFromMarkdown(file.content, EXTRACTION_TYPE.IMAGE)[0]?.split(",")[1];
+
+    if (kind === "binary") return undefined;
 
     return arrayBufferToBase64(new TextEncoder().encode(fileText(file.content) ?? file.content).buffer);
 };
 
 const toArray = (x: unknown): unknown[] => x === undefined ? [] : (Array.isArray(x) ? x : [x]);
 
-/** Throws on text that isn't base64. */
-const base64ToBytes = (base64: string): Uint8Array => Uint8Array.from(atob(base64), c => c.charCodeAt(0));
-
 /**
  * A file, given as its bytes, the way Data Source keeps an attached one: an image as a Markdown image, a
  * text file as a code block, any other file (PDF, DOCX, audio, …) as a placeholder and sent to tools only unless
- * `isToolsPayload` says otherwise. Throws when `base64` isn't base64.
+ * `isToolsPayload` says otherwise. A file whose extension says nothing is text when its bytes read as text.
+ * Throws when `base64` isn't base64.
  */
 export const fileDataFromBytes = (
     {name, base64, mimeType, isToolsPayload}: {name: string; base64: string; mimeType?: string; isToolsPayload?: boolean}
 ): FileData => {
     const ext = fileExtension(name);
-    const type = mimeType || mimeTypeFromExtension(ext);
-    const isBinary = fileKind(ext) === "binary";
     // Decoded even when only the bytes are kept, so bad base64 is caught here rather than by a tool later.
     const bytes = base64ToBytes(base64);
-    const content = IMAGE_FILE_EXTENSIONS.has(ext)
+    const kind = fileKind(ext, bytes);
+    const type = mimeType || mimeTypeFromExtension(ext, kind);
+    const isBinary = kind === "binary";
+    const content = kind === "image"
         ? `![${name}](data:${type};base64,${base64})`
         : isBinary
-            ? `[Binary attachment: ${name}]`
-            : `${TRIPLE_BACKTICK}${fileExtensionToCodeBlockLang(ext)}\n${new TextDecoder('utf-8').decode(bytes)}\n${TRIPLE_BACKTICK}`;
+            ? binaryPlaceholder(name)
+            : `${TRIPLE_BACKTICK}${fileExtensionToCodeBlockLang(ext)}\n${decodeText(bytes)}\n${TRIPLE_BACKTICK}`;
 
     return {name, content, base64, mimeType: type, isToolsPayload: isToolsPayload ?? isBinary};
 };
@@ -140,19 +162,19 @@ function markdownFiles (files: FileData[]): {text: string; tools: AttachedFile[]
     const filesWithoutData: string[] = [];
 
     for (const file of files) {
-        const ext = fileExtension(file.name);
+        const kind = storedFileKind(file);
 
-        // isToolsPayload=undefined means infer from extension (backward compat with saved workflows)
-        if (file.isToolsPayload ?? fileKind(ext) === "binary") {
-            const base64 = fileBase64(file, ext);
+        // isToolsPayload=undefined means infer from how it was kept (backward compat with saved workflows)
+        if (file.isToolsPayload ?? kind === "binary") {
+            const base64 = fileBase64(file);
 
             if (base64 === undefined) filesWithoutData.push(file.name);
-            else tools.push({name: file.name, base64, mimeType: file.mimeType || mimeTypeFromExtension(ext)});
+            else tools.push({name: file.name, base64, mimeType: file.mimeType || mimeTypeFromExtension(fileExtension(file.name), kind)});
 
             continue;
         }
 
-        const prefix = IMAGE_FILE_EXTENSIONS.has(ext) ? markdownImageFilePrefix(imageCounter++, file.name) : markdownFilePrefix(file.name);
+        const prefix = kind === "image" ? markdownImageFilePrefix(imageCounter++, file.name) : markdownFilePrefix(file.name);
 
         text += `\n\n${prefix}${messageFileContent(file.content)}\n\n`;
     }

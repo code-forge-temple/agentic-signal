@@ -5,7 +5,7 @@
  ************************************************************************/
 
 import {describe, expect, it} from 'vitest';
-import {buildDataSourceEnvelope, fileBase64, fileDataFromBytes, fileText, mimeTypeFromExtension} from './utils';
+import {buildDataSourceEnvelope, fileBase64, fileDataFromBytes, fileText, mimeTypeFromExtension, storedFileKind} from './utils';
 import {extractFileBlocksFromMarkdown, extractQueryFromMarkdown, withoutFileBlocks} from '@shared/utils';
 import {FileData} from './types/workflow';
 
@@ -18,7 +18,7 @@ describe('mimeTypeFromExtension', () => {
         ['md', 'text/plain'],
         ['png', 'image/png'],
         ['jpg', 'image/jpeg'],
-        ['svg', 'image/svg+xml'],
+        ['svg', 'text/plain'],
         ['pdf', 'application/octet-stream'],
         ['go', 'text/plain'],
         ['mp4', 'application/octet-stream'],
@@ -44,33 +44,33 @@ describe('fileText', () => {
 
 describe('fileBase64', () => {
     it('returns the saved base64 as is', () => {
-        expect(fileBase64({name: 'cv.pdf', content: '[Binary attachment: cv.pdf]', base64: 'JVBERi0='}, 'pdf')).toBe('JVBERi0=');
+        expect(fileBase64({name: 'cv.pdf', content: '[Binary attachment: cv.pdf]', base64: 'JVBERi0='})).toBe('JVBERi0=');
     });
 
     it('rebuilds a text file from its code block, keeping UTF-8 and CRLF line endings', () => {
-        const base64 = fileBase64({name: 'data.csv', content: '```csv\nname,city\r\nZoë,Köln\r\n\n```'}, 'csv');
+        const base64 = fileBase64({name: 'data.csv', content: '```csv\nname,city\r\nZoë,Köln\r\n\n```'});
 
         expect(base64 && decode(base64)).toBe('name,city\r\nZoë,Köln\r\n');
     });
 
     it('rebuilds a Markdown file with code blocks of its own in full', () => {
-        const base64 = fileBase64({name: 'setup.md', content: `\`\`\`markdown\n${markdownWithCodeBlock}\n\`\`\``}, 'md');
+        const base64 = fileBase64({name: 'setup.md', content: `\`\`\`markdown\n${markdownWithCodeBlock}\n\`\`\``});
 
         expect(base64 && decode(base64)).toBe(markdownWithCodeBlock);
     });
 
     it('takes a text file without a code block as plain text', () => {
-        const base64 = fileBase64({name: 'notes.txt', content: 'hello'}, 'txt');
+        const base64 = fileBase64({name: 'notes.txt', content: 'hello'});
 
         expect(base64 && decode(base64)).toBe('hello');
     });
 
     it('rebuilds an image from its data URL', () => {
-        expect(fileBase64({name: 'a.png', content: '![a.png](data:image/png;base64,iVBORw0KGgo=)'}, 'png')).toBe('iVBORw0KGgo=');
+        expect(fileBase64({name: 'a.png', content: '![a.png](data:image/png;base64,iVBORw0KGgo=)'})).toBe('iVBORw0KGgo=');
     });
 
     it('cannot rebuild a binary file from its placeholder', () => {
-        expect(fileBase64({name: 'cv.pdf', content: '[Binary attachment: cv.pdf]'}, 'pdf')).toBeUndefined();
+        expect(fileBase64({name: 'cv.pdf', content: '[Binary attachment: cv.pdf]'})).toBeUndefined();
     });
 });
 
@@ -109,6 +109,71 @@ describe('fileDataFromBytes', () => {
     it('throws on base64 that isn\'t', () => {
         expect(() => fileDataFromBytes({name: 'cv.pdf', base64: 'not base64!'})).toThrow();
     });
+
+    it('reads a file whose extension says nothing (a README) as text when its bytes are text, else as bytes', () => {
+        expect(fileDataFromBytes({name: 'README', base64: encode('# Hello')})).toMatchObject({
+            content: '```\n# Hello\n```', mimeType: 'text/plain', isToolsPayload: false,
+        });
+        // An old README in Windows-1252: text all the same, its "ë" kept.
+        expect(fileDataFromBytes({name: 'README', base64: btoa('Zoë was here.\r\n')})).toMatchObject({
+            content: '```\nZoë was here.\r\n\n```', isToolsPayload: false,
+        });
+        expect(fileDataFromBytes({name: 'blob', base64: btoa('\u0000\u0001')})).toMatchObject({
+            content: '[Binary attachment: blob]', mimeType: 'application/octet-stream', isToolsPayload: true,
+        });
+    });
+
+    it('reads a text file in UTF-16 (Notepad\'s "Unicode") by its byte order mark, a README and a .ts too', () => {
+        const utf16 = btoa('ÿþh\u0000i\u0000');
+
+        expect(fileDataFromBytes({name: 'notes.txt', base64: utf16}).content).toBe('```text\nhi\n```');
+        expect(fileDataFromBytes({name: 'README', base64: utf16})).toMatchObject({content: '```\nhi\n```', isToolsPayload: false});
+        expect(fileDataFromBytes({name: 'types.ts', base64: utf16})).toMatchObject({content: '```typescript\nhi\n```', isToolsPayload: false});
+    });
+
+    it('reads a TypeScript .ts by its bytes into a typescript code block, and a video .ts as bytes', () => {
+        expect(fileDataFromBytes({name: 'main.ts', base64: encode('export const a = 1;')}).content).toBe('```typescript\nexport const a = 1;\n```');
+        // "// café" in Windows-1252: TypeScript all the same, its "é" kept.
+        expect(fileDataFromBytes({name: 'old.ts', base64: btoa('// café')}).content).toBe('```typescript\n// café\n```');
+
+        // Spaces around the packets' 0x47, so only that signature tells it from text.
+        const stream = new Uint8Array(3 * 188).fill(0x20);
+
+        [0, 188, 376].forEach(index => { stream[index] = 0x47; });
+        expect(fileDataFromBytes({name: 'clip.ts', base64: btoa(String.fromCharCode(...stream))})).toMatchObject({
+            content: '[Binary attachment: clip.ts]', isToolsPayload: true,
+        });
+    });
+
+    it('reads an SVG as the XML it is', () => {
+        expect(fileDataFromBytes({name: 'logo.svg', base64: encode('<svg/>'), mimeType: 'image/svg+xml'}).content).toBe('```xml\n<svg/>\n```');
+    });
+});
+
+describe('storedFileKind', () => {
+    it('takes a kept code block as text whatever the name, and goes by the extension otherwise', () => {
+        expect(storedFileKind({name: 'README', content: '```\n# Hello\n```'})).toBe('text');
+        expect(storedFileKind({name: 'blob', content: '[Binary attachment: blob]'})).toBe('binary');
+        expect(storedFileKind({name: 'a.png', content: '![a.png](data:image/png;base64,AAAA)'})).toBe('image');
+    });
+
+    it('takes plain content an earlier version kept, a .ts or a README, as the text file it was; a placeholder as binary', () => {
+        expect(storedFileKind({name: 'main.ts', content: 'export const a = 1;'})).toBe('text');
+        expect(storedFileKind({name: 'notes', content: 'hello'})).toBe('text');
+        expect(storedFileKind({name: 'clip.mts', content: '[Binary attachment: clip.mts]'})).toBe('binary');
+    });
+
+    it('takes plain Markdown an earlier version kept that starts with an image for text: an image is that image alone', () => {
+        expect(storedFileKind({name: 'readme.md', content: '![logo](data:image/png;base64,AAAA)\n# Project'})).toBe('text');
+        expect(storedFileKind({name: 'photo (1).png', content: '![photo (1).png](data:image/png;base64,AAAA)'})).toBe('image');
+    });
+
+    it('takes an SVG an earlier version kept as an image as the image it was kept as, its bytes included', () => {
+        const old = {name: 'logo.svg', content: '![logo.svg](data:image/svg+xml;base64,PHN2Zy8+)'};
+
+        expect(storedFileKind(old)).toBe('image');
+        expect(fileBase64(old)).toBe('PHN2Zy8+');
+    });
 });
 
 describe('buildDataSourceEnvelope', () => {
@@ -139,7 +204,7 @@ describe('buildDataSourceEnvelope', () => {
         ];
 
         expect(buildDataSourceEnvelope(markdown('hello', files))).toEqual({
-            payload: 'hello\n\n### File name "notes.txt"\n```text\nabc\n```\n\n\n\n### Image 1 (file name pic.png) attached\n![pic.png](data:image/png;base64,AAAA)\n\n',
+            payload: 'hello\n\n### File name "notes.txt"\n```text\nabc\n```\n\n\n\n### Image 1 (file name "pic.png") attached\n![pic.png](data:image/png;base64,AAAA)\n\n',
             toolsPayload: [{name: 'cv.pdf', base64: 'AAAA', mimeType: 'application/octet-stream'}],
         });
     });
@@ -152,6 +217,12 @@ describe('buildDataSourceEnvelope', () => {
     it('refuses a tools-only file saved without its data', () => {
         expect(() => buildDataSourceEnvelope(markdown('', [{name: 'cv.pdf', content: '[Binary attachment: cv.pdf]'}])))
             .toThrow('No file data saved for "cv.pdf" — remove the file and attach it again.');
+    });
+
+    it('reads a text file an older workflow kept without its bytes or a tools flag, a README say, as the text it is', () => {
+        expect(buildDataSourceEnvelope(markdown('', [{name: 'README', content: '```\n# Hello\n```'}]))).toEqual({
+            payload: '\n\n### File name "README"\n```\n# Hello\n```\n\n',
+        });
     });
 });
 

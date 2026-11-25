@@ -7,6 +7,12 @@
 import {describe, expect, expectTypeOf, it} from 'vitest';
 import {getField, withDefaults} from './utils';
 import {
+    base64ToBytes,
+    decodeText,
+    fileKindOfBase64,
+    isTransportStream,
+    kindByExtension,
+    looksLikeText,
     extractFileBlocksFromMarkdown,
     extractQueryFromMarkdown,
     fencedCode,
@@ -72,15 +78,192 @@ describe('fileExtension', () => {
 
 describe('fileKind', () => {
     it('reads the known text types as text, the newer ones too', () => {
-        for (const ext of ['md', 'ts', 'csv', 'env', 'go', 'rs', 'php', 'rb', 'jsx', 'toml', 'tsv', 'htm', 'gitignore']) expect(fileKind(ext), ext).toBe('text');
+        for (const ext of ['md', 'tsx', 'csv', 'env', 'go', 'rs', 'php', 'rb', 'jsx', 'toml', 'tsv', 'htm', 'gitignore']) expect(fileKind(ext), ext).toBe('text');
     });
 
-    it('reads images as images', () => {
-        for (const ext of ['png', 'jpg', 'webp', 'svg']) expect(fileKind(ext), ext).toBe('image');
+    it('reads images as images, but SVG as the XML it is', () => {
+        for (const ext of ['png', 'jpg', 'webp']) expect(fileKind(ext), ext).toBe('image');
+
+        expect(fileKind('svg')).toBe('text');
+        expect(fileExtensionToCodeBlockLang('svg')).toBe('xml');
     });
 
-    it('carries every other file as bytes: Office, audio, video, programs, no extension, odd names', () => {
-        for (const ext of ['pdf', 'docx', 'zip', 'mp3', 'mp4', 'exe', '', 'constructor', 'toString']) expect(fileKind(ext), ext).toBe('binary');
+    it('carries every other file as bytes when its bytes aren\'t given: Office, audio, video, programs, no extension, odd names', () => {
+        for (const ext of ['pdf', 'docx', 'zip', 'mp3', 'mp4', 'mts', 'exe', '', 'constructor', 'toString']) expect(fileKind(ext), ext).toBe('binary');
+    });
+
+    it('judges a file whose extension says nothing by its bytes: UTF-8, or UTF-16 with its mark, is text; binary data is bytes', () => {
+        const utf8 = (text: string) => new TextEncoder().encode(text);
+
+        expect(fileKind('', utf8('# Readme\nZoë was here.'))).toBe('text');
+        expect(fileKind('weird', utf8('key = value'))).toBe('text');
+        expect(fileKind('', new Uint8Array([72, 105, 0, 1]))).toBe('binary');
+        // UTF-16 ("A"): text by its byte order mark, though a NUL byte is in every character of English text.
+        expect(fileKind('', new Uint8Array([0xff, 0xfe, 0x41, 0x00]))).toBe('text');
+        expect(fileKind('', new Uint8Array([0xfe, 0xff, 0x00, 0x41]))).toBe('text');
+        expect(fileKind('', new Uint8Array([0x41, 0x00]))).toBe('binary');
+        // A PNG's start: its signature, made of bytes text may hold, then its first chunk's length, with NUL bytes.
+        expect(fileKind('', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]))).toBe('binary');
+    });
+
+    it('lets the bytes decide a .ts or .mts: TypeScript\'s extensions, and video\'s too', () => {
+        const code = new TextEncoder().encode('export const a = 1;');
+
+        expect(fileKind('ts', code)).toBe('text');
+        expect(fileKind('mts', code)).toBe('text');
+        expect(fileExtensionToCodeBlockLang('mts')).toBe('typescript');
+        expect(fileKind('ts', transportStream(188, 0))).toBe('binary');
+        expect(fileKind('mts', transportStream(192, 4))).toBe('binary');
+        expect(fileKind('ts')).toBe('binary');
+    });
+
+    it('takes text that isn\'t UTF-8 (a Windows-1252 "é" in a comment) for text, in a .ts and under an unknown extension or none alike', () => {
+        const cp1252 = new Uint8Array([0x2f, 0x2f, 0x20, 0x63, 0x61, 0x66, 0xe9, 0x0a, 0x6c, 0x65, 0x74, 0x20, 0x61, 0x3b]);
+
+        expect(looksLikeText(cp1252)).toBe(true);
+        expect(fileKind('ts', cp1252)).toBe('text');
+        expect(fileKindOfBase64('mts', btoa(String.fromCharCode(...cp1252)))).toBe('text');
+        expect(fileKind('weird', cp1252)).toBe('text');
+        expect(fileKind('', cp1252)).toBe('text');
+        // Not UTF-8, and a control byte text doesn't hold: bytes.
+        expect(fileKind('weird', new Uint8Array([...cp1252, 0x01]))).toBe('binary');
+    });
+
+    it('takes 8-bit text with the control bytes text holds for text: a page break, a log\'s colours, DOS\'s end-of-file mark', () => {
+        const cafe = [0x63, 0x61, 0x66, 0xe9];
+        // A form feed before page 2; an escape starting a colour code (red); a line break, then Ctrl-Z ending the file.
+        const endings = [[0x0c, 0x32], [0x1b, 0x5b, 0x33, 0x31, 0x6d], [0x0d, 0x0a, 0x1a]];
+
+        for (const ending of endings) expect(fileKind('', new Uint8Array([...cafe, ...ending])), String(ending)).toBe('text');
+    });
+
+    it('takes a .ts video the packet check misses (204-byte DVB packets, a recording cut mid-packet) for bytes, by its NUL bytes', () => {
+        // Packets as video has them: mostly zeros after the 0x47.
+        const packets = (size: number) => {
+            const bytes = new Uint8Array(30 * size);
+
+            for (let packet = 0; packet < 30; packet++) bytes[packet * size] = 0x47;
+
+            return bytes;
+        };
+        const dvb = packets(204);
+        const cut = packets(188).subarray(100);
+
+        expect(isTransportStream(dvb)).toBe(false);
+        expect(isTransportStream(cut)).toBe(false);
+        expect(fileKind('ts', dvb)).toBe('binary');
+        expect(fileKind('mts', cut)).toBe('binary');
+    });
+
+    it('takes a .ts saved in UTF-16 (Notepad\'s "Unicode") for TypeScript by its byte order mark, though it has NUL bytes', () => {
+        // Each letter's byte with a NUL: after it in little-endian UTF-16, before it in big-endian.
+        const code = [...'export const a = 1;'].map(char => char.charCodeAt(0));
+
+        expect(fileKind('ts', new Uint8Array([0xff, 0xfe, ...code.flatMap(byte => [byte, 0])]))).toBe('text');
+        expect(fileKind('mts', new Uint8Array([0xfe, 0xff, ...code.flatMap(byte => [0, byte])]))).toBe('text');
+
+        // A recording whose 4-byte timestamp happens to start with the mark: its packets are checked first.
+        const stream = transportStream(192, 4);
+
+        stream.set([0xff, 0xfe]);
+        expect(fileKind('mts', stream)).toBe('binary');
+    });
+
+    it('goes by the extension when a list knows it, whatever the bytes', () => {
+        const text = new TextEncoder().encode('just text');
+
+        expect(fileKind('pdf', text)).toBe('binary');
+        expect(fileKind('cts', new Uint8Array([0, 1]))).toBe('text');
+        expect(kindByExtension('md')).toBe('text');
+        expect(kindByExtension('weird')).toBeUndefined();
+        expect(kindByExtension('ts')).toBeUndefined();
+    });
+});
+
+// The start of an MPEG transport stream: `count` packets of `size` bytes (4 KB of them by default), each with its 0x47
+// at `start`. The rest is spaces, so only those bytes tell it from text.
+function transportStream (size: number, start: number, count = Math.ceil(4096 / size)): Uint8Array {
+    const bytes = new Uint8Array(count * size).fill(0x20);
+
+    for (let packet = 0; packet < count; packet++) bytes[start + packet * size] = 0x47;
+
+    return bytes;
+}
+
+describe('isTransportStream', () => {
+    it('knows a stream by a 0x47 at every packet start in its first 4 KB, 188 or 192 bytes apart', () => {
+        expect(isTransportStream(transportStream(188, 0))).toBe(true);
+        expect(isTransportStream(transportStream(192, 4))).toBe(true);
+        expect(isTransportStream(transportStream(188, 0, 3))).toBe(true);
+    });
+
+    it('takes neither text nor a stream cut too short for three packets for one', () => {
+        expect(isTransportStream(new TextEncoder().encode('export const a = 1;\n'.repeat(30)))).toBe(false);
+        expect(isTransportStream(transportStream(188, 0).subarray(0, 300))).toBe(false);
+    });
+
+    it('takes text with a "G" at the first three packet starts, and no further, for text', () => {
+        const text = new Uint8Array(4096).fill(0x20);
+
+        [0, 188, 376].forEach(index => { text[index] = 0x47; });
+        expect(isTransportStream(text)).toBe(false);
+        expect(fileKind('ts', text)).toBe('text');
+    });
+});
+
+describe('looksLikeText', () => {
+    // Each starts with a 0x01, a control byte 8-bit text doesn't hold (UTF-8 text may: any but NUL), so only the UTF-8
+    // test can take it.
+    it('reads only the start of a big file, and a character cut off there is no reason to call it binary', () => {
+        const big = new TextEncoder().encode(`\u0001${'a'.repeat(64 * 1024 - 2)}é${'\u0000'.repeat(10)}`);
+
+        expect(looksLikeText(big)).toBe(true);
+    });
+
+    it('takes a file read whole that ends in a broken character for bytes', () => {
+        expect(looksLikeText(new Uint8Array([0x01, 0x41, 0xc3]))).toBe(false);
+    });
+});
+
+describe('decodeText', () => {
+    it('reads UTF-8 as UTF-8, and text that isn\'t UTF-8 as Windows-1252, so its accents survive', () => {
+        expect(decodeText(new TextEncoder().encode('café'))).toBe('café');
+        expect(decodeText(new Uint8Array([0x63, 0x61, 0x66, 0xe9]))).toBe('café');
+    });
+
+    it('reads UTF-8 with a bad byte or two (a log cut mid-character) as UTF-8, a "�" for each, and keeps the rest', () => {
+        const utf8 = new TextEncoder().encode('Zoë was here. Café.');
+
+        expect(decodeText(new Uint8Array([...utf8, 0xc3]))).toBe('Zoë was here. Café.�');
+        expect(decodeText(new Uint8Array([0xff, ...utf8]))).toBe('�Zoë was here. Café.');
+        // ASCII with one bad byte: Windows-1252 reads that byte, and the rest is the same either way.
+        expect(decodeText(new Uint8Array([0x68, 0x69, 0xe9]))).toBe('hié');
+    });
+
+    it('reads UTF-16 (Notepad\'s "Unicode") by its byte order mark, and drops the mark', () => {
+        expect(decodeText(new Uint8Array([0xff, 0xfe, 0x63, 0x00, 0xe9, 0x00]))).toBe('cé');
+        expect(decodeText(new Uint8Array([0xfe, 0xff, 0x00, 0x63, 0x00, 0xe9]))).toBe('cé');
+    });
+});
+
+describe('fileKindOfBase64', () => {
+    it('goes by the extension without decoding, and by the start of the bytes when the extension says nothing', () => {
+        expect(fileKindOfBase64('mp4', 'not base64 at all, never decoded')).toBe('binary');
+        expect(fileKindOfBase64('', btoa(`# Readme\n${'x'.repeat(100_000)}\u0000`))).toBe('text');
+        expect(fileKindOfBase64('', btoa('\u0000\u0001'))).toBe('binary');
+    });
+
+    it('reads base64 wrapped in lines as MIME wraps it', () => {
+        const wrapped = btoa(`# Readme\n${'x'.repeat(100_000)}`).replace(/(.{76})/g, '$1\r\n');
+
+        expect(fileKindOfBase64('', wrapped)).toBe('text');
+    });
+});
+
+describe('base64ToBytes', () => {
+    it('turns base64 back into the bytes, and throws on text that isn\'t base64', () => {
+        expect([...base64ToBytes('AAEC/w==')]).toEqual([0, 1, 2, 255]);
+        expect(() => base64ToBytes('not base64!')).toThrow();
     });
 });
 

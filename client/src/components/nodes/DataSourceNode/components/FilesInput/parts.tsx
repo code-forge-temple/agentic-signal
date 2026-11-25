@@ -8,13 +8,19 @@ import Box from '@mui/material/Box';
 import Switch from '@mui/material/Switch';
 import Tooltip from '@mui/material/Tooltip';
 import {Lock, Xmark} from 'iconoir-react';
+import {useMemo} from 'react';
 import {CodeEditor, getEditorMode} from '../../../../CodeEditor';
 import {MarkdownRenderer} from '../../../../MarkdownRenderer';
 import {csvToMarkdownTable} from '../../../../../utils';
-import {extractFromMarkdown, EXTRACTION_TYPE, fileExtension, fileKind} from '@shared/utils';
-import {IMAGE_FILE_EXTENSIONS} from '@shared/constants';
+import {extractFromMarkdown, EXTRACTION_TYPE, fileExtension, FileKind} from '@shared/utils';
 import {FileData} from '../../types/workflow';
-import {fileText} from '../../utils';
+import {fileText, storedFileKind} from '../../utils';
+
+/**
+ * A kept file's kind, worked out again only when the file changes: the image check reads all of an image's data, and
+ * the tabs are drawn again on each key typed in the User Input tab.
+ */
+const useStoredFileKind = ({name, content}: FileData): FileKind => useMemo(() => storedFileKind({name, content}), [name, content]);
 
 
 type FileTabLabelProps = {
@@ -29,8 +35,8 @@ type FileTabLabelProps = {
  * that removes it.
  */
 export function FileTabLabel ({file, onToggleToolsPayload, onRemove}: FileTabLabelProps) {
-    const isBinaryExt = fileKind(fileExtension(file.name)) === "binary";
-    const isToolsPayload = file.isToolsPayload ?? isBinaryExt;
+    const isBinary = useStoredFileKind(file) === "binary";
+    const isToolsPayload = file.isToolsPayload ?? isBinary;
 
     return (
         <Box sx={{display: 'flex', alignItems: 'center'}}>
@@ -46,14 +52,14 @@ export function FileTabLabel ({file, onToggleToolsPayload, onRemove}: FileTabLab
                     <Switch
                         size="small"
                         checked={isToolsPayload}
-                        disabled={isBinaryExt}
+                        disabled={isBinary}
                         onChange={onToggleToolsPayload}
                         onClick={e => e.stopPropagation()}
                         sx={{mr: 0.5}}
                     />
                 </span>
             </Tooltip>
-            {isBinaryExt && (
+            {isBinary && (
                 <Lock style={{fontSize: 12, marginRight: 4, opacity: 0.5}} />
             )}
             <span style={{marginRight: 4}}>{file.name}</span>
@@ -73,8 +79,9 @@ export function FileTabLabel ({file, onToggleToolsPayload, onRemove}: FileTabLab
 /** An attached file shown: an image, a CSV as a table, Markdown rendered, other text read-only, a binary file not at all. */
 export function FilePreview ({file}: {file: FileData}) {
     const ext = fileExtension(file.name);
+    const kind = useStoredFileKind(file);
 
-    if (fileKind(ext) === "binary") {
+    if (kind === "binary") {
         return (
             <Box sx={{flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 2, color: 'text.secondary', fontStyle: 'italic'}}>
                 No preview available
@@ -82,7 +89,7 @@ export function FilePreview ({file}: {file: FileData}) {
         );
     }
 
-    if (IMAGE_FILE_EXTENSIONS.has(ext)) {
+    if (kind === "image") {
         return (
             <img
                 src={extractFromMarkdown(file.content, EXTRACTION_TYPE.IMAGE)[0]}
@@ -91,8 +98,9 @@ export function FilePreview ({file}: {file: FileData}) {
         );
     }
 
-    const text = fileText(file.content);
-    const rendered = ext === "csv" ? csvToMarkdownTable(text ?? "") : ext === "md" ? text : null;
+    // Plain content, with no code block, is text an earlier version kept as it was.
+    const text = fileText(file.content) ?? file.content;
+    const rendered = ext === "csv" ? csvToMarkdownTable(text) : ext === "md" ? text : null;
 
     if (rendered) return <MarkdownRenderer content={rendered} disableLoadingDelay />;
 

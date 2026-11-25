@@ -5,12 +5,11 @@
  ************************************************************************/
 
 import {useMemo} from 'react';
-import {fileExtension, fileKind} from '@shared/utils';
 import {BaseDialog} from '../../../../../../../BaseDialog';
 import {FilePreview} from '../../../../../../../nodes/DataSourceNode/components/FilesInput/parts';
 import {fileDataFromBytes} from '../../../../../../../nodes/DataSourceNode/utils';
 import {ChatAttachment} from '../../../../constants';
-import {attachmentDataUrl, attachmentSize, formatFileSize} from '../../../../utils/chatAttachments';
+import {attachmentDataUrl, attachmentKind, attachmentSize, formatFileSize} from '../../../../utils/chatAttachments';
 import './AttachmentPreviewDialog.scss';
 
 
@@ -41,7 +40,7 @@ function FileDetails ({file}: {file: ChatAttachment}) {
 
 /** A file opened from its chip, in a dialog named after it: an image full size, a text file's text, another file's details. */
 export function AttachmentPreviewDialog ({file, onClose}: {file: ChatAttachment | null; onClose: () => void}) {
-    const kind = file ? fileKind(fileExtension(file.name)) : null;
+    const kind = useMemo(() => (file ? attachmentKind(file) : null), [file]);
 
     return (
         <BaseDialog open={file !== null} onClose={onClose} title={file?.name ?? ''} maxWidth="lg" fullWidth={kind === "text"}>

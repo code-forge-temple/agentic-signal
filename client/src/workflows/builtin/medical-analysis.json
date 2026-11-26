@@ -10,15 +10,61 @@
             }
         },
         {
-            "id": "scan",
+            "id": "rename",
+            "type": "json-reformatter",
+            "position": {"x": 250, "y": 300},
+            "data": {
+                "jsonataExpression": "/* The models see each image by a name made of its number, its extension kept (### Image 1 (file name \"image-1.jpg\")\n   attached): MedGemma 4B reads a file's name (\"left knee.jpg\" on a hand X-ray) rather than the picture. Text files keep\n   their names. */\n$type($) = \"string\" ? $replace($, /### Image (\\d+) \\(file name \"[^\"\\n]*(\\.[^.\"\\n]+)\"\\) attached/, function($m) {\n    \"### Image \" & $m.groups[0] & ' (file name \"image-' & $m.groups[0] & $m.groups[1] & '\") attached'\n}) : $"
+            }
+        },
+        {
+            "id": "classifier",
             "type": "llm-process",
-            "position": {"x": 300, "y": 80},
+            "position": {"x": 500, "y": 300},
             "data": {
                 "model": "medgemma1.5:4b",
-                "prompt": "You are an expert radiologist. Look at the files in the input (each has a heading with its file name). For each file that is an X-ray or another medical scan, add an entry to scans with its file name, copied as its heading gives it, and its reading: what kind of image it is and which part of the body it shows, your findings, anything abnormal and where, and the most likely interpretations. Read each scan on its own: describe only what that image shows. A lab report, a table or a photo of a document is not a scan, so leave those out. If none of the files is a medical scan, give an empty list.",
+                "prompt": "You are an expert medical classifier.\nFor each file in the input (each has a heading with its file name), say what it is:\n- \"lab report\" for lab results (a table of tests, or a photo or scan of one),\n- \"scan\" for an X-ray or another medical scan,\n- \"other\" for anything else.\nCopy each file name as its heading gives it.",
                 "message": {},
                 "format": {
-                    "onSuccess": "{\"type\":\"object\",\"properties\":{\"scans\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"reading\":{\"type\":\"string\"}},\"required\":[\"file\",\"reading\"]}}},\"required\":[\"scans\"]}"
+                    "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"files\": {\n            \"type\": \"array\",\n            \"items\": {\n                \"type\": \"object\",\n                \"properties\": {\n                    \"file\": {\n                        \"type\": \"string\"\n                    },\n                    \"kind\": {\n                        \"type\": \"string\",\n                        \"enum\": [\n                            \"scan\",\n                            \"lab report\",\n                            \"other\"\n                        ]\n                    }\n                },\n                \"required\": [\n                    \"file\",\n                    \"kind\"\n                ]\n            }\n        }\n    },\n    \"required\": [\n        \"files\"\n    ]\n}"
+                },
+                "maxFeedbackLoops": 0,
+                "maxToolRetries": 3,
+                "think": false
+            }
+        },
+        {
+            "id": "with-kinds",
+            "type": "async-data-aggregator",
+            "position": {"x": 850, "y": 300},
+            "data": {}
+        },
+        {
+            "id": "scans-only",
+            "type": "json-reformatter",
+            "position": {"x": 1100, "y": 150},
+            "data": {
+                "jsonataExpression": "/* The message with only the files the classifier calls scans, so the reader sees no other: the question, then\n   each of those files under its heading. Without any, it says so, and the reader has nothing to read from. */\n(\n    $message := $type($[0]) = \"string\" ? $[0] : \"\";\n    $isText := function($s) { $type($s) = \"string\" };\n    $last := function($parts) { $parts[$count($parts) - 1] };\n    $stem := function($s) { $replace($s, /\\.[^.]*$/, \"\") };\n    /* Each attached file: its heading (### File name \"x.md\", ### Image 1 (file name \"x.png\") attached) and all up to\n       the next one. */\n    $files := $match($message, /### (?:File name|Image \\d+ \\(file name) \"([^\"\\n]+)\"[\\s\\S]*?(?=\\n### (?:File name|Image \\d+ \\(file name) \"|$)/);\n    $attached := $distinct($files.groups[0].$lowercase($));\n    /* A name as given, lower-cased, without quotes or a path. */\n    $plain := function($s) {(\n        $n := $replace($lowercase($trim($s)), /^[\"'`]+|[\"'`]+$/, \"\");\n        $last($split($last($split($n, \"/\")), \"\\\\\"))\n    )};\n    /* A file as the classifier names it, whatever it writes around the name: the attached file whose name it holds\n       (the longest, so \"ct-scan.png\" isn't taken for \"scan.png\"), else the one it names without the extension, when\n       only one has that name. */\n    $name := function($s) {(\n        $held := $attached[$contains($lowercase($s), $)];\n        $byStem := $attached[$stem($) = $plain($s)];\n        $exists($held) ? $sort($held, function($a, $b) { $length($a) < $length($b) })[0]\n        : $count($byStem) = 1 ? $byStem\n    )};\n    $wanted := $[1].files[$isText(file) and kind = \"scan\"].$name(file);\n    $kept := $files[$lowercase(groups[0]) in $wanted];\n    $question := $exists($files) ? $substring($message, 0, $files[0].index) : $message;\n    $parts := $append($question, $kept.match).$replace($, /\\s+$/, \"\");\n    $exists($kept) ? $join($parts[$ != \"\"], \"\\n\\n\") : \"No files are attached.\"\n)"
+            }
+        },
+        {
+            "id": "reports-only",
+            "type": "json-reformatter",
+            "position": {"x": 1100, "y": 450},
+            "data": {
+                "jsonataExpression": "/* The message with only the files the classifier calls lab reports, so the reader sees no other: the question, then\n   each of those files under its heading. Without any, it says so, and the reader has nothing to read from. */\n(\n    $message := $type($[0]) = \"string\" ? $[0] : \"\";\n    $isText := function($s) { $type($s) = \"string\" };\n    $last := function($parts) { $parts[$count($parts) - 1] };\n    $stem := function($s) { $replace($s, /\\.[^.]*$/, \"\") };\n    /* Each attached file: its heading (### File name \"x.md\", ### Image 1 (file name \"x.png\") attached) and all up to\n       the next one. */\n    $files := $match($message, /### (?:File name|Image \\d+ \\(file name) \"([^\"\\n]+)\"[\\s\\S]*?(?=\\n### (?:File name|Image \\d+ \\(file name) \"|$)/);\n    $attached := $distinct($files.groups[0].$lowercase($));\n    /* A name as given, lower-cased, without quotes or a path. */\n    $plain := function($s) {(\n        $n := $replace($lowercase($trim($s)), /^[\"'`]+|[\"'`]+$/, \"\");\n        $last($split($last($split($n, \"/\")), \"\\\\\"))\n    )};\n    /* A file as the classifier names it, whatever it writes around the name: the attached file whose name it holds\n       (the longest, so \"ct-scan.png\" isn't taken for \"scan.png\"), else the one it names without the extension, when\n       only one has that name. */\n    $name := function($s) {(\n        $held := $attached[$contains($lowercase($s), $)];\n        $byStem := $attached[$stem($) = $plain($s)];\n        $exists($held) ? $sort($held, function($a, $b) { $length($a) < $length($b) })[0]\n        : $count($byStem) = 1 ? $byStem\n    )};\n    $wanted := $[1].files[$isText(file) and kind = \"lab report\"].$name(file);\n    $kept := $files[$lowercase(groups[0]) in $wanted];\n    $question := $exists($files) ? $substring($message, 0, $files[0].index) : $message;\n    $parts := $append($question, $kept.match).$replace($, /\\s+$/, \"\");\n    $exists($kept) ? $join($parts[$ != \"\"], \"\\n\\n\") : \"No files are attached.\"\n)"
+            }
+        },
+        {
+            "id": "scan",
+            "type": "llm-process",
+            "position": {"x": 1350, "y": 150},
+            "data": {
+                "model": "medgemma1.5:4b",
+                "prompt": "You are an expert radiologist.\nLook at the files in the input (each has a heading with its file name).\nFor each file that is an X-ray or another medical scan, add an entry to scans with its file name, copied as its heading gives it, and its reading: what kind of image it is and which part of the body it shows, your findings, anything abnormal and where, and the most likely interpretations.\nRead each scan on its own: describe only what that image shows.\nA lab report, a table or a photo of a document is not a scan, so leave those out.\nIf none of the files is a medical scan, give an empty list.",
+                "message": {},
+                "format": {
+                    "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"scans\": {\n            \"type\": \"array\",\n            \"items\": {\n                \"type\": \"object\",\n                \"properties\": {\n                    \"file\": {\n                        \"type\": \"string\"\n                    },\n                    \"reading\": {\n                        \"type\": \"string\"\n                    }\n                },\n                \"required\": [\n                    \"file\",\n                    \"reading\"\n                ]\n            }\n        }\n    },\n    \"required\": [\n        \"scans\"\n    ]\n}"
                 },
                 "maxFeedbackLoops": 0,
                 "maxToolRetries": 3,
@@ -28,29 +74,13 @@
         {
             "id": "lab",
             "type": "llm-process",
-            "position": {"x": 300, "y": 300},
+            "position": {"x": 1350, "y": 450},
             "data": {
                 "model": "medgemma1.5:4b",
-                "prompt": "You are an expert clinical pathologist. For each file in the input that is a lab report (each file has a heading with its file name), add an entry to reports with its file name, copied as its heading gives it, and every test in it exactly as printed: its name, its result, its unit, and its reference range as the text it is printed as (for example \"12.0 – 15.5\" or \"< 130\"). If none of the files is a lab report, give an empty list.",
+                "prompt": "You are an expert clinical pathologist.\nFor each file in the input that is a lab report (each file has a heading with its file name), add an entry to reports with its file name, copied as its heading gives it, and every test in it exactly as printed: its name, its result, its unit, and its reference range as the text it is printed as (for example \"12.0 – 15.5\" or \"< 130\").\nIf none of the files is a lab report, give an empty list.",
                 "message": {},
                 "format": {
-                    "onSuccess": "{\"type\":\"object\",\"properties\":{\"reports\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"tests\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"test\":{\"type\":\"string\"},\"value\":{\"type\":\"number\"},\"unit\":{\"type\":\"string\"},\"range\":{\"type\":\"string\"}},\"required\":[\"test\",\"value\",\"unit\",\"range\"]}}},\"required\":[\"file\",\"tests\"]}}},\"required\":[\"reports\"]}"
-                },
-                "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "think": false
-            }
-        },
-        {
-            "id": "classifier",
-            "type": "llm-process",
-            "position": {"x": 300, "y": 520},
-            "data": {
-                "model": "medgemma1.5:4b",
-                "prompt": "You are an expert radiologist and clinical pathologist. For each file in the input (each has a heading with its file name), say what it is: \"scan\" for an X-ray or another medical scan, \"lab report\" for lab results (a table of tests, or a photo or scan of one), and \"other\" for anything else. Copy each file name as its heading gives it.",
-                "message": {},
-                "format": {
-                    "onSuccess": "{\"type\":\"object\",\"properties\":{\"files\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"kind\":{\"type\":\"string\",\"enum\":[\"scan\",\"lab report\",\"other\"]}},\"required\":[\"file\",\"kind\"]}}},\"required\":[\"files\"]}"
+                    "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"reports\": {\n            \"type\": \"array\",\n            \"items\": {\n                \"type\": \"object\",\n                \"properties\": {\n                    \"file\": {\n                        \"type\": \"string\"\n                    },\n                    \"tests\": {\n                        \"type\": \"array\",\n                        \"items\": {\n                            \"type\": \"object\",\n                            \"properties\": {\n                                \"test\": {\n                                    \"type\": \"string\"\n                                },\n                                \"value\": {\n                                    \"type\": \"number\"\n                                },\n                                \"unit\": {\n                                    \"type\": \"string\"\n                                },\n                                \"range\": {\n                                    \"type\": \"string\"\n                                }\n                            },\n                            \"required\": [\n                                \"test\",\n                                \"value\",\n                                \"unit\",\n                                \"range\"\n                            ]\n                        }\n                    }\n                },\n                \"required\": [\n                    \"file\",\n                    \"tests\"\n                ]\n            }\n        }\n    },\n    \"required\": [\n        \"reports\"\n    ]\n}"
                 },
                 "maxFeedbackLoops": 0,
                 "maxToolRetries": 3,
@@ -60,24 +90,24 @@
         {
             "id": "together",
             "type": "async-data-aggregator",
-            "position": {"x": 600, "y": 300},
+            "position": {"x": 1650, "y": 300},
             "data": {}
         },
         {
             "id": "check",
             "type": "json-reformatter",
-            "position": {"x": 850, "y": 300},
+            "position": {"x": 1900, "y": 300},
             "data": {
-                "jsonataExpression": "(\n    $message := $type($[0]) = \"string\" ? $[0] : \"\";\n    $question := $trim($substringBefore($message, \"### \"));\n    /* An entry with null where the models' schema asks for text or a number is skipped: Ollama keeps a model to the\n       schema, but an edited workflow may not. */\n    $isText := function($s) { $type($s) = \"string\" };\n    $labels := $[3].files[$isText(file)];\n    $last := function($parts) { $parts[$count($parts) - 1] };\n    $stem := function($s) { $replace($s, /\\.[^.]*$/, \"\") };\n    /* The attached files' names, lower-cased, from the message's headings: ### File name \"x.md\", ### Image 1 (file\n       name \"x.png\") attached. */\n    $attached := $distinct($match($message, /### (?:File name|Image \\d+ \\(file name) \"([^\"\\n]+)\"/).groups[0].$lowercase($));\n    /* A name as given, lower-cased, without quotes or a path. */\n    $plain := function($s) {(\n        $n := $replace($lowercase($trim($s)), /^[\"'`]+|[\"'`]+$/, \"\");\n        $last($split($last($split($n, \"/\")), \"\\\\\"))\n    )};\n    /* A file as a model names it, whatever it writes around the name: the attached file whose name it holds (the\n       longest, so \"ct-scan.png\" isn't taken for \"scan.png\"), else the one it names without the extension; else the\n       name as given. */\n    $name := function($s) {(\n        $t := $lowercase($s);\n        $held := $exists($attached) ? $attached[$contains($t, $)];\n        $n := $plain($s);\n        $byStem := $exists($attached) ? $attached[$stem($) = $n];\n        $exists($held) ? $sort($held, function($a, $b) { $length($a) < $length($b) })[0]\n        : $n != \"\" and $count($byStem) = 1 ? $byStem\n        : $n\n    )};\n    /* The same file: the same name once mapped to the attached files. A name without its extension that two attached\n       files share (\"xray\" for xray.jpg and xray.png) stays unmapped and matches neither. Without headings to map\n       names to, a name without its extension matches the name with one. */\n    $sameFile := function($a, $b) {(\n        $x := $name($a);\n        $y := $name($b);\n        $byStem := $not($exists($attached)) and ($x = $stem($y) or $y = $stem($x));\n        $x != \"\" and ($x = $y or $byStem)\n    )};\n    $labelled := function($file, $kind) { $count($labels[kind = $kind and $sameFile(file, $file)]) > 0 };\n    $num := function($s) { $number($replace($s, \",\", \".\")) };\n    $bounds := function($r) { $not($isText($r)) ? {} : (\n        $both := $match($r, /(-?\\d+(?:[.,]\\d+)?)\\s*(?:–|—|-|to)\\s*(-?\\d+(?:[.,]\\d+)?)/)[0];\n        $below := $match($r, /^\\s*(?:<=|<|≤|up to)\\s*(-?\\d+(?:[.,]\\d+)?)/i)[0];\n        $above := $match($r, /^\\s*(?:>=|>|≥)\\s*(-?\\d+(?:[.,]\\d+)?)/)[0];\n        $both ? {\"low\": $num($both.groups[0]), \"high\": $num($both.groups[1])}\n        : $below ? {\"high\": $num($below.groups[0])}\n        : $above ? {\"low\": $num($above.groups[0])}\n        : {}\n    )};\n    $flag := function($value, $b) {\n        $not($exists($b.low)) and $not($exists($b.high)) ? \"range not read\"\n        : $exists($b.low) and $value < $b.low ? \"LOW\"\n        : $exists($b.high) and $value > $b.high ? \"HIGH\"\n        : \"within range\"\n    };\n    $numbered := function($tests) { $tests[$type(value) = \"number\"] };\n    $scans := $[1].scans[$isText(file) and $isText(reading) and $labelled(file, \"scan\") and $trim(reading) != \"\"];\n    $reports := $[2].reports[$isText(file) and $labelled(file, \"lab report\") and $count($numbered(tests)) > 0];\n    {\n        \"question\": $question,\n        \"scans\": [$scans.{\"file\": file, \"reading\": reading}],\n        \"labReports\": [$reports.{\n            \"file\": file,\n            \"tests\": [$numbered(tests).{\"test\": test, \"value\": value, \"unit\": unit, \"range\": range, \"flag\": $flag(value, $bounds(range))}]\n        }]\n    }\n)"
+                "jsonataExpression": "(\n    /* The message is the first input of the Aggregator before the readers, with the classifier's answer. */\n    $message := $type($[0][0]) = \"string\" ? $[0][0] : \"\";\n    $question := $trim($substringBefore($message, \"### \"));\n    /* An entry with null where the models' schema asks for text or a number is skipped: Ollama keeps a model to the\n       schema, but an edited workflow may not. */\n    $isText := function($s) { $type($s) = \"string\" };\n    $num := function($s) { $number($replace($s, \",\", \".\")) };\n    $bounds := function($r) { $not($isText($r)) ? {} : (\n        $both := $match($r, /(-?\\d+(?:[.,]\\d+)?)\\s*(?:–|—|-|to)\\s*(-?\\d+(?:[.,]\\d+)?)/)[0];\n        $below := $match($r, /^\\s*(?:<=|<|≤|up to)\\s*(-?\\d+(?:[.,]\\d+)?)/i)[0];\n        $above := $match($r, /^\\s*(?:>=|>|≥)\\s*(-?\\d+(?:[.,]\\d+)?)/)[0];\n        $both ? {\"low\": $num($both.groups[0]), \"high\": $num($both.groups[1])}\n        : $below ? {\"high\": $num($below.groups[0])}\n        : $above ? {\"low\": $num($above.groups[0])}\n        : {}\n    )};\n    $flag := function($value, $b) {\n        $not($exists($b.low)) and $not($exists($b.high)) ? \"range not read\"\n        : $exists($b.low) and $value < $b.low ? \"LOW\"\n        : $exists($b.high) and $value > $b.high ? \"HIGH\"\n        : \"within range\"\n    };\n    $numbered := function($tests) { $tests[$type(value) = \"number\"] };\n    $scans := $[1].scans[$isText(file) and $isText(reading) and $trim(reading) != \"\"];\n    $reports := $[2].reports[$isText(file) and $count($numbered(tests)) > 0];\n    {\n        \"question\": $question,\n        \"scans\": [$scans.{\"file\": file, \"reading\": reading}],\n        \"labReports\": [$reports.{\n            \"file\": file,\n            \"tests\": [$numbered(tests).{\"test\": test, \"value\": value, \"unit\": unit, \"range\": range, \"flag\": $flag(value, $bounds(range))}]\n        }]\n    }\n)"
             }
         },
         {
             "id": "explain",
             "type": "llm-process",
-            "position": {"x": 1100, "y": 300},
+            "position": {"x": 2150, "y": 300},
             "data": {
                 "model": "medgemma1.5:4b",
-                "prompt": "You are an expert radiologist and clinical pathologist. The input is a reading already made of the user's files: the user's question, the scans found (scans, each with its file name and reading) and the lab reports found (labReports, each with its file name and its tests already checked against their reference ranges, each flagged LOW, HIGH, within range, or range not read). Trust the flags: never recompute them. Write only about what's in the input: leave out a part whose list is empty, and never invent results.\n\n- For each scan, under a heading with its file name: write its reading as a radiology report, with Findings and then Impression.\n- For each lab report, under a heading with its file name: list the LOW and HIGH tests first, each with its value, unit and range, and explain what it can mean; then the others, briefly. For a test flagged range not read, say its range couldn't be read, so it couldn't be checked: never call it normal.\n- If both lists are empty: say that the files aren't medical images or lab reports.\n\nAnswer the user's question first, if there is one, covering everything that was found. Reply in Markdown, not inside a code block, and always end with a one-line note that a doctor should review the results.",
+                "prompt": "You are an expert radiologist and clinical pathologist.\nThe input is a reading already made of the user's files: the user's question, the scans found (scans, each with its file name and reading) and the lab reports found (labReports, each with its file name and its tests already checked against their reference ranges, each flagged LOW, HIGH, within range, or range not read).\nTrust the flags: never recompute them.\nWrite only about what's in the input: leave out a part whose list is empty, and never invent results.\n\n- For each scan, under a heading with its file name: write its reading as a radiology report, with Findings and then Impression.\n- For each lab report, under a heading with its file name: list the LOW and HIGH tests first, each with its value, unit and range, and explain what it can mean; then the others, briefly.\n  For a test flagged range not read, say its range couldn't be read, so it couldn't be checked: never call it normal.\n- If both lists are empty: say that the files aren't medical images or lab reports.\n\nAnswer the user's question first, if there is one, covering everything that was found.\nReply in Markdown, not inside a code block, and always end with a one-line note that a doctor should review the results.",
                 "message": {},
                 "format": {},
                 "maxFeedbackLoops": 0,
@@ -88,18 +118,22 @@
         {
             "id": "reply",
             "type": "workflow-output",
-            "position": {"x": 1400, "y": 300},
+            "position": {"x": 2450, "y": 300},
             "data": {}
         }
     ],
     "edges": [
-        {"source": "medical-file", "target": "scan", "sourceHandle": "flow", "targetHandle": "flow"},
-        {"source": "medical-file", "target": "lab", "sourceHandle": "flow", "targetHandle": "flow"},
-        {"source": "medical-file", "target": "classifier", "sourceHandle": "flow", "targetHandle": "flow"},
-        {"source": "medical-file", "target": "together", "sourceHandle": "flow", "targetHandle": "flow", "data": {"bend": {"x": 380, "y": 217}}},
+        {"source": "medical-file", "target": "rename", "sourceHandle": "flow", "targetHandle": "flow"},
+        {"source": "rename", "target": "with-kinds", "sourceHandle": "flow", "targetHandle": "flow", "data": {"bend": {"x": 560, "y": 220}}},
+        {"source": "rename", "target": "classifier", "sourceHandle": "flow", "targetHandle": "flow"},
+        {"source": "classifier", "target": "with-kinds", "sourceHandle": "flow", "targetHandle": "flow"},
+        {"source": "with-kinds", "target": "scans-only", "sourceHandle": "flow", "targetHandle": "flow"},
+        {"source": "with-kinds", "target": "reports-only", "sourceHandle": "flow", "targetHandle": "flow"},
+        {"source": "scans-only", "target": "scan", "sourceHandle": "flow", "targetHandle": "flow"},
+        {"source": "reports-only", "target": "lab", "sourceHandle": "flow", "targetHandle": "flow"},
+        {"source": "with-kinds", "target": "together", "sourceHandle": "flow", "targetHandle": "flow"},
         {"source": "scan", "target": "together", "sourceHandle": "flow", "targetHandle": "flow"},
         {"source": "lab", "target": "together", "sourceHandle": "flow", "targetHandle": "flow"},
-        {"source": "classifier", "target": "together", "sourceHandle": "flow", "targetHandle": "flow"},
         {"source": "together", "target": "check", "sourceHandle": "flow", "targetHandle": "flow"},
         {"source": "check", "target": "explain", "sourceHandle": "flow", "targetHandle": "flow"},
         {"source": "explain", "target": "reply", "sourceHandle": "flow", "targetHandle": "flow"}

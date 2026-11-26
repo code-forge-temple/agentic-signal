@@ -111,7 +111,8 @@ These come with `Agentic Signal` and need no API keys:
 - several images in one message can get mixed up, so attach one scan at a time.
 
 To make up for it, the command splits the work:
-- three MedGemma nodes read the files side by side: one reads the scans, one copies the lab values, and one says what each file is;
+- the models see each image under a name made of its number (image-1.jpg, image-2.png…), not its own file name, which can mislead MedGemma (it described a hand X-ray named "left knee.jpg" as a knee), so the answer names images that way too;
+- a first MedGemma node says what each file is; then the scans go to one that reads them, and the lab reports to one that copies their values, so each sees only its own files;
 - the workflow itself checks each lab value against its reference range;
 - a last MedGemma node writes the answer.
 

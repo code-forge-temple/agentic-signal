@@ -58,11 +58,17 @@ function fitToWholeItems (viewport: HTMLElement): Fit | null {
     return {stride, visibleCount};
 }
 
-/** Keeps the scroll state and the fit up to date: on scroll, on window resize, and when the items change size. */
+/** The element whose width bounds the strip, found from its viewport. */
+type BoundsOf<T extends HTMLElement> = (viewport: T) => Element | null;
+
+/**
+ * Keeps the scroll state and the fit up to date: on scroll, on window resize, when the items change size, and when the
+ * element that bounds the strip does.
+ */
 function useScrollerListeners<T extends HTMLElement> (
     viewportRef: RefObject<T | null>,
     frameRef: RefObject<number | null>,
-    {scheduleFit, syncScrollState}: {scheduleFit: () => void; syncScrollState: () => void}
+    {scheduleFit, syncScrollState, boundsOf}: {scheduleFit: () => void; syncScrollState: () => void; boundsOf?: BoundsOf<T>}
 ) {
     useEffect(() => {
         const viewport = viewportRef.current;
@@ -78,8 +84,14 @@ function useScrollerListeners<T extends HTMLElement> (
         /* The row is sized to its own content, so this reports a change in the items
          * themselves - never an echo of the width this hook just set on the viewport. */
         const observer = new ResizeObserver(scheduleFit);
+        /* The room on offer can change with no window resize: a side panel taking a column of the page, say. */
+        const bounds = boundsOf?.(viewport);
 
         observer.observe(row);
+
+        if (bounds) {
+            observer.observe(bounds);
+        }
 
         return () => {
             viewport.removeEventListener("scroll", syncScrollState);
@@ -92,7 +104,7 @@ function useScrollerListeners<T extends HTMLElement> (
                 frameRef.current = null;
             }
         };
-    }, [viewportRef, frameRef, scheduleFit, syncScrollState]);
+    }, [viewportRef, frameRef, scheduleFit, syncScrollState, boundsOf]);
 }
 
 /**
@@ -104,8 +116,11 @@ function useScrollerListeners<T extends HTMLElement> (
  *
  * The scrolled element must hold a single child row sized to its content (`width: max-content`),
  * whose children are the items.
+ *
+ * @param boundsOf finds the element whose width bounds the strip, when that width can change with no window resize; it
+ * is watched as well. Pass a function that keeps its identity, or the listeners are set up again on every render.
  */
-export function useWholeItemScroller<T extends HTMLElement> () {
+export function useWholeItemScroller<T extends HTMLElement> (boundsOf?: BoundsOf<T>) {
     const viewportRef = useRef<T | null>(null);
     const strideRef = useRef(0);
     const visibleCountRef = useRef(1);
@@ -156,7 +171,7 @@ export function useWholeItemScroller<T extends HTMLElement> () {
         });
     }, [fitWholeItems]);
 
-    useScrollerListeners(viewportRef, frameRef, {scheduleFit, syncScrollState});
+    useScrollerListeners(viewportRef, frameRef, {scheduleFit, syncScrollState, boundsOf});
 
     /* Re-fit once the pagers come or go: they take room from the same row, so the count
      * of items that fit changes with them. Settles in one extra pass - dropping the pagers

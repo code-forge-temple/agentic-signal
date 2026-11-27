@@ -29,29 +29,52 @@ const defineRect = (element: Element, {left = 0, width}: {left?: number; width: 
     });
 };
 
-/* jsdom ships no ResizeObserver; this stub lets a test fire the resize the hook listens for. */
-const resizeCallbacks: ResizeObserverCallback[] = [];
+/* jsdom ships no ResizeObserver; this stub records what each observer watches, so a test can fire the resize the hook
+ * listens for, of one element or of all. */
+const observers: {callback: ResizeObserverCallback; targets: Element[]}[] = [];
 
 class ResizeObserverStub implements ResizeObserver {
+    private readonly entry: {callback: ResizeObserverCallback; targets: Element[]};
+
     constructor (callback: ResizeObserverCallback) {
-        resizeCallbacks.push(callback);
+        this.entry = {callback, targets: []};
+        observers.push(this.entry);
     }
 
-    observe () { /* the stub fires on demand, not on layout */ }
+    observe (target: Element) {
+        this.entry.targets.push(target);
+    }
 
     unobserve () { /* empty */ }
 
     disconnect () { /* empty */ }
 }
 
+/* The frames the hook asked for, run when a test fires a resize. Run as the hook asks for them, they would end before it
+ * stored their ids, so its "a re-fit is waiting" mark would never clear and every later re-fit would be skipped. */
+const frames: FrameRequestCallback[] = [];
+
+const fireResize = (target?: Element) => {
+    observers
+        .filter(observer => !target || observer.targets.includes(target))
+        .forEach(observer => observer.callback([], {} as ResizeObserver));
+
+    frames.splice(0).forEach(frame => frame(0));
+};
+
+// Stands for the workspace the dock's width follows.
+const boundsOf = (viewport: HTMLDivElement) => viewport.closest('[data-testid="bounds"]');
+
 const Harness = () => {
-    const {viewportRef, canScrollLeft, canScrollRight, isScrollable, scrollByPage} = useWholeItemScroller<HTMLDivElement>();
+    const {viewportRef, canScrollLeft, canScrollRight, isScrollable, scrollByPage} = useWholeItemScroller<HTMLDivElement>(boundsOf);
 
     return (
         <>
-            <div data-testid="viewport" ref={viewportRef}>
-                <div data-testid="row">
-                    {Array.from({length: ITEM_COUNT}, (_, index) => <div key={index} data-testid="item" />)}
+            <div data-testid="bounds">
+                <div data-testid="viewport" ref={viewportRef}>
+                    <div data-testid="row">
+                        {Array.from({length: ITEM_COUNT}, (_, index) => <div key={index} data-testid="item" />)}
+                    </div>
                 </div>
             </div>
             <span data-testid="state">{`${isScrollable}/${canScrollLeft}/${canScrollRight}`}</span>
@@ -81,9 +104,11 @@ const setup = ({available, scrollLeft = 0, itemWidth = ITEM_WIDTH, stride = STRI
 
     define(viewport, {scrollWidth: contentWidth, scrollLeft});
 
+    let room = available;
+
     /* Mirrors the real element: it reports the room on offer while the hook has released
      * its width, and the trimmed width once the hook has applied one. */
-    const usedWidth = () => viewport.style.width ? parseFloat(viewport.style.width) : available;
+    const usedWidth = () => viewport.style.width ? parseFloat(viewport.style.width) : room;
 
     Object.defineProperty(viewport, 'clientWidth', {configurable: true, get: usedWidth});
 
@@ -99,23 +124,16 @@ const setup = ({available, scrollLeft = 0, itemWidth = ITEM_WIDTH, stride = STRI
 
     /* The hook trims the viewport on mount, before these measurements existed - fire the
      * observer so it re-measures, exactly as a real layout change would. */
-    act(() => {
-        resizeCallbacks.forEach((callback) => callback([], {} as ResizeObserver));
-    });
+    act(() => fireResize());
 
-    return {viewport, scrollBy};
+    return {viewport, scrollBy, setAvailable: (width: number) => { room = width; }};
 };
 
 const state = () => screen.getByTestId('state').textContent;
 
 beforeEach(() => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-    /* Run the hook's rAF-throttled re-fit straight away. */
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-        callback(0);
-
-        return 0;
-    });
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
     vi.stubGlobal('cancelAnimationFrame', () => { /* nothing queued to cancel */ });
 });
 
@@ -123,7 +141,8 @@ afterEach(() => {
     /* vitest runs without `globals`, so testing-library's automatic cleanup is never registered. */
     cleanup();
 
-    resizeCallbacks.length = 0;
+    observers.length = 0;
+    frames.length = 0;
     vi.unstubAllGlobals();
 });
 
@@ -146,6 +165,22 @@ describe('useWholeItemScroller', () => {
 
         expect(viewport.style.width).toBe(`${CONTENT_WIDTH}px`);
         expect(state()).toBe('false/false/false');
+    });
+
+    it('re-fits when the element bounding the strip changes width, with no window resize and the items unchanged', () => {
+        /* A docked AI Buddy narrows the workspace, and with it the dock's cap; undocking gives the room back. */
+        const {viewport, setAvailable} = setup({available: 2000});
+        const bounds = screen.getByTestId('bounds');
+
+        setAvailable(300);
+        act(() => fireResize(bounds));
+
+        expect(viewport.style.width).toBe(`${6 * STRIDE - GAP}px`);
+
+        setAvailable(2000);
+        act(() => fireResize(bounds));
+
+        expect(viewport.style.width).toBe(`${CONTENT_WIDTH}px`);
     });
 
     it('keeps one item on show even when the room offered is less than that', () => {

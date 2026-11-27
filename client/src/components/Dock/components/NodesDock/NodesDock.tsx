@@ -28,8 +28,11 @@ const nodeConfigs: NodeConfig[] = nodeRegistry.map((desc) => ({
     icon: desc.icon,
 }));
 
+/* The dock's width is capped by the workspace's, which a docked AI Buddy narrows without resizing the window. */
+const workspaceOf = (viewport: HTMLDivElement) => viewport.closest('.app-workspace');
+
 export function NodesDock ({readOnly}: {readOnly: boolean}) {
-    const {viewportRef, canScrollLeft, canScrollRight, isScrollable, scrollByPage} = useWholeItemScroller<HTMLDivElement>();
+    const {viewportRef, canScrollLeft, canScrollRight, isScrollable, scrollByPage} = useWholeItemScroller<HTMLDivElement>(workspaceOf);
 
     const onDragStart = (event: React.DragEvent, nodeType: AppNodeType) => {
         event.dataTransfer.setData('application/reactflow', nodeType);

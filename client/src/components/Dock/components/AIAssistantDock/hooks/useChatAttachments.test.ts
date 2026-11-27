@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('notistack', () => ({useSnackbar: () => ({enqueueSnackbar: mocks.enqueueSnackbar})}));
-vi.mock('../utils/modelMessages', () => ({modelReadsImages: mocks.modelReadsImages}));
+vi.mock('../../../../../stores/ollamaModels', () => ({modelReadsImages: mocks.modelReadsImages}));
 
 const png = (name = 'image.png') => new File([new Uint8Array([137, 80, 78, 71])], name, {type: 'image/png'});
 

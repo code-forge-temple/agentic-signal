@@ -145,7 +145,11 @@ export type StreamRequest = {
 /** A streamed reply's next part. Only the last part carries the token counts. */
 export type StreamPart = {content: string; thinking?: string; promptEvalCount?: number; evalCount?: number};
 
-export type ModelInfo = {name: string};
+/**
+ * A model the server has: its size ("8.0B") and its capabilities ("completion", "tools", "thinking", "vision",
+ * "embedding"…) as the server lists them, when it does.
+ */
+export type ModelInfo = {name: string; parameterSize?: string; capabilities?: string[]};
 
 /** How far a model's download is, in bytes; parts without a total say nothing about it. */
 export type PullProgress = {completed?: number; total?: number};

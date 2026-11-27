@@ -83,6 +83,24 @@ describe('OllamaProvider.chat', () => {
     });
 });
 
+describe('OllamaProvider.listModels', () => {
+    it('keeps each model\'s name, size and capabilities as Ollama lists them', async () => {
+        const provider = new OllamaProvider();
+
+        internals(provider).getOllama = async () => ({
+            list: async () => ({models: [
+                {name: 'llama3.1:8b', digest: 'a1', details: {parameter_size: '8.0B'}, capabilities: ['completion', 'tools']},
+                {name: 'old:latest', digest: 'b2', details: {parameter_size: ''}},
+            ]}),
+        });
+
+        expect(await provider.listModels()).toEqual([
+            {name: 'llama3.1:8b', parameterSize: '8.0B', capabilities: ['completion', 'tools']},
+            {name: 'old:latest'},
+        ]);
+    });
+});
+
 describe('OllamaProvider per-request cancel (signal)', () => {
     beforeEach(() => {
         localStorage.clear();

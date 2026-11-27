@@ -24,6 +24,8 @@ import {chatCommandsPrompt, MESSAGE_TIME_NOTE, NO_SENT_FILES_TEXT, submitAction,
 import {latestSentFiles} from '../../utils/chatAttachments';
 import {historyBefore, importFailureMessage, usedTokens, withCurrentWorkflow, withPlotAnswer, withSuggestionSkipped} from '../../utils/chatEntries';
 import {chatChartsPrompt} from '../../utils/chatCharts';
+import {chatModelsPrompt} from '../../utils/chatModels';
+import {useOllamaModels} from '../../../../../../stores/ollamaModels';
 import {useChatModel} from '../../hooks/useChatModel';
 import {useChatConversation} from '../../hooks/useChatConversation';
 import {useChatCommand} from '../../hooks/useChatCommand';
@@ -77,8 +79,10 @@ export const ChatPanel = ({anchorRef, onClose, onLoadWorkflow, getWorkflowJson}:
         setMessages(entries);
 
         const commandsSection = commandWorkflows.length > 0 ? chatCommandsPrompt(commandWorkflows) : '';
+        // Read as the message goes, so a model pulled or deleted, or a vision correction, counts from the next one.
+        const modelsSection = chatModelsPrompt(useOllamaModels.getState().modelDetails);
 
-        await streamReply(entries, buildSystemPrompt() + commandsSection + chatChartsPrompt() + MESSAGE_TIME_NOTE);
+        await streamReply(entries, buildSystemPrompt() + commandsSection + modelsSection + chatChartsPrompt() + MESSAGE_TIME_NOTE);
     }, [commandWorkflows, streamReply, setMessages]);
 
     const handleSend = useCallback(async (text: string, files?: ChatAttachment[]) => {

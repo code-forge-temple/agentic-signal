@@ -5,7 +5,7 @@
  ************************************************************************/
 
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import {chatModelMessages, modelReadsImages} from './modelMessages';
+import {chatModelMessages} from './modelMessages';
 import {LlmService} from '../../../../../services/llm/llmService';
 import {FetchModelReadsImagesResponse} from '../../../../../services/llm/types';
 import {ChatAttachment, ChatEntry} from '../constants';
@@ -32,41 +32,6 @@ function ollamaSays (response: FetchModelReadsImagesResponse) {
 
 beforeEach(() => {
     host.current = 'http://localhost:11434';
-});
-
-describe('modelReadsImages', () => {
-    it('asks Ollama once per model, then remembers', async () => {
-        const asked = ollamaSays({success: true, readsImages: false});
-        const model = newModel();
-
-        expect(await modelReadsImages(model)).toBe(false);
-        expect(await modelReadsImages(model)).toBe(false);
-        expect(asked).toHaveBeenCalledTimes(1);
-    });
-
-    it('asks again for the same model on another host', async () => {
-        const asked = ollamaSays({success: true, readsImages: true});
-        const model = newModel();
-
-        await modelReadsImages(model);
-        host.current = 'http://192.168.0.11:11434';
-        await modelReadsImages(model);
-
-        expect(asked).toHaveBeenCalledTimes(2);
-    });
-
-    it('doesn\'t know, and asks again next time, when Ollama fails or doesn\'t say', async () => {
-        const model = newModel();
-        const failed = ollamaSays({success: false, error: 'unreachable'});
-
-        expect(await modelReadsImages(model)).toBeNull();
-
-        const unsaid = ollamaSays({success: true, readsImages: null});
-
-        expect(await modelReadsImages(model)).toBeNull();
-        expect(failed).toHaveBeenCalledTimes(1);
-        expect(unsaid).toHaveBeenCalledTimes(1);
-    });
 });
 
 describe('chatModelMessages', () => {

@@ -4,7 +4,7 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {ChatResponse, Ollama, Tool} from "ollama/browser";
+import {ChatResponse, ModelResponse, Ollama, Tool} from "ollama/browser";
 import {savedOllamaHost} from "../../../../context/settingsStorage";
 import {LlmProvider, ModelManagement} from "../../llmProvider";
 import {ChatReply, ChatRequest, ModelInfo, PullProgress, StreamChatOptions, StreamPart, StreamRequest} from "../../types";
@@ -67,11 +67,16 @@ export class OllamaProvider implements LlmProvider, ModelManagement {
         for await (const part of stream) yield streamPart(part);
     }
 
+    /** Ollama lists capabilities since 0.6, though its library's type doesn't declare them. */
     listModels = async (): Promise<ModelInfo[]> => {
         const ollama = await this.getOllama();
         const {models} = await ollama.list();
 
-        return models;
+        return (models as (ModelResponse & {capabilities?: string[]})[]).map(({name, details, capabilities}) => ({
+            name,
+            parameterSize: details?.parameter_size || undefined,
+            capabilities,
+        }));
     };
 
     /**

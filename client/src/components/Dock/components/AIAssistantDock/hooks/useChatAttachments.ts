@@ -9,7 +9,7 @@ import {useSnackbar} from 'notistack';
 import {readEachFile, unreadFilesMessage} from '../../../../../utils/files';
 import {ChatAttachment, ChatInputAttachments} from '../constants';
 import {isImageAttachment, toAttachment, withAddedAttachments} from '../utils/chatAttachments';
-import {modelReadsImages} from '../utils/modelMessages';
+import {modelReadsImages} from '../../../../../stores/ollamaModels';
 import {useFileDrop} from './useFileDrop';
 
 

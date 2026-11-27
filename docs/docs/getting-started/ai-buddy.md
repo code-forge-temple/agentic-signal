@@ -46,6 +46,8 @@ For example: *"@prepare-workflow fetch the weather for Paris every hour and char
 
 **Load Workflow** loads the prepared workflow into the layer you're looking at when you press it, with the usual [load choices](./layers#loading-a-workflow). Typing `@` or `/` in the message box lists the keywords and commands to pick from.
 
+The AI Buddy knows which models your Ollama has and what each can do, so it picks the models for a workflow's AI nodes from them: one that calls tools for a node with tools, one that reads images for images, an embedding model for a RAG node. It prefers a model on your computer to a cloud one, and says when it picks a cloud model. When none fits, it says what's missing, so you can pull one in **Settings → Ollama**.
+
 ## Attaching Files
 
 Attach files with the **paperclip** left of the message box, by pasting them (a screenshot, for example), or by dropping them on the chat. They show above the message box until you remove them with their **×**. Click a file to open it: an image full size, a text file's text (Markdown rendered, a CSV as a table), and for any other file its type and size. Any file can be attached, as in the [Data Source Node](../nodes/input/data-source).

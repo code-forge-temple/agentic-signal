@@ -4,7 +4,8 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {useMemo} from 'react';
+import {useMemo, useState} from 'react';
+import {FileKind} from '@shared/utils';
 import {BaseDialog} from '../../../../../../../BaseDialog';
 import {FilePreview} from '../../../../../../../nodes/DataSourceNode/components/FilesInput/parts';
 import {fileDataFromBytes} from '../../../../../../../nodes/DataSourceNode/utils';
@@ -38,15 +39,26 @@ function FileDetails ({file}: {file: ChatAttachment}) {
     );
 }
 
-/** A file opened from its chip, in a dialog named after it: an image full size, a text file's text, another file's details. */
+/** An image full size, a text file's text, another file's details. */
+function AttachmentContent ({file, kind}: {file: ChatAttachment; kind: FileKind}) {
+    if (kind === "image") return <img className="image-preview" src={attachmentDataUrl(file)} alt={file.name} />;
+
+    return kind === "text" ? <TextPreview file={file} /> : <FileDetails file={file} />;
+}
+
+/** A file opened from its chip, in a dialog named after it. */
 export function AttachmentPreviewDialog ({file, onClose}: {file: ChatAttachment | null; onClose: () => void}) {
-    const kind = useMemo(() => (file ? attachmentKind(file) : null), [file]);
+    // The file last opened, still shown while the dialog fades out after closing: without it, the dialog shrinks to an
+    // empty box for that moment.
+    const [shown, setShown] = useState(file);
+
+    if (file !== null && file !== shown) setShown(file);
+
+    const kind = useMemo(() => (shown ? attachmentKind(shown) : null), [shown]);
 
     return (
-        <BaseDialog open={file !== null} onClose={onClose} title={file?.name ?? ''} maxWidth="lg" fullWidth={kind === "text"}>
-            {file && kind === "image" && <img className="image-preview" src={attachmentDataUrl(file)} alt={file.name} />}
-            {file && kind === "text" && <TextPreview file={file} />}
-            {file && kind === "binary" && <FileDetails file={file} />}
+        <BaseDialog open={file !== null} onClose={onClose} title={shown?.name ?? ''} maxWidth="lg" fullWidth={kind === "text"}>
+            {shown && kind && <AttachmentContent file={shown} kind={kind} />}
         </BaseDialog>
     );
 }

@@ -58,6 +58,16 @@ describe('AttachmentPreviewDialog', () => {
         expect(screen.getByText(/can't be shown here/)).toBeTruthy();
     });
 
+    it('keeps showing the file, and its name, while it fades out after closing', () => {
+        const image: ChatAttachment = {name: 'chart.png', base64: 'iVBORw0KGgo=', mimeType: 'image/png'};
+        const {rerender} = render(<AttachmentPreviewDialog file={image} onClose={vi.fn()} />);
+
+        rerender(<AttachmentPreviewDialog file={null} onClose={vi.fn()} />);
+
+        expect(screen.getByAltText('chart.png')).toBeTruthy();
+        expect(screen.getByText('chart.png')).toBeTruthy();
+    });
+
     it('closes with Close', () => {
         const onClose = vi.fn();
 

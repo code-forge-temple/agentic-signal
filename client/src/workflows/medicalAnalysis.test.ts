@@ -148,11 +148,21 @@ describe('/medical-analysis branches', () => {
 });
 
 describe('/medical-analysis check', () => {
+    const BOTH: Kind[] = [{file: 'image-1.png', kind: 'scan'}, {file: 'image-2.png', kind: 'lab report'}];
+
     // The Aggregator after the readers: the first Aggregator's output (the message and the classifier's answer), then the
     // scan reader's and the lab report reader's.
-    const check = async (scans: unknown[], reports: unknown[]) =>
-        jsonata(CHECK).evaluate([[await renamed(withFiles(['xray.png', 'labs.png'])), {files: []}], {scans}, {reports}]) as
+    const check = async (scans: unknown[], reports: unknown[], kinds = BOTH) =>
+        jsonata(CHECK).evaluate([[await renamed(withFiles(['xray.png', 'labs.png'])), {files: kinds}], {scans}, {reports}]) as
             Promise<{question: string; scans: unknown[]; labReports: {tests: {test: string; flag: string}[]}[]}>;
+
+    it('drops what a reader returns when the classifier gave no file its kind: it made that up', async () => {
+        const madeUp = {file: 'image-1.png', tests: [{test: 'Hb', value: 9, unit: 'g/dL', range: '12.0 – 15.5'}]};
+        const result = await check([{file: 'image-1.png', reading: 'A hand.'}], [madeUp], [{file: 'image-1.png', kind: 'scan'}]);
+
+        expect(result.scans).toEqual([{file: 'image-1.png', reading: 'A hand.'}]);
+        expect(result.labReports).toEqual([]);
+    });
 
     it('flags each lab value against its range, and takes the question from the message', async () => {
         const tests = [

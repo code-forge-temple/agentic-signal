@@ -8,7 +8,7 @@ Back to the [overview](../ARCHITECTURE.md).
 
 `server/main.ts`:
 
-- creates the GraphQL Yoga server from `graphql/schema.ts` (with GraphiQL at `/graphql`, and CORS for the dev server, the desktop app and `localhost:8080`);
+- creates the GraphQL Yoga server from `graphql/schema.ts` (with GraphiQL at `/graphql`, and CORS for the dev server, the desktop app and `localhost:8080`). It takes a POST only as JSON (`utils/jsonPostsOnly.ts`, 415 otherwise): a web page can POST a form or multipart body to any address without asking CORS, and Yoga would run the mutation in it. Every client sends JSON, which another site can send only if CORS agrees, and mutations never run from a GET;
 - serves port **8000** (`BACKEND_PORT`) with `Deno.serve`, sending every request through `webSocketManager.handleRequest`. WebSocket upgrades are handled there; everything else goes to Yoga;
 - starts the **commands listener** on port **8001** ([commands.md](commands.md));
 - swallows unhandled promise rejections (logging them), so a stray background error can't take the backend down;

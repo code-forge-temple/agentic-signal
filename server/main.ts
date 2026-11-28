@@ -7,6 +7,7 @@
 import {createGraphQLError, createYoga, maskError as yogaMaskError} from "npm:graphql-yoga";
 import {schema} from "./graphql/schema.ts";
 import {errorMessage} from "../shared/utils.ts";
+import {jsonPostsOnly} from "./utils/jsonPostsOnly.ts";
 import {BACKEND_PORT} from "../shared/constants.ts";
 import {webSocketManager} from "./ws/webSocketManager.ts";
 import {commandsListener} from "./commands/mod.ts";
@@ -71,6 +72,7 @@ const yoga = createYoga({
         request: request.request
     }),
     maskedErrors: {maskError: readableError},
+    plugins: [jsonPostsOnly],
     graphiql: true
 });
 

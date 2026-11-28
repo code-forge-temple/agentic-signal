@@ -30,7 +30,7 @@
 
 ## 🎬 Demo Video  
 
-[<img src="https://img.youtube.com/vi/62zk8zE6UJI/maxresdefault.jpg" alt="Watch Demo Video" width="600">](https://www.youtube.com/watch?v=62zk8zE6UJI)
+[<img src="https://img.youtube.com/vi/Yu1zVbYoAzU/maxresdefault.jpg" alt="Watch Demo Video" width="600">](https://www.youtube.com/watch?v=Yu1zVbYoAzU)
 
 ## ✨ Features
 

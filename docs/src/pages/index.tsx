@@ -95,7 +95,7 @@ export default function Home (): ReactNode {
             title={`Hello from ${siteConfig.title}`}
             description={siteConfig.tagline}>
             <HomepageHeader />
-            <YouTubePreview url="https://www.youtube.com/watch?v=62zk8zE6UJI" />
+            <YouTubePreview url="https://www.youtube.com/watch?v=Yu1zVbYoAzU" />
             <main>
                 <HomepageFeatures />
             </main>

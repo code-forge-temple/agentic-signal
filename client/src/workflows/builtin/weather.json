@@ -43,13 +43,16 @@
         },
         {
             "id": "geocode",
-            "type": "get-data",
+            "type": "api-request",
             "position": {
                 "x": 620,
                 "y": 110
             },
             "data": {
                 "url": "",
+                "method": "GET",
+                "headers": {},
+                "body": "",
                 "dataType": "json",
                 "dataProvidedByUpstream": true
             }
@@ -67,13 +70,16 @@
         },
         {
             "id": "forecast",
-            "type": "get-data",
+            "type": "api-request",
             "position": {
                 "x": 1020,
                 "y": 110
             },
             "data": {
                 "url": "",
+                "method": "GET",
+                "headers": {},
+                "body": "",
                 "dataType": "json",
                 "dataProvidedByUpstream": true
             }

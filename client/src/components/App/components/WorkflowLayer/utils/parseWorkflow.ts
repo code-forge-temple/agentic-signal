@@ -9,7 +9,7 @@ import {z} from 'zod';
 import {errorMessage} from '@shared/utils';
 import {DEFAULT_EDGE_TYPE} from '../../../../edges';
 import {AppNode} from '../../../../nodes/workflow.gen';
-import {NodeDescriptor} from '../../../../nodes/types';
+import {MigratableNode, NodeDescriptor} from '../../../../nodes/types';
 import {toolRegistry} from '../../../../nodes/ToolNode/tools/toolRegistry.gen';
 import {nodeRegistry} from '../../../../nodes/nodeRegistry.gen';
 import {NODE_TYPE as TOOL_NODE_TYPE} from '../../../../nodes/ToolNode/constants';
@@ -54,8 +54,9 @@ function remapNodeAndEdgeIds<
 
 type LoadableNodeDescriptor = NodeDescriptor<string, { data: { title?: string; toSanitize?: string[] } }>;
 
+// Each node is also found under the types it had before a rename, so an old workflow reaches its `migrate`.
 const descriptorMap: Record<string, LoadableNodeDescriptor | undefined> = Object.fromEntries(
-    nodeRegistry.map(desc => [desc.type, desc])
+    nodeRegistry.flatMap(desc => [desc.type, ...desc.formerTypes ?? []].map(type => [type, desc]))
 );
 
 const NodeSchema = z.object({
@@ -104,7 +105,8 @@ function withPositions (raw: unknown) {
 function descriptorFor (type: string): LoadableNodeDescriptor {
     const descriptor = descriptorMap[type];
 
-    if (!descriptor) throw new Error(`unknown node type "${type}". Valid types are: ${Object.keys(descriptorMap).join(', ')}`);
+    // The current types only: a former one still loads, but nothing should be written with it.
+    if (!descriptor) throw new Error(`unknown node type "${type}". Valid types are: ${nodeRegistry.map(desc => desc.type).join(', ')}`);
 
     return descriptor;
 }
@@ -145,10 +147,21 @@ function assertNodeData (descriptor: LoadableNodeDescriptor, data: NodeData, whe
     }
 }
 
+// The node as its descriptor's `migrate` leaves it. Any type but the descriptor's own is a bug in that `migrate`: the
+// node would be checked as one type and drawn as another.
+function migratedNode (descriptor: LoadableNodeDescriptor, node: ParsedNode): MigratableNode {
+    const saved = {type: node.type, data: node.data};
+    const current = descriptor.migrate ? descriptor.migrate(saved) : saved;
+
+    if (current.type !== descriptor.type) throw new Error(`type "${node.type}" was not migrated to "${descriptor.type}"`);
+
+    return current;
+}
+
 function hydrateNode (node: ParsedNode, index: number): AppNode {
     const descriptor = descriptorFor(node.type);
-    const data = descriptor.migrate ? descriptor.migrate(node.data) : node.data;
-    const hydrated = {...node, data: hydratedData(node.type, data, descriptor.defaultData)};
+    const {type, data} = migratedNode(descriptor, node);
+    const hydrated = {...node, type, data: hydratedData(type, data, descriptor.defaultData)};
 
     assertNodeData(descriptor, hydrated.data, `nodes[${index}] (type "${node.type}")`);
 

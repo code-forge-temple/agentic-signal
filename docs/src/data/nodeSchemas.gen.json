@@ -1,4 +1,55 @@
 {
+    "api-request": {
+        "type": "object",
+        "properties": {
+            "url": {
+                "type": "string",
+                "description": "The URL to send the request to. May hold {{NAME}} credentials."
+            },
+            "method": {
+                "type": "string",
+                "enum": [
+                    "GET",
+                    "POST"
+                ],
+                "description": "HTTP method"
+            },
+            "headers": {
+                "type": "object",
+                "additionalProperties": {
+                    "type": "string"
+                },
+                "description": "Request headers, as {name: value}. Values may hold {{NAME}} credentials."
+            },
+            "body": {
+                "type": "string",
+                "description": "Request body, sent with POST only. May hold {{NAME}} credentials."
+            },
+            "dataType": {
+                "type": "string",
+                "enum": [
+                    "json",
+                    "text",
+                    "csv",
+                    "xml"
+                ],
+                "description": "How the reply is read: json parsed, text as it is, csv (or tab-separated) as one object per row keyed by the header row, xml as JSON with attributes as @_name"
+            },
+            "dataProvidedByUpstream": {
+                "type": "boolean",
+                "description": "When true, the request ('url', 'dataType', and optionally 'method', 'headers', 'body') is provided by an upstream node instead of being configured here"
+            }
+        },
+        "required": [
+            "url",
+            "method",
+            "headers",
+            "body",
+            "dataType",
+            "dataProvidedByUpstream"
+        ],
+        "additionalProperties": false
+    },
     "async-data-aggregator": {
         "type": "object",
         "properties": {},
@@ -147,37 +198,6 @@
                 "description": "Internal: true while a delayed forward is scheduled server-side, so a page reload can resume tracking it instead of losing it."
             }
         },
-        "additionalProperties": false
-    },
-    "get-data": {
-        "type": "object",
-        "properties": {
-            "url": {
-                "type": "string",
-                "description": "The URL to fetch data from"
-            },
-            "dataType": {
-                "type": "string",
-                "enum": [
-                    "json",
-                    "text",
-                    "csv",
-                    "xml",
-                    "blob",
-                    "arrayBuffer"
-                ],
-                "description": "Expected format of the fetched data"
-            },
-            "dataProvidedByUpstream": {
-                "type": "boolean",
-                "description": "When true, data content ('url', 'dataType') is provided by an upstream node instead of being configured here"
-            }
-        },
-        "required": [
-            "url",
-            "dataType",
-            "dataProvidedByUpstream"
-        ],
         "additionalProperties": false
     },
     "http-data": {

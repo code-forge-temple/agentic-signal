@@ -69,6 +69,19 @@ export const getPersistedValue = (key: string): string | undefined => {
     return localStorage.getItem(`${GLOBAL_CONFIG_STORAGE_PREFIX}${key}`) ?? undefined;
 };
 
+/**
+ * Keeps `key`'s value in the mirror in step with what other tabs save: the mirror is otherwise the snapshot this tab
+ * started with. For a value a component shows while something else reads it from storage (getPersistedValue), so the
+ * two can't disagree. The browser tells a tab only of other tabs' changes; its own go through setGlobalData.
+ */
+export function followPersistedValue (key: string): void {
+    if (typeof window === 'undefined') return;
+
+    window.addEventListener('storage', (event) => {
+        if (event.key === `${GLOBAL_CONFIG_STORAGE_PREFIX}${key}`) useGlobalConfig.getState().setGlobalData(key, event.newValue ?? '');
+    });
+}
+
 /** The keys persisted in localStorage, with or without a value loaded in the mirror. */
 export const persistedGlobalDataKeys = (): string[] => {
     if (!hasLocalStorage()) return [];

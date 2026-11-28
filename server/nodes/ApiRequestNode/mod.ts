@@ -1,14 +1,13 @@
 /************************************************************************
- *    Copyright (C) 2025 Code Forge Temple                              *
+ *    Copyright (C) 2026 Code Forge Temple                              *
  *    This file is part of agentic-signal project                       *
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {DataTransferDown} from "iconoir-react";
+export * from "./types.ts";
 
+export * from "./schema.ts";
 
-export const Icon = <DataTransferDown />;
+export * from "./resolver.ts";
 
-export const NODE_TYPE = "get-data";
-
-export const TITLE = "GET Data";
+export * from "./service.ts";

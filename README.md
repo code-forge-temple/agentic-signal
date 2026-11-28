@@ -61,7 +61,7 @@
   - Stock analysis
   - Date/time tools
 - [RAG](https://agentic-signal.com/docs/nodes/ai/rag)
-- [GET Data](https://agentic-signal.com/docs/nodes/input/get-data)
+- [API Request](https://agentic-signal.com/docs/nodes/input/api-request)
 - [HTTP Data](https://agentic-signal.com/docs/nodes/input/http-data)
 - [Job Search](https://agentic-signal.com/docs/nodes/input/job-search)
 - [JSON Reformatter](https://agentic-signal.com/docs/nodes/data/json-reformatter)

@@ -2,14 +2,17 @@
     "nodes": [
         {
             "id": "94ccc828-cf75-4323-9273-f7144e539181",
-            "type": "get-data",
+            "type": "api-request",
             "position": {
                 "x": 100,
                 "y": 100
             },
             "data": {
-                "title": "GET Data",
+                "title": "API Request",
                 "url": "https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=TSLA&outputsize=compact&apikey=demo",
+                "method": "GET",
+                "headers": {},
+                "body": "",
                 "dataType": "json",
                 "dataProvidedByUpstream": false
             },

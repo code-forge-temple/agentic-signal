@@ -46,11 +46,12 @@ A folder without a `descriptor.ts(x)`, such as `BaseNode` or `MonitoredNode`, is
 
 | Field | Purpose |
 |-------|---------|
-| `type` | The node type string saved in workflow files. Never rename it: saved workflows would stop loading. |
+| `type` | The node type string saved in workflow files. To rename it, list the old string in `formerTypes` and write the new one in `migrate`: otherwise saved workflows stop loading. |
+| `formerTypes` | Optional. The types the node had before a rename. The loader finds the node under them too (`parseWorkflow.ts`), so its `migrate` gets the old type. The "unknown node type" error lists current types only. |
 | `order` | Position in the nodes dock (ascending). |
 | `component`, `icon`, `title` | What the canvas and dock show. |
 | `assertion` | Validates the node's data (the zod schema's `parse`). Runs on every data change and on load. |
-| `migrate` | Optional. Rewrites older data shapes on load, before `assertion`. Must be pure, and a no-op on current data. |
+| `migrate` | Optional. Rewrites an older node on load, before `assertion`: it takes and returns `{type, data}`, and must return the node's own `type` (the loader refuses any other). Must be pure, and a no-op on a current node. API Request's turns a GET Data node (`get-data`) into one. |
 | `globalSecrets` | Optional. Global store keys the node shares its secrets under ([credentials.md](credentials.md)). |
 | `defaultData` | The data a new node starts with. Always includes `title` and `toSanitize`. |
 | `metadata.description` | One line describing the node. The AI Buddy's system prompt includes it. |

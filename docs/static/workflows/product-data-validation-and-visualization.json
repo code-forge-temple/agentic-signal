@@ -2,14 +2,17 @@
     "nodes": [
         {
             "id": "4e5ed23f-31a2-42c8-ad39-e077ef1cdf82",
-            "type": "get-data",
+            "type": "api-request",
             "position": {
                 "x": 70,
                 "y": 90
             },
             "data": {
-                "title": "GET Data",
+                "title": "API Request",
                 "url": "https://dummyjson.com/products",
+                "method": "GET",
+                "headers": {},
+                "body": "",
                 "dataType": "json",
                 "dataProvidedByUpstream": false
             },

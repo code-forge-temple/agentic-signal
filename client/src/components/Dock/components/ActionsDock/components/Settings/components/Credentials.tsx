@@ -56,7 +56,8 @@ export function Credentials () {
                 Kept on this computer, encrypted with your vault password, and never written into workflow files. Nodes that use the same key share
                 its value: changing it in a node changes it everywhere until the app reloads, and saving it here keeps it.
                 {locked && " The vault is locked: adding or removing a key asks for your password."}
-                {" "}A custom key's name may use letters, digits, _ . and -. Copy a saved key's {"{{name}}"} to use it in a GET Data or Fetch Web Page URL.
+                {" "}A custom key's name may use letters, digits, _ . and -. Copy a saved key's {"{{name}}"} to use it in an API Request's URL, headers
+                or body, or a Fetch Web Page URL.
             </Typography>
             {/* The part that gives way: it shrinks to what's left, down to a row, and scrolls. */}
             {saved.length > 0 && (

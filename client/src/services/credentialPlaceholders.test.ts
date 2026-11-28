@@ -5,7 +5,7 @@
  ************************************************************************/
 
 import {describe, expect, it} from "vitest";
-import {fillCredentialPlaceholders, SavedCredentials, withCredentials} from "./credentialPlaceholders";
+import {fillCredentialPlaceholders, firstCredentialPlaceholder, SavedCredentials, withCredentials, withCredentialsInTexts} from "./credentialPlaceholders";
 
 
 const UNLOCKED: SavedCredentials = {
@@ -77,5 +77,78 @@ describe("withCredentials", () => {
         }, UNLOCKED);
 
         await expect(failing).rejects.toThrow("Failed to render HTML for https://x.com/?k={{myKey}}");
+    });
+});
+
+describe("escaped placeholders", () => {
+    it("sends \\{{NAME}} as {{NAME}}, text rather than a credential, with no saved credential needed", () => {
+        expect(fillCredentialPlaceholders('{"html": "Hello \\{{first_name}}"}', NO_VAULT).text).toBe('{"html": "Hello {{first_name}}"}');
+    });
+
+    it("fills the credentials next to escaped placeholders", () => {
+        expect(fillCredentialPlaceholders("\\{{ greeting }} {{myKey}}", UNLOCKED).text).toBe("{{ greeting }} abc/123 x");
+    });
+
+    it("leaves a credential's value as saved, even one holding \\{{", () => {
+        const saved: SavedCredentials = {keys: ["credential.TPL"], values: {"credential.TPL": "a\\{{b}}"}};
+
+        expect(fillCredentialPlaceholders("{{TPL}}", saved).text).toBe("a\\{{b}}");
+    });
+});
+
+describe("firstCredentialPlaceholder", () => {
+    it("gives the first placeholder as written, or nothing", () => {
+        expect(firstCredentialPlaceholder("{{ HOME_API }}/tags?k={{KEY}}")).toBe("{{ HOME_API }}");
+        expect(firstCredentialPlaceholder("http://localhost:11434/api")).toBeUndefined();
+        expect(firstCredentialPlaceholder("\\{{text}} {{KEY}}")).toBe("{{KEY}}");
+    });
+});
+
+describe("hiding a credential that is a whole URL", () => {
+    it("puts the placeholder back for its address too, as errors name the address they couldn't reach", () => {
+        const {hide} = fillCredentialPlaceholders("{{secretUrl}}", UNLOCKED);
+
+        expect(hide("Request to https://cal.example.com failed: connection refused")).toBe("Request to {{secretUrl}} failed: connection refused");
+        expect(hide("Failed for https://cal.example.com/private-abc/basic.ics")).toBe("Failed for {{secretUrl}}");
+    });
+});
+
+describe("withCredentialsInTexts", () => {
+    it("fills each text and hands them over in order", async () => {
+        const filled = withCredentialsInTexts(["?k={{myKey}}", "no placeholder", "Bearer {{brave-search.apiKey}}"], async texts => texts, UNLOCKED);
+
+        await expect(filled).resolves.toEqual(["?k=abc/123 x", "no placeholder", "Bearer BSA-1"]);
+    });
+
+    it("keeps the values of every text out of an error", async () => {
+        const failing = withCredentialsInTexts(["https://x.com/", "Bearer {{brave-search.apiKey}}", "{{myKey}}"], async ([url, auth, body]) => {
+            throw new Error(`${url} refused ${auth} with ${body}`);
+        }, UNLOCKED);
+
+        await expect(failing).rejects.toThrow("https://x.com/ refused Bearer {{brave-search.apiKey}} with {{myKey}}");
+    });
+
+    it("hides a value that contains another text's shorter value whole", async () => {
+        const saved: SavedCredentials = {keys: ["credential.ID", "credential.TOKEN"], values: {"credential.ID": "abc123", "credential.TOKEN": "abc123XYZsecret"}};
+        const failing = withCredentialsInTexts(["https://x.com/?id={{ID}}", "Bearer {{TOKEN}}"], async ([, auth]) => {
+            throw new Error(`refused ${auth}`);
+        }, saved);
+
+        await expect(failing).rejects.toThrow("refused Bearer {{TOKEN}}");
+    });
+
+    it("doesn't read the end of one text and the start of the next as one placeholder", async () => {
+        await expect(withCredentialsInTexts(["body ends {{", "TOKEN}} starts the header"], async texts => texts, UNLOCKED))
+            .resolves.toEqual(["body ends {{", "TOKEN}} starts the header"]);
+    });
+
+    it("throws for a missing credential before the task runs", async () => {
+        let ran = false;
+        const failing = withCredentialsInTexts(["fine", "{{nope}}"], async () => {
+            ran = true;
+        }, UNLOCKED);
+
+        await expect(failing).rejects.toThrow('No saved credential named "nope"');
+        expect(ran).toBe(false);
     });
 });

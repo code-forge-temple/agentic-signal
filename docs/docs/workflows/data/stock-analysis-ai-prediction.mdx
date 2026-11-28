@@ -40,7 +40,7 @@ This advanced workflow demonstrates a complete AI-powered stock trading analysis
             - Input: Stock name context (e.g., "The stock name is TESLA.")
             - Provides textual context for AI processing
         
-        - [**GET Data**](/docs/nodes/input/get-data)  
+        - [**API Request**](/docs/nodes/input/api-request)  
             - URL: Alpha Vantage API endpoint for daily time series
             - Symbol: TSLA (configurable)
             - API Key: `demo` (⚠️ **Important**: Replace `demo` with your actual Alpha Vantage API key)
@@ -104,10 +104,10 @@ This advanced workflow demonstrates a complete AI-powered stock trading analysis
 ## Steps
 
 1. **Trigger Workflow**
-The Timer node initiates the workflow, triggering both the Data Source (stock name context) and GET Data (API fetch) nodes in parallel.
+The Timer node initiates the workflow, triggering both the Data Source (stock name context) and API Request (API fetch) nodes in parallel.
 
 2. **Fetch Stock Data**
-The GET Data node calls the Alpha Vantage API to retrieve daily historical OHLCV data for the specified stock symbol (e.g., TSLA).
+The API Request node calls the Alpha Vantage API to retrieve daily historical OHLCV data for the specified stock symbol (e.g., TSLA).
 
 3. **Parallel Data Transformation**
 The API response is processed through two parallel paths:
@@ -146,7 +146,7 @@ Two parallel outputs show the complete picture:
 ## Customization Options
 
 1. Change Stock Symbol
-Modify the GET Data node URL to analyze different stocks:
+Modify the API Request node URL to analyze different stocks:
 ```
 https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=AAPL&outputsize=compact&apikey=YOUR_KEY
 ```
@@ -171,7 +171,7 @@ Include additional data sources in the Async Data Aggregator:
 ### API Keys
 1. **Alpha Vantage API Key**: Get free key at [alphavantage.co](https://www.alphavantage.co/support/#api-key)
    - Free tier: 25 requests/day
-   - ⚠️ Replace the `demo` API key in the GET Data node with your actual key
+   - ⚠️ Replace the `demo` API key in the API Request node with your actual key
 2. **Brave Search API Key**: Get key at [brave.com/search/api](https://brave.com/search/api/)
    - Required for news search functionality
 

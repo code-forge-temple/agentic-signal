@@ -269,12 +269,12 @@ Deno.test("a job that fails answers the same error the one call would have", asy
     const {gateway, events} = await connectedGateway();
     const {job: id} = await (await gateway.handle(startJob())).json();
 
-    gateway.respond(events[0].id, {error: {code: "node_failed", message: "HTTP 404", node: "GET Data"}});
+    gateway.respond(events[0].id, {error: {code: "node_failed", message: "HTTP 404", node: "API Request"}});
     await wait(0);
 
     const failed = await gateway.handle(job(id));
 
-    assertEquals([failed.status, await failed.json()], [500, {error: {code: "node_failed", message: "HTTP 404", node: "GET Data"}}]);
+    assertEquals([failed.status, await failed.json()], [500, {error: {code: "node_failed", message: "HTTP 404", node: "API Request"}}]);
     await gateway.handle(job(id, "DELETE"));
 });
 

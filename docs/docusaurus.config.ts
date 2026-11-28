@@ -83,6 +83,18 @@ const config: Config = {
         ],
     ],
 
+    plugins: [
+        [
+            '@docusaurus/plugin-client-redirects',
+            {
+                // Pages that moved: links to the old address (README copies, videos, other sites) still land.
+                redirects: [
+                    {from: '/docs/nodes/input/get-data', to: '/docs/nodes/input/api-request'},
+                ],
+            },
+        ],
+    ],
+
     themeConfig: {
         image: '/img/logo.svg',
         colorMode: {

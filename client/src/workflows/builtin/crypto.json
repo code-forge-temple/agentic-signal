@@ -43,9 +43,9 @@
         },
         {
             "id": "candles",
-            "type": "get-data",
+            "type": "api-request",
             "position": {"x": 122, "y": 22.5},
-            "data": {"url": "", "dataType": "json", "dataProvidedByUpstream": true}
+            "data": {"url": "", "method": "GET", "headers": {}, "body": "", "dataType": "json", "dataProvidedByUpstream": true}
         },
         {
             "id": "coin-and-candles",

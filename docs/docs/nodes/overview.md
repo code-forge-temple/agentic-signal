@@ -31,7 +31,7 @@ Legend:
 - [AI Data Processing](/docs/nodes/ai/llm-process)
 - [AI Tool](/docs/nodes/ai/ai-tool)
 - [RAG](/docs/nodes/ai/rag)
-- [GET Data](/docs/nodes/input/get-data)
+- [API Request](/docs/nodes/input/api-request)
 - [HTTP Data](/docs/nodes/input/http-data)
 - [Job Search](/docs/nodes/input/job-search)
 - [JSON Reformatter](/docs/nodes/data/json-reformatter)

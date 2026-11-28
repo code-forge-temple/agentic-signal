@@ -69,7 +69,7 @@ export function parseCommandSuggestion (code: string, language: string | undefin
     return parsed && commands.includes(parsed.command) ? {...parsed, message} : null;
 }
 
-/** "/research failed at **GET Data**: HTTP 404": a failed run, naming the node it failed at when known. */
+/** "/research failed at **API Request**: HTTP 404": a failed run, naming the node it failed at when known. */
 export function commandFailureText (command: string, error: unknown): string {
     const failedNode = error instanceof CommandError ? error.node : undefined;
     const reason = failedNode?.message ?? (errorMessage(error));

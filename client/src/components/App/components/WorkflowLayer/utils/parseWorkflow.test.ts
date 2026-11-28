@@ -4,7 +4,7 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import {z} from 'zod';
 import {describeLoadError, parseWorkflowJson} from './parseWorkflow';
 import {DEFAULT_EDGE_TYPE} from '../../../../edges';
@@ -90,6 +90,50 @@ describe('parseWorkflowJson', () => {
         const [node] = parse({nodes: [old]}).nodes;
 
         expect(node.data).toMatchObject({dataSource: {type: 'markdown-and-files'}});
+    });
+
+    it('loads a node saved under a former type as the node it became, through its migrate', () => {
+        const getData = (id: string, dataType: string): RawNode =>
+            ({id, type: 'get-data', position: {x: 0, y: 0}, data: {title: 'GET Data', url: 'https://api.example.com', dataType, dataProvidedByUpstream: false}});
+        const [json, ...readAsText] = parse({nodes: ['json', 'csv', 'xml', 'blob', 'arrayBuffer'].map((dataType, i) => getData(`n${i}`, dataType))}).nodes;
+
+        expect(json.type).toBe('api-request');
+        expect(json.data).toMatchObject({title: 'API Request', url: 'https://api.example.com', method: 'GET', headers: {}, body: '', dataType: 'json'});
+        // csv and xml passed the reply on as text, and nothing read the binary types: all keep getting what they got.
+        expect(readAsText.map(node => (node.data as {dataType?: string}).dataType)).toEqual(['text', 'text', 'text', 'text']);
+    });
+
+    it('gives an api-request node written without method, headers or body the defaults a new one has: a GET with none', () => {
+        const written = {id: 'a', type: 'api-request', position: {x: 0, y: 0}, data: {url: 'https://api.example.com', dataType: 'json', dataProvidedByUpstream: false}};
+        const [node] = parse({nodes: [written]}).nodes;
+        const {method, headers, body} = descriptorOf('api-request').defaultData as Record<string, unknown>;
+
+        expect(node.data).toMatchObject({method, headers, body});
+        expect([method, headers, body]).toEqual(['GET', {}, '']);
+    });
+
+    it('leaves an api-request node that has its whole request as it is', () => {
+        const data = {url: 'https://api.example.com', method: 'POST', headers: {A: 'b'}, body: '{}', dataType: 'json', dataProvidedByUpstream: false};
+        const [node] = parse({nodes: [{id: 'a', type: 'api-request', position: {x: 0, y: 0}, data}]}).nodes;
+
+        expect(node.data).toMatchObject(data);
+    });
+
+    it('leaves out former types from the valid ones it lists', () => {
+        const error = errorOf(() => parse({nodes: [{...dataSource('a'), type: 'no-such-node'}]})) as Error;
+
+        expect(error.message).toContain('api-request');
+        expect(error.message).not.toContain('get-data');
+    });
+
+    it('refuses a migrate that leaves a type other than its node\'s own', () => {
+        const spy = vi.spyOn(descriptorOf('data-source'), 'migrate').mockImplementation(node => ({...node, type: 'data-flow-spy'}));
+
+        try {
+            expect(() => parse({nodes: [dataSource('a')]})).toThrow('type "data-source" was not migrated to "data-source"');
+        } finally {
+            spy.mockRestore();
+        }
     });
 
     it('fills a known tool from the registry: schema, title, defaults under the saved config, no handler', () => {

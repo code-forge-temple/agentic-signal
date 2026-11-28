@@ -330,9 +330,9 @@ describe('formatUtcOffset', () => {
 
 describe('commandFailureText', () => {
     it('names the node a run failed at, when the error says', () => {
-        const error = new CommandError('node_failed', 'failed', {nodeId: 'n1', nodeType: 'get-data', nodeTitle: 'GET Data', message: 'HTTP 404'});
+        const error = new CommandError('node_failed', 'failed', {nodeId: 'n1', nodeType: 'api-request', nodeTitle: 'API Request', message: 'HTTP 404'});
 
-        expect(commandFailureText('crypto', error)).toBe('/crypto failed at **GET Data**: HTTP 404');
+        expect(commandFailureText('crypto', error)).toBe('/crypto failed at **API Request**: HTTP 404');
     });
 
     it('gives the error\'s own message otherwise', () => {

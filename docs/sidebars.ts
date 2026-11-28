@@ -51,7 +51,7 @@ const sidebars: SidebarsConfig = {
                     items: [
                         'nodes/input/data-source',
                         'nodes/input/http-data',
-                        'nodes/input/get-data',
+                        'nodes/input/api-request',
                         'nodes/input/timer',
                         'nodes/input/slack-input',
                         'nodes/input/workflow-input',

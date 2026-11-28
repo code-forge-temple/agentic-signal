@@ -133,16 +133,19 @@ The vault protects secrets at rest: a copied browser profile or app data. Once u
 
 ## Credentials in URLs
 
-`client/src/services/credentialPlaceholders.ts` fills `{{NAME}}` in the URLs of GET Data and Fetch Web Page.
+`client/src/services/credentialPlaceholders.ts` fills `{{NAME}}` in API Request's URL, header values and body, and in Fetch Web Page's URL.
 
 - `fillCredentialPlaceholders(text, saved)` reads only credentials saved in Settings:
   - NAME must be in the vault's readable `credentialKeys`, either as a declared key or as `credential.<NAME>`;
   - the value comes from the decrypted vault, not the global store, so app settings and values typed into nodes are out of reach;
   - a name that isn't saved, or a locked vault, throws an error naming the placeholder;
-  - values go in as saved, not URL-encoded, so a whole secret URL works.
-- `withCredentials(text, task)` runs the request with the filled text. In a thrown error's message, it replaces each value with its placeholder, plain or percent-encoded. That matters because errors repeat URLs: the backend's `renderHtml` does.
+  - values go in as saved, not URL-encoded (or JSON-escaped), so a whole secret URL works;
+  - `\{{NAME}}` is text, not a placeholder: it goes out as `{{NAME}}` (an email template's braces, say), filled in the same pass, so a value holding `\{{` stays as saved.
+- `withCredentials(text, task)` runs the request with the filled text. In a thrown error's message, it replaces each value with its placeholder, plain or percent-encoded, and for a value that is a whole web address its origin too (errors name the address they couldn't reach). That matters because errors repeat URLs: the backend's `renderHtml` does. `withCredentialsInTexts(texts, task)` does the same for several texts at once (API Request's URL, header values and body).
 - Nodes fill the URL at the last moment, inside the request. Node data, workflow files and the payloads between nodes keep the placeholders.
-- GET Data also fills a URL that comes from upstream. Whatever builds that URL picks both the key and the host.
+- API Request also fills a request that comes from upstream. Whatever builds that request picks both the key and the host.
+- The backend gets API Request's headers as given. On a redirect to another origin it keeps only `Accept` and `Content-Type`, so a key in a header doesn't follow the request elsewhere, and it refuses a 307/308 there, which would repeat a body that can hold keys.
+- A local address that came out of a credential (the whole URL saved as `{{HOME_API}}`) shows by its placeholder in API Request's error and switch.
 
 ## Adding a Secret to a Node
 

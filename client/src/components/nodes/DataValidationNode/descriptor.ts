@@ -19,8 +19,8 @@ export const DataValidationNodeDescriptor: NodeDescriptor<typeof NODE_TYPE, Data
     icon: Icon,
     title: TITLE,
     assertion: assertIsDataValidationNodeData,
-    migrate: (data) => {
-        let next = data;
+    migrate: (node) => {
+        let next = node.data;
 
         if (next.schema !== undefined && next.payloadSchema === undefined) {
             const {schema, ...rest} = next;
@@ -37,7 +37,7 @@ export const DataValidationNodeDescriptor: NodeDescriptor<typeof NODE_TYPE, Data
             next = {...next, validateToolsPayload: true};
         }
 
-        return next;
+        return next === node.data ? node : {...node, data: next};
     },
     metadata: {
         // eslint-disable-next-line max-len

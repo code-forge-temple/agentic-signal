@@ -8,8 +8,22 @@ import {useVaultStore} from "../stores/vault";
 import {CUSTOM_CREDENTIAL_PREFIX} from "./credentials";
 
 
-/** `{{NAME}}`, NAME spelled as a credential may be; spaces inside the braces are allowed. */
-const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g;
+/**
+ * `{{NAME}}`, NAME spelled as a credential may be (spaces inside the braces allowed); or the same written `\{{NAME}}`,
+ * text to send as it is, less the backslash: an email template's {{first_name}}, say. Group 1 is such text, group 2 a
+ * credential's name.
+ */
+const PLACEHOLDER = /\\(\{\{\s*[A-Za-z0-9_.-]+\s*\}\})|\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g;
+
+const credentialPlaceholdersIn = (text: string) => [...text.matchAll(PLACEHOLDER)].filter(match => match[2] !== undefined);
+
+/** The first `{{NAME}}` in `text`, as written there; undefined when it has none. */
+export const firstCredentialPlaceholder = (text: string): string | undefined => credentialPlaceholdersIn(text)[0]?.[0];
+
+// One pass: each placeholder becomes its value and each escaped one loses its backslash, so a value holding "\{{" stays
+// as saved.
+const filledText = (text: string, values: ReadonlyMap<string, string>) =>
+    text.replace(PLACEHOLDER, (_match, literal: string | undefined, name: string | undefined) => literal ?? values.get(name ?? "") ?? "");
 
 /** The credentials saved in Settings, as far as filling placeholders goes. */
 export type SavedCredentials = {
@@ -59,13 +73,27 @@ function shownForms (value: string): string[] {
 }
 
 /**
- * Fills each `{{NAME}}` in `text` with the credential saved in Settings under that name, as it is saved. Throws, naming
- * the credential, when one isn't saved or the vault is locked.
+ * A credential that is a whole web address hides its origin too: an error names the address it couldn't reach
+ * ("Request to http://nas.lan:8123 failed"), not the URL with its path.
+ */
+function urlOriginOf (value: string): string[] {
+    try {
+        const url = new URL(value);
+
+        return url.protocol === "http:" || url.protocol === "https:" ? [url.origin] : [];
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * Fills each `{{NAME}}` in `text` with the credential saved in Settings under that name, as it is saved, and writes each
+ * `\{{NAME}}` as `{{NAME}}`. Throws, naming the credential, when one isn't saved or the vault is locked.
  */
 export function fillCredentialPlaceholders (text: string, saved: SavedCredentials = currentSavedCredentials()): FilledText {
-    const names = [...new Set([...text.matchAll(PLACEHOLDER)].map(match => match[1]))];
+    const names = [...new Set(credentialPlaceholdersIn(text).map(match => match[2]))];
 
-    if (names.length === 0) return {text, hide: message => message};
+    if (names.length === 0) return {text: filledText(text, new Map()), hide: message => message};
 
     const values = new Map<string, string>();
 
@@ -82,11 +110,11 @@ export function fillCredentialPlaceholders (text: string, saved: SavedCredential
     // Longest first, so a value that contains another is put back whole.
     const shown = [...values]
         .filter(([, value]) => value !== "")
-        .flatMap(([name, value]) => shownForms(value).map(form => [form, `{{${name}}}`] as const))
+        .flatMap(([name, value]) => [...shownForms(value), ...urlOriginOf(value)].map(form => [form, `{{${name}}}`] as const))
         .sort(([a], [b]) => b.length - a.length);
 
     return {
-        text: text.replace(PLACEHOLDER, (_match, name: string) => values.get(name) ?? ""),
+        text: filledText(text, values),
         hide: message => shown.reduce((hidden, [form, placeholder]) => hidden.split(form).join(placeholder), message),
     };
 }
@@ -100,10 +128,23 @@ export async function withCredentials<T> (
     task: (filled: string) => Promise<T>,
     saved: SavedCredentials = currentSavedCredentials(),
 ): Promise<T> {
-    const {text: filled, hide} = fillCredentialPlaceholders(text, saved);
+    return await withCredentialsInTexts([text], ([filled]) => task(filled), saved);
+}
+
+/** As `withCredentials`, for several texts at once: a request's URL, header values and body, say. */
+export async function withCredentialsInTexts<T> (
+    texts: readonly string[],
+    task: (filled: string[]) => Promise<T>,
+    saved: SavedCredentials = currentSavedCredentials(),
+): Promise<T> {
+    const fills = texts.map(text => fillCredentialPlaceholders(text, saved));
+    // One hide for all the texts' credentials, longest value first across them all: hiding text by text, a value that
+    // is part of another text's longer one would be put back first, and leave the rest of the longer one showing.
+    // Joined with a character no placeholder can hold, so "{{" ending one text and "NAME}}" starting the next stay apart.
+    const {hide} = fillCredentialPlaceholders(texts.join("\u0000"), saved);
 
     try {
-        return await task(filled);
+        return await task(fills.map(fill => fill.text));
     } catch (error) {
         // Not an Error: it carries no message that could hold a value.
         if (!(error instanceof Error)) throw error;

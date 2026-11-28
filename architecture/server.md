@@ -30,7 +30,7 @@ Permissions come from the Deno tasks in `deno.json`: net, read, write, env, run 
 
 A module usually builds its GraphQL types from its TypeScript field lists with `utils/graphqlUtils.ts`'s `generateGraphQLType`, so the schema and the types in `types.ts` stay in step.
 
-**Error messages:** Yoga replaces an ordinary error's message with "Unexpected error." To show the real message to the user, throw `createGraphQLError(message)`, as `workflows/resolver.ts` does.
+**Error messages:** `main.ts` gives Yoga a `maskError` that passes each error's own message on, so an error a resolver throws reaches the app and the node shows it; only terminal colour codes (Playwright's call logs have them) are taken out, and it keeps the field the error happened at. Yoga's own errors, such as a mutation sent over GET (405), go out as they are, with their HTTP status: Yoga's exported `maskError` tells them apart. Yoga's default masking replaced every ordinary error's message with "Unexpected error.". A plain `throw new Error(message)` is enough.
 
 ## Subscriptions
 

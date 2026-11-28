@@ -4,8 +4,9 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {createYoga} from "npm:graphql-yoga";
+import {createGraphQLError, createYoga, maskError as yogaMaskError} from "npm:graphql-yoga";
 import {schema} from "./graphql/schema.ts";
+import {errorMessage} from "../shared/utils.ts";
 import {BACKEND_PORT} from "../shared/constants.ts";
 import {webSocketManager} from "./ws/webSocketManager.ts";
 import {commandsListener} from "./commands/mod.ts";
@@ -37,6 +38,25 @@ globalThis.addEventListener("unhandledrejection", (event: PromiseRejectionEvent)
 });
 
 
+// Terminal colour codes, which Playwright puts in its call logs: in the app they would read as stray "[2m".
+const TERMINAL_COLOR_CODES = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
+
+type ErrorLocation = NonNullable<Parameters<typeof createGraphQLError>[1]>;
+
+/**
+ * Errors reach the app with their own message: masked, every node that failed would just say "Unexpected error.".
+ * The app is the user's own, and it puts credentials filled into a URL back as placeholders (withCredentials).
+ * Yoga's own errors (a bad request, a mutation sent over GET) go out as they are, with their HTTP status; any other
+ * keeps the field it failed at, and loses only terminal colour codes.
+ */
+function readableError (error: unknown, message: string, isDev?: boolean): Error {
+    if (yogaMaskError(error, message, isDev) === error) return error as Error;
+
+    const {nodes, source, positions, path} = error as ErrorLocation;
+
+    return createGraphQLError(errorMessage(error).replace(TERMINAL_COLOR_CODES, ""), {nodes, source, positions, path});
+}
+
 const yoga = createYoga({
     schema,
     cors: {
@@ -50,6 +70,7 @@ const yoga = createYoga({
     context: (request) => ({
         request: request.request
     }),
+    maskedErrors: {maskError: readableError},
     graphiql: true
 });
 

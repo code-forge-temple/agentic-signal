@@ -4,10 +4,8 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {createGraphQLError} from "npm:graphql-yoga";
 import {commandGateway, CommandConnection, CommandRequestEvent, CommandResponse} from "./service.ts";
 import {commandsListener, CommandsNetworkAccess} from "./listener.ts";
-import {errorMessage} from "../../shared/utils.ts";
 
 
 export const resolver = {
@@ -19,14 +17,8 @@ export const resolver = {
     Mutation: {
         respondToCommand: (_parent: unknown, {id, result, error}: {id: string} & CommandResponse): boolean =>
             commandGateway.respond(id, {result, error}),
-        setCommandsNetworkAccess: async (_parent: unknown, {enabled}: {enabled: boolean}): Promise<CommandsNetworkAccess> => {
-            try {
-                return await commandsListener.setNetworkAccess(enabled);
-            } catch (error) {
-                // Yoga would turn an ordinary error into "Unexpected error."; this one says why for Settings.
-                throw createGraphQLError(errorMessage(error));
-            }
-        },
+        setCommandsNetworkAccess: (_parent: unknown, {enabled}: {enabled: boolean}): Promise<CommandsNetworkAccess> =>
+            commandsListener.setNetworkAccess(enabled),
     },
 
     Subscription: {

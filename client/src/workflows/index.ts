@@ -4,12 +4,16 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
+import biomedicalPapers from "./builtin/biomedical-papers.json";
 import convert from "./builtin/convert.json";
 import cryptoAnalysis from "./builtin/crypto.json";
+import drug from "./builtin/drug.json";
 import holidays from "./builtin/holidays.json";
 import medicalAnalysis from "./builtin/medical-analysis.json";
+import papers from "./builtin/papers.json";
 import research from "./builtin/research.json";
 import summarize from "./builtin/summarize.json";
+import trials from "./builtin/trials.json";
 import weather from "./builtin/weather.json";
 import {findWorkflowCommand, WorkflowCommand} from "./commands";
 
@@ -33,7 +37,9 @@ export type WorkflowFile = {
 };
 
 /** Workflows that ship with the app, callable from the chat as /<command>. */
-export const BUILTIN_COMMAND_WORKFLOWS: CommandWorkflow[] = [convert, cryptoAnalysis, holidays, medicalAnalysis, research, summarize, weather].flatMap((workflow) => {
+export const BUILTIN_COMMAND_WORKFLOWS: CommandWorkflow[] = [
+    biomedicalPapers, convert, cryptoAnalysis, drug, holidays, medicalAnalysis, papers, research, summarize, trials, weather,
+].flatMap((workflow) => {
     const found = findWorkflowCommand(workflow);
 
     return found ? [{...found, workflow}] : [];

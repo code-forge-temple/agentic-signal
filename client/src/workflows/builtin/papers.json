@@ -1,0 +1,134 @@
+{
+    "nodes": [
+        {
+            "id": "papers-request",
+            "type": "workflow-input",
+            "position": {
+                "x": 0,
+                "y": 110
+            },
+            "data": {
+                "command": "papers",
+                "description": "Papers on a topic in any field (physics, computer science, economics, medicine…), with abstracts and links, e.g. \"transformers for weather forecasting since 2023\". Data: OpenAlex."
+            }
+        },
+        {
+            "id": "search",
+            "type": "llm-process",
+            "position": {
+                "x": 220,
+                "y": 110
+            },
+            "data": {
+                "model": "",
+                "prompt": "The input asks for papers on a topic, in any field. Reply with:\n- query: a search for OpenAlex, in English. Join the topic's key terms with AND; put names for the same thing (synonyms, an abbreviation and its full form) in brackets joined with OR; put a term of several words in double quotes. For example: (transformer OR \"large language model\") AND \"weather forecasting\". Only terms of the topic: no years, and no words like papers, studies, research, latest or evidence.\n- sinceYear: the earliest publication year the input names (\"since 2023\" is 2023), otherwise 0.\n- lastYears: how many recent years the input asks for (\"the last 5 years\" is 5; \"recent\", \"latest\" or \"new\" is 3), otherwise 0.\n- newestFirst: true only if the input asks for the newest papers first, otherwise false: the most relevant come first.",
+                "format": {
+                    "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"query\": {\n            \"type\": \"string\"\n        },\n        \"sinceYear\": {\n            \"type\": \"integer\"\n        },\n        \"lastYears\": {\n            \"type\": \"integer\"\n        },\n        \"newestFirst\": {\n            \"type\": \"boolean\"\n        }\n    },\n    \"required\": [\n        \"query\",\n        \"sinceYear\",\n        \"lastYears\",\n        \"newestFirst\"\n    ],\n    \"additionalProperties\": false\n}"
+                },
+                "maxFeedbackLoops": 0,
+                "maxToolRetries": 3,
+                "think": false
+            }
+        },
+        {
+            "id": "papers-url",
+            "type": "json-reformatter",
+            "position": {
+                "x": 440,
+                "y": 110
+            },
+            "data": {
+                "jsonataExpression": "/* OpenAlex's search in titles and abstracts, research works only and none retracted: no key needed, about 100\n   searches a day per network without one. \"search\" goes on to the report, which says what was searched. */\n(\n    $topic := $trim(query);\n    $topic = \"\" ? $error(\"Name a topic to search for, e.g. transformers for weather forecasting.\");\n    $year := $number($substring($now(), 0, 4));\n    $from := sinceYear > 0 ? sinceYear : (lastYears > 0 ? $year - lastYears + 1 : 0);\n    /* A journal issue can carry next year's date. */\n    $filter := \"type:article|review|preprint|conference-paper|book|book-chapter|dissertation|report,is_retracted:false\"\n        & ($from > 0 ? \",publication_year:\" & $string($from) & \"-\" & $string($year + 1) : \"\");\n    {\n        \"url\": \"https://api.openalex.org/works?per-page=8&search.title_and_abstract=\" & $encodeUrlComponent($topic)\n            & \"&filter=\" & $encodeUrlComponent($filter)\n            & \"&select=\" & $encodeUrlComponent(\"id,doi,display_name,publication_year,type,primary_location,authorships,abstract_inverted_index,cited_by_count\")\n            & (newestFirst ? \"&sort=\" & $encodeUrlComponent(\"publication_date:desc\") : \"\"),\n        \"dataType\": \"json\",\n        \"search\": {\"terms\": $topic, \"from\": $from, \"newestFirst\": newestFirst}\n    }\n)"
+            }
+        },
+        {
+            "id": "papers",
+            "type": "api-request",
+            "position": {
+                "x": 640,
+                "y": 0
+            },
+            "data": {
+                "url": "",
+                "method": "GET",
+                "headers": {},
+                "body": "",
+                "dataType": "json",
+                "dataProvidedByUpstream": true
+            }
+        },
+        {
+            "id": "search-and-papers",
+            "type": "async-data-aggregator",
+            "position": {
+                "x": 920,
+                "y": 110
+            },
+            "data": {}
+        },
+        {
+            "id": "papers-report",
+            "type": "json-reformatter",
+            "position": {
+                "x": 1120,
+                "y": 110
+            },
+            "data": {
+                "jsonataExpression": "/* The works as Markdown, each with a link; the chat's AI Buddy answers the question from them. OpenAlex gives an\n   abstract as each word's positions, put back in order here. */\n(\n    $plain := function($text) {$trim($replace($replace($replace($string($text), /<\\/?(i|b|u|em|strong|sub|sup|span|sc|a)(\\s[^>]*)?>/i, \"\"), /<[^>]+>/, \" \"), /\\s+/, \" \"))};\n    $cut := function($text, $max) {$length($text) > $max ? $substring($text, 0, $max) & \"…\" : $text};\n    $search := $[$exists(url)][0].search;\n    $reply := $[$exists(meta)][0];\n    $types := {\"review\": \"review\", \"conference-paper\": \"conference paper\", \"book\": \"book\", \"book-chapter\": \"book chapter\", \"dissertation\": \"dissertation\", \"report\": \"report\"};\n    $authors := function($work) {(\n        $names := $work.authorships.author.display_name;\n        $count($names) > 3 ? $join($names[[0..2]], \", \") & \" et al.\" : $join($names, \", \")\n    )};\n    $where := function($work) {(\n        $source := $work.primary_location.source.display_name;\n        $work.type = \"preprint\"\n            ? ($source ? $source & \" preprint\" : \"preprint\") & \", not peer-reviewed\"\n            : $join([$source ? \"*\" & $source & \"*\" : \"\", $lookup($types, $work.type)][$ != \"\"], \", \")\n    )};\n    $link := function($work) {\n        $work.doi ? \"[DOI \" & $substringAfter($work.doi, \"https://doi.org/\") & \"](\" & $work.doi & \")\"\n        : ($work.primary_location.landing_page_url ? \"[Link](\" & $work.primary_location.landing_page_url & \")\" : \"[OpenAlex](\" & $work.id & \")\")\n    };\n    $cited := function($times) {$times = 1 ? \"cited once\" : ($times > 1 ? \"cited \" & $formatNumber($times, \"#,##0\") & \" times\" : \"\")};\n    $abstract := function($index) {(\n        $words := $each($index, function($positions, $word) {$positions.{\"at\": $, \"word\": $word}});\n        $join(($words.$)^(at).word, \" \")\n    )};\n    $works := $reply.results;\n    $found := \"OpenAlex searched titles and abstracts for \\u0060\" & $search.terms & \"\\u0060\"\n        & ($search.from > 0 ? \", published \" & $string($search.from) & \" or later,\" : \"\");\n    $reply.meta.count = 0\n        ? $found & \" and found no works.\"\n        : $join([\n            $found & \" and found \" & $string($reply.meta.count) & ($reply.meta.count = 1 ? \" work.\" : \" works.\")\n                & ($reply.meta.timed_out ? \" The search ran out of time, so there may be more.\" : \"\")\n                & ($count($works) < $reply.meta.count ? \" The \" & $string($count($works)) & ($search.newestFirst ? \" newest:\" : \" most relevant:\") : \"\"),\n            $map($works, function($work, $i) {\n                \"### \" & $string($i + 1) & \". \" & $plain($work.display_name) & \"\\n\"\n                & $join([\n                    $authors($work), $where($work), $work.publication_year ? $string($work.publication_year) : \"\",\n                    $cited($work.cited_by_count), $link($work)\n                ][$ != \"\"], \" · \") & \"\\n\\n\"\n                & ($work.abstract_inverted_index ? $cut($plain($abstract($work.abstract_inverted_index)), 1000) : \"No abstract.\")\n            }),\n            \"Source: OpenAlex (openalex.org).\"\n        ], \"\\n\\n\")\n)"
+            }
+        },
+        {
+            "id": "reply",
+            "type": "workflow-output",
+            "position": {
+                "x": 1320,
+                "y": 110
+            },
+            "data": {}
+        }
+    ],
+    "edges": [
+        {
+            "source": "papers-request",
+            "target": "search",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "search",
+            "target": "papers-url",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "papers-url",
+            "target": "papers",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "papers-url",
+            "target": "search-and-papers",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "papers",
+            "target": "search-and-papers",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "search-and-papers",
+            "target": "papers-report",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "papers-report",
+            "target": "reply",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        }
+    ]
+}

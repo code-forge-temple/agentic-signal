@@ -1,0 +1,113 @@
+{
+    "nodes": [
+        {
+            "id": "trials-request",
+            "type": "workflow-input",
+            "position": {
+                "x": 0,
+                "y": 0
+            },
+            "data": {
+                "command": "trials",
+                "description": "Clinical trials for a condition, e.g. \"recruiting asthma trials in Germany\" or \"phase 3 Alzheimer's\". Data: ClinicalTrials.gov."
+            }
+        },
+        {
+            "id": "search",
+            "type": "llm-process",
+            "position": {
+                "x": 220,
+                "y": 0
+            },
+            "data": {
+                "model": "",
+                "prompt": "The input asks for clinical trials. Reply with:\n- condition: the disease or condition, in English, as ClinicalTrials.gov names it (for example Alzheimer Disease, asthma, type 2 diabetes);\n- treatment: a drug, therapy or other treatment the input names, otherwise an empty string;\n- location: a country or city the input names, in English, otherwise an empty string;\n- recruitingOnly: true if the input asks for trials that are recruiting or open to join now, otherwise false;\n- phase: 1, 2, 3 or 4 if the input asks for trials in that phase, otherwise 0.",
+                "format": {
+                    "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"condition\": {\n            \"type\": \"string\"\n        },\n        \"treatment\": {\n            \"type\": \"string\"\n        },\n        \"location\": {\n            \"type\": \"string\"\n        },\n        \"recruitingOnly\": {\n            \"type\": \"boolean\"\n        },\n        \"phase\": {\n            \"type\": \"integer\"\n        }\n    },\n    \"required\": [\n        \"condition\",\n        \"treatment\",\n        \"location\",\n        \"recruitingOnly\",\n        \"phase\"\n    ],\n    \"additionalProperties\": false\n}"
+                },
+                "maxFeedbackLoops": 0,
+                "maxToolRetries": 3,
+                "think": false
+            }
+        },
+        {
+            "id": "trials-url",
+            "type": "json-reformatter",
+            "position": {
+                "x": 440,
+                "y": 0
+            },
+            "data": {
+                "jsonataExpression": "/* ClinicalTrials.gov's study search, asking only for the fields the report shows: no key needed. */\n(\n    $trim(condition) = \"\" ? $error(\"Name a condition to search for, e.g. asthma.\");\n    $param := function($name, $value) {$trim($value) = \"\" ? \"\" : \"&\" & $name & \"=\" & $encodeUrlComponent($trim($value))};\n    {\n        \"url\": \"https://clinicaltrials.gov/api/v2/studies?pageSize=10&countTotal=true&fields=\"\n            & $encodeUrlComponent(\"NCTId,BriefTitle,OverallStatus,Phase,StartDate,LeadSponsorName,LocationCountry\")\n            & $param(\"query.cond\", condition) & $param(\"query.intr\", treatment) & $param(\"query.locn\", location)\n            & (recruitingOnly ? \"&filter.overallStatus=RECRUITING\" : \"\")\n            & (phase >= 1 and phase <= 4 ? \"&filter.advanced=\" & $encodeUrlComponent(\"AREA[Phase]PHASE\" & $string(phase)) : \"\"),\n        \"dataType\": \"json\"\n    }\n)"
+            }
+        },
+        {
+            "id": "trials",
+            "type": "api-request",
+            "position": {
+                "x": 640,
+                "y": 0
+            },
+            "data": {
+                "url": "",
+                "method": "GET",
+                "headers": {},
+                "body": "",
+                "dataType": "json",
+                "dataProvidedByUpstream": true
+            }
+        },
+        {
+            "id": "trials-report",
+            "type": "json-reformatter",
+            "position": {
+                "x": 840,
+                "y": 0
+            },
+            "data": {
+                "jsonataExpression": "/* The trials as a Markdown table, each linked to its page; the chat's AI Buddy answers the question from them. */\n(\n    $statuses := {\"RECRUITING\": \"recruiting\", \"NOT_YET_RECRUITING\": \"not yet recruiting\", \"ENROLLING_BY_INVITATION\": \"by invitation\", \"ACTIVE_NOT_RECRUITING\": \"active, not recruiting\", \"COMPLETED\": \"completed\", \"SUSPENDED\": \"suspended\", \"TERMINATED\": \"terminated\", \"WITHDRAWN\": \"withdrawn\", \"UNKNOWN\": \"unknown\"};\n    $cell := function($text) {$replace($trim($string($text)), \"|\", \"/\")};\n    $phase := function($phases) {$count($phases) = 0 ? \"–\" : $join($map($phases, function($p) {$replace($replace($p, \"EARLY_PHASE1\", \"early 1\"), \"PHASE\", \"\")}), \"/\")};\n    $countries := function($study) {(\n        $all := $distinct($study.protocolSection.contactsLocationsModule.locations.country);\n        $count($all) = 0 ? \"–\" : ($count($all) > 4 ? $join($all[[0..3]], \", \") & \" +\" & $string($count($all) - 4) : $join($all, \", \"))\n    )};\n    $row := function($study) {(\n        $p := $study.protocolSection;\n        $id := $p.identificationModule.nctId;\n        \"| [\" & $cell($p.identificationModule.briefTitle) & \"](https://clinicaltrials.gov/study/\" & $id & \") | \" & $phase($p.designModule.phases)\n            & \" | \" & ($lookup($statuses, $p.statusModule.overallStatus) ? $lookup($statuses, $p.statusModule.overallStatus) : $cell($p.statusModule.overallStatus))\n            & \" | \" & $countries($study) & \" | \" & ($p.statusModule.startDateStruct.date ? $p.statusModule.startDateStruct.date : \"–\")\n            & \" | \" & ($p.sponsorCollaboratorsModule.leadSponsor.name ? $cell($p.sponsorCollaboratorsModule.leadSponsor.name) : \"–\") & \" |\"\n    )};\n    $count(studies) = 0\n        ? \"ClinicalTrials.gov found no trials for this search.\"\n        : $join([\n            \"ClinicalTrials.gov found \" & $string(totalCount) & (totalCount = 1 ? \" trial\" : \" trials\") & ($count(studies) < totalCount ? \"; the first \" & $string($count(studies)) & \":\" : \":\"),\n            \"| Trial | Phase | Status | Countries | Start | Sponsor |\\n|---|---|---|---|---|---|\\n\" & $join($map(studies, $row), \"\\n\"),\n            \"Data: ClinicalTrials.gov. Each trial's page says who can join and whom to contact. Ask a doctor before taking part.\"\n        ], \"\\n\\n\")\n)"
+            }
+        },
+        {
+            "id": "reply",
+            "type": "workflow-output",
+            "position": {
+                "x": 1040,
+                "y": 0
+            },
+            "data": {}
+        }
+    ],
+    "edges": [
+        {
+            "source": "trials-request",
+            "target": "search",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "search",
+            "target": "trials-url",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "trials-url",
+            "target": "trials",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "trials",
+            "target": "trials-report",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "trials-report",
+            "target": "reply",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        }
+    ]
+}

@@ -62,10 +62,12 @@ const savedFile = (name: string, command: string, description = '') => ({
 });
 
 describe('commandWorkflowsFrom', () => {
+    const WITH_ECHO = ['biomedical-papers', 'convert', 'crypto', 'drug', 'echo', 'holidays', 'medical-analysis', 'papers', 'research', 'summarize', 'trials', 'weather'];
+
     it('adds saved workflows to the built-ins, sorted by command', () => {
         const commands = commandWorkflowsFrom([savedFile('Echo.json', 'echo', 'Shouts back')]);
 
-        expect(commands.map(c => c.command)).toEqual(['convert', 'crypto', 'echo', 'holidays', 'medical-analysis', 'research', 'summarize', 'weather']);
+        expect(commands.map(c => c.command)).toEqual(WITH_ECHO);
         expect(commands.find(c => c.command === 'echo')).toMatchObject({description: 'Shouts back', file: 'Echo.json'});
     });
 
@@ -85,7 +87,7 @@ describe('commandWorkflowsFrom', () => {
 
         expect(commands.filter(c => c.command === 'echo')).toHaveLength(1);
         expect(commands.find(c => c.command === 'echo')?.description).toBe('first');
-        expect(commands.map(c => c.command)).toEqual(['convert', 'crypto', 'echo', 'holidays', 'medical-analysis', 'research', 'summarize', 'weather']);
+        expect(commands.map(c => c.command)).toEqual(WITH_ECHO);
     });
 });
 

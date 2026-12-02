@@ -101,9 +101,28 @@ These come with `Agentic Signal` and need no API keys:
     | `/crypto` | Analyse a cryptocurrency (e.g. bitcoin or SOL): its last 100 days on Coinbase plus the news, ending in BUY / SELL / HOLD with a confidence. Not financial advice. |
     | `/convert` | Convert money between currencies, e.g. "100 USD to EUR", at the European Central Bank's daily reference rates. |
     | `/holidays` | Public holidays of a country, e.g. "holidays in the United States 2026". Data: Nager.Date. |
+    | `/papers` | Papers on a topic in any field (physics, computer science, economics, medicine…), e.g. "transformers for weather forecasting since 2023": the 8 most relevant (or the newest, if you ask), each with its abstract, citations and a link. Data: OpenAlex, about 100 searches a day without a key. See [About /papers](#about-papers). |
+    | `/biomedical-papers` | Papers in biology and medicine on a topic, e.g. "latest evidence on semaglutide and heart failure": the 8 most relevant (or the newest, if you ask), each with its abstract and a link. Data: Europe PMC, which includes PubMed and life-science preprints. |
+    | `/trials` | Clinical trials for a condition, e.g. "recruiting asthma trials in Germany" or "phase 3 Alzheimer's": the first 10, with their phase, status, countries and sponsor, each linked to its page. Data: ClinicalTrials.gov. |
+    | `/drug` | What a medicine's US label says (uses, warnings, dosage, interactions) and its most reported side effects, e.g. "warnings for ibuprofen". A medicine without a US label isn't found. Data: openFDA. Not medical advice. |
     | `/medical-analysis` | Read a medical image (an X-ray, say) or a lab report you attach, e.g. "/medical-analysis does @attached-files show any issues?", with MedGemma. It runs on `medgemma1.5:4b`: pull it in **Settings → Ollama** first. For education only, not medical advice. See [About /medical-analysis](#about-medical-analysis). |
 
 </div>
+
+#### About `/papers`
+
+OpenAlex lists every registered scholarly work, so a result can be a preprint (marked as not peer-reviewed), a conference paper or a book chapter as well as a journal article. Retracted works are left out. For biology and medicine, `/biomedical-papers` searches Europe PMC, which has no daily limit.
+
+Without a key, OpenAlex allows about 100 searches a day, shared by everyone on your network (it counts them per IP address). When they're used up, `/papers` fails with OpenAlex's error until midnight UTC. A free key gives you about 1,000 a day of your own:
+1. Create an account at [openalex.org](https://openalex.org) and copy your key from **Settings → API key** there.
+2. Save it in **Settings → Credentials** here, for example as `openAlexKey`.
+3. Save the `/papers` workflow from the AI Buddy layer (see [Your Own Commands](#your-own-commands)). In its first [JSON Reformatter](../nodes/data/json-reformatter), add this line to the object it builds, next to `"dataType": "json"`:
+
+    ```
+    "headers": {"Authorization": "Bearer {{openAlexKey}}"},
+    ```
+
+The key is filled in only when the request is sent, so it stays out of the workflow file.
 
 #### About `/medical-analysis`
 

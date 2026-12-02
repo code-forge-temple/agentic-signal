@@ -1,0 +1,113 @@
+{
+    "nodes": [
+        {
+            "id": "papers-request",
+            "type": "workflow-input",
+            "position": {
+                "x": 0,
+                "y": 0
+            },
+            "data": {
+                "command": "biomedical-papers",
+                "description": "Papers in biology and medicine on a topic, with abstracts and links, e.g. \"latest evidence on semaglutide and heart failure\". Data: Europe PMC, which includes PubMed and life-science preprints."
+            }
+        },
+        {
+            "id": "search",
+            "type": "llm-process",
+            "position": {
+                "x": 220,
+                "y": 0
+            },
+            "data": {
+                "model": "",
+                "prompt": "The input asks for papers in biology or medicine on a topic. Reply with:\n- query: a search for Europe PMC, in English. Join the topic's key terms with AND; put names for the same thing (a drug's brand names, a disease's other names) in brackets joined with OR; put a term of several words in double quotes. For example: (semaglutide OR Ozempic OR Wegovy) AND \"heart failure\". Only terms of the topic: no years, and no words like papers, studies, research, latest or evidence.\n- sinceYear: the earliest publication year the input names (\"since 2023\" is 2023), otherwise 0.\n- lastYears: how many recent years the input asks for (\"the last 5 years\" is 5; \"recent\", \"latest\" or \"new\" is 3), otherwise 0.\n- newestFirst: true only if the input asks for the newest papers first, otherwise false: the most relevant come first.",
+                "format": {
+                    "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"query\": {\n            \"type\": \"string\"\n        },\n        \"sinceYear\": {\n            \"type\": \"integer\"\n        },\n        \"lastYears\": {\n            \"type\": \"integer\"\n        },\n        \"newestFirst\": {\n            \"type\": \"boolean\"\n        }\n    },\n    \"required\": [\n        \"query\",\n        \"sinceYear\",\n        \"lastYears\",\n        \"newestFirst\"\n    ],\n    \"additionalProperties\": false\n}"
+                },
+                "maxFeedbackLoops": 0,
+                "maxToolRetries": 3,
+                "think": false
+            }
+        },
+        {
+            "id": "papers-url",
+            "type": "json-reformatter",
+            "position": {
+                "x": 440,
+                "y": 0
+            },
+            "data": {
+                "jsonataExpression": "/* Europe PMC's search in titles and abstracts: no key needed. A relative \"last N years\" is counted from today. */\n(\n    $topic := $trim(query);\n    $topic = \"\" ? $error(\"Name a topic to search for, e.g. semaglutide and heart failure.\");\n    $year := $number($substring($now(), 0, 4));\n    $from := sinceYear > 0 ? sinceYear : (lastYears > 0 ? $year - lastYears + 1 : 0);\n    /* A journal issue can carry next year's date. */\n    $search := \"TITLE_ABS:(\" & $topic & \")\" & ($from > 0 ? \" AND PUB_YEAR:[\" & $string($from) & \" TO \" & $string($year + 1) & \"]\" : \"\");\n    {\n        \"url\": \"https://www.ebi.ac.uk/europepmc/webservices/rest/search?resultType=core&format=json&pageSize=8&query=\" & $encodeUrlComponent($search)\n            & (newestFirst ? \"&sort=\" & $encodeUrlComponent(\"P_PDATE_D desc\") : \"\"),\n        \"dataType\": \"json\"\n    }\n)"
+            }
+        },
+        {
+            "id": "papers",
+            "type": "api-request",
+            "position": {
+                "x": 640,
+                "y": 0
+            },
+            "data": {
+                "url": "",
+                "method": "GET",
+                "headers": {},
+                "body": "",
+                "dataType": "json",
+                "dataProvidedByUpstream": true
+            }
+        },
+        {
+            "id": "papers-report",
+            "type": "json-reformatter",
+            "position": {
+                "x": 840,
+                "y": 0
+            },
+            "data": {
+                "jsonataExpression": "/* The papers as Markdown, each with a link; the chat's AI Buddy answers the question from them. */\n(\n    $plain := function($text) {$trim($replace($replace($replace($string($text), /<\\/?(i|b|u|em|strong|sub|sup|span|sc|a)(\\s[^>]*)?>/i, \"\"), /<[^>]+>/, \" \"), /\\s+/, \" \"))};\n    $cut := function($text, $max) {$length($text) > $max ? $substring($text, 0, $max) & \"…\" : $text};\n    $authors := function($list) {(\n        $names := $split($replace($string($list), /\\.$/, \"\"), \", \");\n        $count($names) > 3 ? $join($names[[0..2]], \", \") & \" et al.\" : $join($names, \", \")\n    )};\n    $link := function($paper) {\n        $paper.pmid ? \"[PubMed \" & $paper.pmid & \"](https://pubmed.ncbi.nlm.nih.gov/\" & $paper.pmid & \"/)\"\n        : ($paper.doi ? \"[DOI \" & $paper.doi & \"](https://doi.org/\" & $paper.doi & \")\"\n        : \"[Europe PMC](https://europepmc.org/article/\" & $paper.source & \"/\" & $paper.id & \")\")\n    };\n    $where := function($paper) {\n        $paper.source = \"PPR\" ? \"preprint, not peer-reviewed\" : ($paper.journalInfo.journal.title ? \"*\" & $paper.journalInfo.journal.title & \"*\" : \"\")\n    };\n    $papers := resultList.result;\n    $found := \"Europe PMC searched titles and abstracts for \\u0060\" & request.queryString & \"\\u0060\";\n    hitCount = 0\n        ? $found & \" and found no papers.\"\n        : $join([\n            $found & \" and found \" & $string(hitCount) & (hitCount = 1 ? \" paper.\" : \" papers.\") & ($count($papers) < hitCount ? \" The \" & $string($count($papers)) & (request.sort ? \" newest:\" : \" most relevant:\") : \"\"),\n            $map($papers, function($paper, $i) {\n                \"### \" & $string($i + 1) & \". \" & $plain($paper.title) & \"\\n\"\n                & $join([$authors($paper.authorString), $where($paper), $paper.pubYear, $link($paper)][$ != \"\"], \" · \") & \"\\n\\n\"\n                & ($paper.abstractText ? $cut($plain($paper.abstractText), 1000) : \"No abstract.\")\n            }),\n            \"Source: Europe PMC (europepmc.org).\"\n        ], \"\\n\\n\")\n)"
+            }
+        },
+        {
+            "id": "reply",
+            "type": "workflow-output",
+            "position": {
+                "x": 1040,
+                "y": 0
+            },
+            "data": {}
+        }
+    ],
+    "edges": [
+        {
+            "source": "papers-request",
+            "target": "search",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "search",
+            "target": "papers-url",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "papers-url",
+            "target": "papers",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "papers",
+            "target": "papers-report",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "papers-report",
+            "target": "reply",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        }
+    ]
+}

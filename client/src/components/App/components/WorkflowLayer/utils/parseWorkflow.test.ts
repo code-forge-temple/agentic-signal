@@ -10,13 +10,19 @@ import {describeLoadError, parseWorkflowJson} from './parseWorkflow';
 import {DEFAULT_EDGE_TYPE} from '../../../../edges';
 import {toolRegistry} from '../../../../nodes/ToolNode/tools/toolRegistry.gen';
 import {nodeRegistry} from '../../../../nodes/nodeRegistry.gen';
+import biomedicalPapers from '../../../../../workflows/builtin/biomedical-papers.json';
 import convert from '../../../../../workflows/builtin/convert.json';
 import cryptoAnalysis from '../../../../../workflows/builtin/crypto.json';
+import drug from '../../../../../workflows/builtin/drug.json';
 import holidays from '../../../../../workflows/builtin/holidays.json';
+import papers from '../../../../../workflows/builtin/papers.json';
 import research from '../../../../../workflows/builtin/research.json';
 import summarize from '../../../../../workflows/builtin/summarize.json';
+import trials from '../../../../../workflows/builtin/trials.json';
 import weather from '../../../../../workflows/builtin/weather.json';
 
+
+const BUILTINS = {biomedicalPapers, convert, cryptoAnalysis, drug, holidays, papers, research, summarize, trials, weather};
 
 type RawNode = {id: string; type: string; position?: {x?: number; y?: number}; data: Record<string, unknown>};
 
@@ -42,7 +48,7 @@ const dataSource = (id: string, extra: Partial<RawNode> = {}): RawNode => ({
 });
 
 describe('parseWorkflowJson', () => {
-    it.each(Object.entries({convert, cryptoAnalysis, holidays, research, summarize, weather}))('loads the built-in %s workflow', (_, workflow) => {
+    it.each(Object.entries(BUILTINS))('loads the built-in %s workflow', (_, workflow) => {
         const {nodes, edges} = parse(workflow);
         const oldIds = new Set(workflow.nodes.map(node => node.id));
         const newIds = new Set(nodes.map(node => node.id));

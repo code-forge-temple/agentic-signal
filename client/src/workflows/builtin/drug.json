@@ -21,7 +21,7 @@
             },
             "data": {
                 "model": "",
-                "prompt": "The input asks about a medicine. Reply with genericName: its active ingredient's generic name in English, as the US FDA lists it (Advil is ibuprofen, Ozempic is semaglutide, Tylenol is acetaminophen).\nFor a product with several ingredients, the one the input asks about. A medicine name you don't recognise is copied as written. Reply NONE only if the input names no medicine at all.",
+                "prompt": "The input asks about a medicine. Reply with genericName: its active ingredient's generic name in English, as the US FDA lists it (Advil is ibuprofen, Ozempic is semaglutide, Tylenol is acetaminophen).\nFor a product with several ingredients, the one the input asks about. A name you don't recognise, even one that looks made up, is copied exactly as written: the search tells whether it exists. Reply NONE only if the input holds no name at all.",
                 "format": {
                     "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"genericName\": {\n            \"type\": \"string\"\n        }\n    },\n    \"required\": [\n        \"genericName\"\n    ],\n    \"additionalProperties\": false\n}"
                 },
@@ -38,7 +38,7 @@
                 "y": 0
             },
             "data": {
-                "jsonataExpression": "/* openFDA's drug labels: one with exactly this generic name, so a combination product isn't taken for it. No key needed. */\n(\n    $name := $trim(genericName);\n    ($name = \"\" or $uppercase($name) = \"NONE\") ? $error(\"Name a medicine to look up, e.g. ibuprofen.\");\n    {\"url\": \"https://api.fda.gov/drug/label.json?limit=1&search=\" & $encodeUrlComponent(\"openfda.generic_name.exact:\\\"\" & $uppercase($name) & \"\\\"\"), \"dataType\": \"json\"}\n)"
+                "jsonataExpression": "/* openFDA's drug labels: one with exactly this generic name, so a combination product isn't taken for it. No key needed. */\n(\n    /* Without quotes, which a model may copy from the question: one in the name breaks openFDA's quoted search, which\n       then matches other medicines' reports. */\n    $name := $trim($replace(genericName, \"\\\"\", \"\"));\n    ($name = \"\" or $uppercase($name) = \"NONE\") ? $error(\"Name a medicine to look up, e.g. ibuprofen.\");\n    {\"url\": \"https://api.fda.gov/drug/label.json?limit=1&search=\" & $encodeUrlComponent(\"openfda.generic_name.exact:\\\"\" & $uppercase($name) & \"\\\"\"), \"dataType\": \"json\"}\n)"
             }
         },
         {
@@ -49,7 +49,7 @@
                 "y": 220
             },
             "data": {
-                "jsonataExpression": "/* openFDA's adverse event reports: the 10 reactions reported most often with the medicine. No key needed. */\n(\n    $name := $trim(genericName);\n    ($name = \"\" or $uppercase($name) = \"NONE\") ? $error(\"Name a medicine to look up, e.g. ibuprofen.\");\n    {\n        \"url\": \"https://api.fda.gov/drug/event.json?count=patient.reaction.reactionmeddrapt.exact&limit=10&search=\"\n            & $encodeUrlComponent(\"patient.drug.openfda.generic_name:\\\"\" & $name & \"\\\"\"),\n        \"dataType\": \"json\"\n    }\n)"
+                "jsonataExpression": "/* openFDA's adverse event reports: the 10 reactions reported most often with the medicine. No key needed. */\n(\n    /* Without quotes, which a model may copy from the question: one in the name breaks openFDA's quoted search, which\n       then matches other medicines' reports. */\n    $name := $trim($replace(genericName, \"\\\"\", \"\"));\n    ($name = \"\" or $uppercase($name) = \"NONE\") ? $error(\"Name a medicine to look up, e.g. ibuprofen.\");\n    {\n        \"url\": \"https://api.fda.gov/drug/event.json?count=patient.reaction.reactionmeddrapt.exact&limit=10&search=\"\n            & $encodeUrlComponent(\"patient.drug.openfda.generic_name:\\\"\" & $name & \"\\\"\"),\n        \"dataType\": \"json\"\n    }\n)"
             }
         },
         {
@@ -65,7 +65,8 @@
                 "headers": {},
                 "body": "",
                 "dataType": "json",
-                "dataProvidedByUpstream": true
+                "dataProvidedByUpstream": true,
+                "notFoundIsEmpty": true
             }
         },
         {
@@ -81,7 +82,8 @@
                 "headers": {},
                 "body": "",
                 "dataType": "json",
-                "dataProvidedByUpstream": true
+                "dataProvidedByUpstream": true,
+                "notFoundIsEmpty": true
             }
         },
         {
@@ -101,7 +103,7 @@
                 "y": 110
             },
             "data": {
-                "jsonataExpression": "/* The label's main sections, shortened, and the most reported reactions, as Markdown; the chat's AI Buddy answers the\n   question from them. The closing lines are in the results the chat shows, whatever its answer leaves out. */\n(\n    $plain := function($text) {$trim($replace($replace($replace($string($text), /<\\/?(i|b|u|em|strong|sub|sup|span|sc|a)(\\s[^>]*)?>/i, \"\"), /<[^>]+>/, \" \"), /\\s+/, \" \"))};\n    $cut := function($text, $max) {$length($text) > $max ? $substring($text, 0, $max) & \"…\" : $text};\n    $labels := $[$exists(results[0].set_id)][0];\n    $label := $labels.results[0];\n    $reactions := $[$exists(results[0].term)][0].results;\n    $sections := [\n        {\"field\": \"boxed_warning\", \"title\": \"Boxed warning\"},\n        {\"field\": \"purpose\", \"title\": \"Purpose\"},\n        {\"field\": \"indications_and_usage\", \"title\": \"Uses\"},\n        {\"field\": \"dosage_and_administration\", \"title\": \"Dosage\"},\n        {\"field\": \"contraindications\", \"title\": \"Contraindications\"},\n        {\"field\": \"do_not_use\", \"title\": \"Do not use\"},\n        {\"field\": \"warnings_and_cautions\", \"title\": \"Warnings and precautions\"},\n        {\"field\": \"warnings\", \"title\": \"Warnings\"},\n        {\"field\": \"ask_doctor\", \"title\": \"Ask a doctor before use\"},\n        {\"field\": \"stop_use\", \"title\": \"Stop use and ask a doctor\"},\n        {\"field\": \"drug_interactions\", \"title\": \"Interactions\"},\n        {\"field\": \"pregnancy_or_breast_feeding\", \"title\": \"Pregnancy or breast-feeding\"},\n        {\"field\": \"adverse_reactions\", \"title\": \"Side effects on the label\"}\n    ];\n    $generic := $label.openfda.generic_name[0];\n    $name := $uppercase($substring($generic, 0, 1)) & $lowercase($substring($generic, 1));\n    $about := $join([\n        $label.openfda.brand_name ? \"Brand on this label: \" & $join($distinct($label.openfda.brand_name), \", \") : \"\",\n        $label.openfda.route ? \"Route: \" & $lowercase($join($label.openfda.route, \", \")) : \"\",\n        $label.openfda.product_type ? \"Type: \" & $lowercase($label.openfda.product_type[0]) : \"\"\n    ][$ != \"\"], \" · \");\n    $join([\n        \"## \" & $name,\n        $about,\n        $map($sections[$exists($lookup($label, field))], function($section) {\n            \"### \" & $section.title & \"\\n\\n\" & $cut($plain($join($lookup($label, $section.field), \" \")), 700)\n        }),\n        \"### Most reported side effects\\n\\nReports to the FDA in which \" & $lowercase($generic) & \" was among the medicines taken. A report doesn't prove the medicine caused it.\\n\\n\"\n            & \"| Reaction | Reports |\\n|---|---|\\n\" & $join($map($reactions, function($r) {\"| \" & $lowercase($r.term) & \" | \" & $string($r.count) & \" |\"}), \"\\n\"),\n        \"Data: openFDA (US Food and Drug Administration), \" & ($labels.meta.results.total > 1 ? \"one of \" & $string($labels.meta.results.total) & \" labels\" : \"the only label\") & \" for this medicine. Not medical advice: ask a doctor or pharmacist.\"\n    ][$ != \"\"], \"\\n\\n\")\n)"
+                "jsonataExpression": "/* The label's main sections, shortened, and the most reported reactions, as Markdown; the chat's AI Buddy answers the\n   question from them. The closing lines are in the results the chat shows, whatever its answer leaves out. The model's\n   answer comes too, to name the medicine when openFDA has neither a label nor reports (both replies are then null). */\n(\n    $plain := function($text) {$trim($replace($replace($replace($string($text), /<\\/?(i|b|u|em|strong|sub|sup|span|sc|a)(\\s[^>]*)?>/i, \"\"), /<[^>]+>/, \" \"), /\\s+/, \" \"))};\n    $cut := function($text, $max) {$length($text) > $max ? $substring($text, 0, $max) & \"…\" : $text};\n    $asked := $trim($replace($[$exists(genericName)][0].genericName, \"\\\"\", \"\"));\n    $labels := $[$exists(results[0].set_id)][0];\n    $label := $labels.results[0];\n    $reactions := $[$exists(results[0].term)][0].results;\n    $sections := [\n        {\"field\": \"boxed_warning\", \"title\": \"Boxed warning\"},\n        {\"field\": \"purpose\", \"title\": \"Purpose\"},\n        {\"field\": \"indications_and_usage\", \"title\": \"Uses\"},\n        {\"field\": \"dosage_and_administration\", \"title\": \"Dosage\"},\n        {\"field\": \"contraindications\", \"title\": \"Contraindications\"},\n        {\"field\": \"do_not_use\", \"title\": \"Do not use\"},\n        {\"field\": \"warnings_and_cautions\", \"title\": \"Warnings and precautions\"},\n        {\"field\": \"warnings\", \"title\": \"Warnings\"},\n        {\"field\": \"ask_doctor\", \"title\": \"Ask a doctor before use\"},\n        {\"field\": \"stop_use\", \"title\": \"Stop use and ask a doctor\"},\n        {\"field\": \"drug_interactions\", \"title\": \"Interactions\"},\n        {\"field\": \"pregnancy_or_breast_feeding\", \"title\": \"Pregnancy or breast-feeding\"},\n        {\"field\": \"adverse_reactions\", \"title\": \"Side effects on the label\"}\n    ];\n    $generic := $exists($label) ? $label.openfda.generic_name[0] : $asked;\n    $name := $uppercase($substring($generic, 0, 1)) & $lowercase($substring($generic, 1));\n    $about := $join([\n        $label.openfda.brand_name ? \"Brand on this label: \" & $join($distinct($label.openfda.brand_name), \", \") : \"\",\n        $label.openfda.route ? \"Route: \" & $lowercase($join($label.openfda.route, \", \")) : \"\",\n        $label.openfda.product_type ? \"Type: \" & $lowercase($label.openfda.product_type[0]) : \"\"\n    ][$ != \"\"], \" · \");\n    $sideEffects := $exists($reactions)\n        ? \"Reports to the FDA in which \" & $lowercase($generic) & \" was among the medicines taken. A report doesn't prove the medicine caused it.\\n\\n\"\n            & \"| Reaction | Reports |\\n|---|---|\\n\" & $join($map($reactions, function($r) {\"| \" & $lowercase($r.term) & \" | \" & $string($r.count) & \" |\"}), \"\\n\")\n        : \"No reports to the FDA name \" & $lowercase($generic) & \".\";\n    $source := $exists($label)\n        ? ($labels.meta.results.total > 1 ? \"one of \" & $string($labels.meta.results.total) & \" labels\" : \"the only label\") & \" for this medicine\"\n        : \"side-effect reports only\";\n    $exists($label) or $exists($reactions) ? $join([\n        \"## \" & $name,\n        $about,\n        $exists($label) ? \"\" : \"openFDA has no US label for \" & $lowercase($generic) & \": it may not be sold in the US, or go by another name there.\",\n        $map($sections[$exists($lookup($label, field))], function($section) {\n            \"### \" & $section.title & \"\\n\\n\" & $cut($plain($join($lookup($label, $section.field), \" \")), 700)\n        }),\n        \"### Most reported side effects\\n\\n\" & $sideEffects,\n        \"Data: openFDA (US Food and Drug Administration), \" & $source & \". Not medical advice: ask a doctor or pharmacist.\"\n    ][$ != \"\"], \"\\n\\n\")\n    : \"openFDA has no US label and no side-effect reports for \\u0060\" & $asked & \"\\u0060: it may not be sold in the US, or go by another name there.\"\n)"
             }
         },
         {
@@ -153,6 +155,12 @@
         },
         {
             "source": "reactions",
+            "target": "label-and-reactions",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "medicine",
             "target": "label-and-reactions",
             "sourceHandle": "flow",
             "targetHandle": "flow"

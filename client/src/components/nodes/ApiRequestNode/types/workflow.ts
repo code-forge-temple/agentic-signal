@@ -23,6 +23,8 @@ export const ApiRequestNodeDataSchema = z.object({
     // eslint-disable-next-line max-len
     dataType: z.enum(API_REPLY_TYPES).describe("How the reply is read: json parsed, text as it is, csv (or tab-separated) as one object per row keyed by the header row, xml as JSON with attributes as @_name"),
     // eslint-disable-next-line max-len
+    notFoundIsEmpty: z.boolean().optional().describe("When true, a 404 (not found) passes on an empty reply instead of failing (null; no rows for csv, empty text for text): for APIs that answer a search with no match that way. Off when left out"),
+    // eslint-disable-next-line max-len
     dataProvidedByUpstream: z.boolean().describe("When true, the request ('url', 'dataType', and optionally 'method', 'headers', 'body') is provided by an upstream node instead of being configured here"),
 });
 

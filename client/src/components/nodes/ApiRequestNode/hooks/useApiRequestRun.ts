@@ -43,7 +43,7 @@ export function useApiRequestRun ({id, data, openSettings}: UseApiRequestRunOpti
         setLocal(undefined);
 
         try {
-            const reply = await fetchApiReply(config);
+            const reply = await fetchApiReply(config, {notFoundIsEmpty: dataRef.current.notFoundIsEmpty});
 
             if ("blocked" in reply) {
                 setLocal(reply.blocked);

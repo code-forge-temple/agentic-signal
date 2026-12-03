@@ -194,12 +194,18 @@ function httpErrorMessage (response: Response, text: string): string {
  * Sends the request and gives back its reply, parsed as `dataType` and written as JSON. A local address (this machine
  * or its network) is called only when its origin is among `allowedLocalOrigins`: otherwise the result names it
  * instead. A reply that came through an allowed local address names that address too. An error status throws with
- * the start of the reply, where APIs explain what went wrong.
+ * the start of the reply, where APIs explain what went wrong; with `notFoundIsEmpty`, a 404 is an empty reply.
  */
 export async function sendApiRequest (request: ApiRequest, deps: ApiRequestDeps = DEFAULT_DEPS): Promise<ApiRequestResult> {
     const reached = await fetchFollowingRedirects(request, {deps, deadline: AbortSignal.timeout(deps.timeouts.totalMs)});
 
     if ("blockedOrigin" in reached) return {payload: null, blockedOrigin: reached.blockedOrigin, localOrigin: null};
+
+    if (reached.response.status === 404 && request.notFoundIsEmpty) {
+        await reached.response.body?.cancel();
+
+        return {payload: JSON.stringify(parseReply("", request.dataType)), blockedOrigin: null, localOrigin: reached.localOrigin};
+    }
 
     const text = await readReplyText(reached.response, reached.origin);
 

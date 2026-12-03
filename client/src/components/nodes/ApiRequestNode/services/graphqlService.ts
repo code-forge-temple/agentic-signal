@@ -15,6 +15,7 @@ export type BackendApiRequest = {
     headers: RequestHeaders;
     body: string;
     dataType: ApiReplyType;
+    notFoundIsEmpty: boolean;
     allowedLocalOrigins: string[];
 };
 
@@ -29,11 +30,11 @@ export async function sendBackendApiRequest ({headers, ...request}: BackendApiRe
         /* GraphQL */ `
             mutation(
                 $url: String!, $method: String!, $headers: [ApiRequestHeaderInput!], $body: String,
-                $dataType: String!, $allowedLocalOrigins: [String!]
+                $dataType: String!, $notFoundIsEmpty: Boolean, $allowedLocalOrigins: [String!]
             ) {
                 apiRequest(
                     url: $url, method: $method, headers: $headers, body: $body,
-                    dataType: $dataType, allowedLocalOrigins: $allowedLocalOrigins
+                    dataType: $dataType, notFoundIsEmpty: $notFoundIsEmpty, allowedLocalOrigins: $allowedLocalOrigins
                 ) {
                     payload
                     blockedOrigin

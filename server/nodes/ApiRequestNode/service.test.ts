@@ -68,7 +68,7 @@ const json = (body: unknown, init: ResponseInit = {}) => () => new Response(JSON
 const redirect = (status: number, location: string) => () => new Response(null, {status, headers: {location}});
 
 const request = (extra: Partial<ApiRequest> = {}): ApiRequest =>
-    ({url: "https://api.example.com/items", method: "GET", headers: [], body: undefined, dataType: "json", allowedLocalOrigins: [], ...extra});
+    ({url: "https://api.example.com/items", method: "GET", headers: [], body: undefined, dataType: "json", notFoundIsEmpty: false, allowedLocalOrigins: [], ...extra});
 
 Deno.test("sendApiRequest: GETs the URL and gives back the parsed reply as JSON text", async () => {
     const {deps, calls} = fakeServer({"https://api.example.com/items": [json({items: [1, 2]})]});
@@ -96,6 +96,20 @@ Deno.test("sendApiRequest: an error status throws with the status and the reply,
     const {deps} = fakeServer({"https://api.example.com/items": [json({error: {code: "NOT_FOUND", message: "No matches found!"}}, {status: 404, statusText: "Not Found"})]});
 
     await assertRejects(() => sendApiRequest(request(), deps), 'HTTP 404 Not Found: {"error":{"code":"NOT_FOUND","message":"No matches found!"}}');
+});
+
+Deno.test("sendApiRequest: with notFoundIsEmpty, a 404 is an empty reply and any other error status still throws", async () => {
+    const notFound = () => json({error: {code: "NOT_FOUND"}}, {status: 404, statusText: "Not Found"});
+    const {deps} = fakeServer({
+        "https://api.example.com/items": [notFound(), notFound(), notFound()],
+        "https://api.example.com/broken": [json({error: "down"}, {status: 500, statusText: "Internal Server Error"})],
+    });
+    const payloadAs = async (dataType: ApiRequest["dataType"]) => (await sendApiRequest(request({notFoundIsEmpty: true, dataType}), deps)).payload;
+
+    assertEquals(await sendApiRequest(request({notFoundIsEmpty: true}), deps), {payload: "null", blockedOrigin: null, localOrigin: null});
+    assertEquals(await payloadAs("csv"), "[]");
+    assertEquals(await payloadAs("text"), '""');
+    await assertRejects(() => sendApiRequest(request({url: "https://api.example.com/broken", notFoundIsEmpty: true}), deps), "HTTP 500");
 });
 
 Deno.test("sendApiRequest: a local address is stopped before any request, naming its origin", async () => {

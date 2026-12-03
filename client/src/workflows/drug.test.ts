@@ -19,8 +19,10 @@ const urlOf = async (urlExpression: string, genericName: string) => new URL(((aw
 const labelReply = (label: Record<string, unknown>, total = 1) => ({meta: {results: {total}}, results: [{set_id: 'abc', ...label}]});
 const REACTIONS = {meta: {results: {total: 2}}, results: [{term: 'NAUSEA', count: 22000}, {term: 'VOMITING', count: 15000}]};
 
-// The Aggregator passes on both replies, in the order they arrived.
-const reportOf = (...replies: unknown[]) => jsonata(REPORT).evaluate(replies) as Promise<string>;
+// The Aggregator passes on the model's answer and both replies, in the order they arrived: a reply is null when openFDA
+// has nothing for the name (a 404).
+const reportOf = (...inputs: unknown[]) => jsonata(REPORT).evaluate(inputs) as Promise<string>;
+const ASKED = {genericName: ' semaglutide '};
 
 const SIDE_EFFECTS = [
     '### Most reported side effects',
@@ -41,7 +43,12 @@ describe('/drug lookups', () => {
         });
     });
 
-    it.each(['', ' none '])('fails with an example when the model found no medicine (%j)', async (genericName) => {
+    it('leaves out quotes the model copied, which would break openFDA\'s quoted search', async () => {
+        expect((await urlOf(LABEL_URL, '"Zyx"')).searchParams.get('search')).toBe('openfda.generic_name.exact:"ZYX"');
+        expect((await urlOf(REACTIONS_URL, '"Zyx"')).searchParams.get('search')).toBe('patient.drug.openfda.generic_name:"Zyx"');
+    });
+
+    it.each(['', ' none ', '""'])('fails with an example when the model found no medicine (%j)', async (genericName) => {
         const message = 'Name a medicine to look up, e.g. ibuprofen.';
 
         await expect(jsonata(LABEL_URL).evaluate({genericName})).rejects.toMatchObject({message});
@@ -58,7 +65,7 @@ describe('/drug report', () => {
     }, 3);
 
     it('gives the label\'s sections in a fixed order, shortened, then the most reported reactions and where it all comes from', async () => {
-        const parts = (await reportOf(OZEMPIC, REACTIONS)).split('\n\n');
+        const parts = (await reportOf(ASKED, OZEMPIC, REACTIONS)).split('\n\n');
         const labelSideEffects = parts[7];
 
         expect(parts.slice(0, 7)).toEqual([
@@ -78,8 +85,9 @@ describe('/drug report', () => {
         ]);
     });
 
-    it('reads the two replies whichever arrived first', async () => {
-        expect(await reportOf(REACTIONS, OZEMPIC)).toBe(await reportOf(OZEMPIC, REACTIONS));
+    it('reads the answer and the replies whichever arrived first', async () => {
+        expect(await reportOf(REACTIONS, ASKED, OZEMPIC)).toBe(await reportOf(ASKED, OZEMPIC, REACTIONS));
+        expect(await reportOf(REACTIONS, null, ASKED)).toBe(await reportOf(ASKED, null, REACTIONS));
     });
 
     it('shows an over-the-counter label\'s own sections, and leaves out the line about brand and route when the label has none', async () => {
@@ -90,7 +98,7 @@ describe('/drug report', () => {
             stop_use: ['Stop use if you feel faint'],
         });
 
-        expect((await reportOf(label, REACTIONS)).split('\n\n')).toEqual([
+        expect((await reportOf(ASKED, label, REACTIONS)).split('\n\n')).toEqual([
             '## Semaglutide',
             '### Purpose',
             'Purpose Pain reliever',
@@ -101,5 +109,28 @@ describe('/drug report', () => {
             ...SIDE_EFFECTS,
             'Data: openFDA (US Food and Drug Administration), the only label for this medicine. Not medical advice: ask a doctor or pharmacist.',
         ]);
+    });
+
+    it('says when openFDA has no US label, and still shows the reported side effects', async () => {
+        expect((await reportOf(ASKED, null, REACTIONS)).split('\n\n')).toEqual([
+            '## Semaglutide',
+            'openFDA has no US label for semaglutide: it may not be sold in the US, or go by another name there.',
+            ...SIDE_EFFECTS,
+            'Data: openFDA (US Food and Drug Administration), side-effect reports only. Not medical advice: ask a doctor or pharmacist.',
+        ]);
+    });
+
+    it('says when no reports name the medicine', async () => {
+        expect((await reportOf(ASKED, labelReply({openfda: {generic_name: ['SEMAGLUTIDE']}}), null)).split('\n\n')).toEqual([
+            '## Semaglutide',
+            '### Most reported side effects',
+            'No reports to the FDA name semaglutide.',
+            'Data: openFDA (US Food and Drug Administration), the only label for this medicine. Not medical advice: ask a doctor or pharmacist.',
+        ]);
+    });
+
+    it.each(['zzqx', ' "zzqx" '])('names what was searched, without quotes, when openFDA has neither a label nor reports (%j)', async (genericName) => {
+        expect(await reportOf({genericName}, null, null))
+            .toBe('openFDA has no US label and no side-effect reports for `zzqx`: it may not be sold in the US, or go by another name there.');
     });
 });

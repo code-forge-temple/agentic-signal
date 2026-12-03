@@ -147,8 +147,9 @@ function toApiReply (reply: BackendApiReply, writtenUrl: string, filledUrl: stri
  * Sends the request through the backend, with the local origins the user allowed. `{{NAME}}` credentials in the URL,
  * the header values and the body are filled in only to check and send it: an error shows their placeholders again.
  * The body goes, and is filled, with POST only: one left from a POST stays out of a GET, credentials and all.
+ * With `notFoundIsEmpty`, a 404 is an empty reply.
  */
-export async function fetchApiReply (config: RequestConfig): Promise<ApiReply> {
+export async function fetchApiReply (config: RequestConfig, {notFoundIsEmpty = false} = {}): Promise<ApiReply> {
     const {url: writtenUrl, method = "GET", headers = {}, body = "", dataType} = checked(WrittenRequestSchema, config);
     const sentBody = method === "POST" ? body : "";
     const headerNames = Object.keys(headers);
@@ -157,7 +158,7 @@ export async function fetchApiReply (config: RequestConfig): Promise<ApiReply> {
         const {url: filledUrl} = checked(FilledUrlSchema, {url});
         const filledHeaders = Object.fromEntries(headerNames.map((name, index) => [name, headerValues[index]]));
         const allowedLocalOrigins = savedAllowedLocalOrigins();
-        const reply = await sendBackendApiRequest({url: filledUrl, method, headers: filledHeaders, body: filledBody, dataType, allowedLocalOrigins});
+        const reply = await sendBackendApiRequest({url: filledUrl, method, headers: filledHeaders, body: filledBody, dataType, notFoundIsEmpty, allowedLocalOrigins});
 
         return toApiReply(reply, writtenUrl, filledUrl);
     });

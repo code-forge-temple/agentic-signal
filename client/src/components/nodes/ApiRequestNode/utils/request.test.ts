@@ -160,8 +160,14 @@ describe("fetchApiReply", () => {
 
         expect(sendBackendApiRequest).toHaveBeenCalledWith({
             url: "https://api.example.com/?k=s3cret", method: "POST", headers: {"X-Key": "s3cret"}, body: '{"key":"s3cret"}', dataType: "json",
-            allowedLocalOrigins: ["http://localhost:11434"],
+            notFoundIsEmpty: false, allowedLocalOrigins: ["http://localhost:11434"],
         });
+    });
+
+    it("asks for a 404 to be a reply of null only when the node says so", async () => {
+        await fetchApiReply(config(), {notFoundIsEmpty: true});
+
+        expect(sendBackendApiRequest).toHaveBeenCalledWith(expect.objectContaining({notFoundIsEmpty: true}));
     });
 
     it("keeps the credential out of an error from the backend", async () => {

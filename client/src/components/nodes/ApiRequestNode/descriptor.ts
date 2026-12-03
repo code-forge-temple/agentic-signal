@@ -66,6 +66,7 @@ export const ApiRequestNodeDescriptor: NodeDescriptor<typeof NODE_TYPE, ApiReque
         url: "",
         ...requestDefaults(),
         dataType: "json",
+        notFoundIsEmpty: false,
         dataProvidedByUpstream: false,
         toSanitize: ["input"],
     }

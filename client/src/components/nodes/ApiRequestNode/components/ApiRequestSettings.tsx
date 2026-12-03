@@ -6,6 +6,7 @@
 
 import FormControl from "@mui/material/FormControl";
 import FormControlLabel from "@mui/material/FormControlLabel";
+import FormHelperText from "@mui/material/FormHelperText";
 import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
@@ -64,6 +65,23 @@ function BodyEditor ({body, disabled, onChange}: { body: string; disabled: boole
     );
 }
 
+// The node's own setting, also while the request comes from upstream: it says how the reply is read, not what's sent.
+function NotFoundSwitch ({checked, onChange}: { checked: boolean; onChange: (checked: boolean) => void }) {
+    return (
+        <>
+            <FormControlLabel
+                sx={{m: 0}}
+                control={<Switch checked={checked} onChange={event => onChange(event.target.checked)} />}
+                label="A 404 (not found) is an empty reply"
+                labelPlacement="start"
+            />
+            <FormHelperText sx={{mb: 1}}>
+                Passes on an empty reply instead of failing (null; no rows for csv, empty text for text), for APIs that answer a search with no match this way.
+            </FormHelperText>
+        </>
+    );
+}
+
 export function ApiRequestSettings ({data, shown, localSwitch, onChange}: ApiRequestSettingsProps) {
     const fromUpstream = data.dataProvidedByUpstream;
     // The editors read their value once. While the request comes from upstream they only show it, so each new one
@@ -88,6 +106,7 @@ export function ApiRequestSettings ({data, shown, localSwitch, onChange}: ApiReq
                 <LocalAddressSwitch {...localSwitch} />
                 <Choice label="Method *" value={shown.method} options={API_REQUEST_METHODS} disabled={fromUpstream} onChange={method => onChange({method})} />
                 <Choice label="Data Type *" value={shown.dataType} options={API_REPLY_TYPES} disabled={fromUpstream} onChange={dataType => onChange({dataType})} />
+                <NotFoundSwitch checked={data.notFoundIsEmpty ?? false} onChange={notFoundIsEmpty => onChange({notFoundIsEmpty})} />
             </FieldsetGroup>
             <HeadersEditor key={`headers-${editorKey}`} headers={shown.headers} disabled={fromUpstream} onChange={headers => onChange({headers})} />
             {shown.method === "POST" && <BodyEditor key={`body-${editorKey}`} body={asEditorText(shown.body)} disabled={fromUpstream} onChange={body => onChange({body})} />}

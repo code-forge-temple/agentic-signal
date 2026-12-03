@@ -31,6 +31,7 @@ export const mutationDefs = /* GraphQL */ `
         headers: [ApiRequestHeaderInput!]
         body: String
         dataType: String!
+        notFoundIsEmpty: Boolean
         allowedLocalOrigins: [String!]
     ): ${graphqlResultTypeName}!
 `;

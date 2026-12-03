@@ -23,6 +23,7 @@ export const ApiRequestSchema = z.object({
     headers: z.array(z.object({name: z.string(), value: z.string()})).nullish().transform(headers => headers ?? []),
     body: z.string().nullish().transform(body => body ?? undefined),
     dataType: z.enum(API_REPLY_TYPES),
+    notFoundIsEmpty: z.boolean().nullish().transform(empty => empty ?? false),
     // Origins (scheme, host, port) the user allowed to be local: kept in the app, never in a workflow.
     allowedLocalOrigins: z.array(z.string()).nullish().transform(origins => origins ?? []),
 });

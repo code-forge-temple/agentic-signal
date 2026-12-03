@@ -64,6 +64,8 @@ When the API answers with an error status, the node shows the status and the sta
 Request failed: HTTP 404 Not Found: {"error":{"code":"NOT_FOUND","message":"No matches found!"}}
 ```
 
+For an API that answers "nothing found" this way, as openFDA and PubChem do, turn on **A 404 (not found) is an empty reply** in the node's settings: the node then passes on an empty reply (`null`; no rows for `csv`, empty text for `text`), so the next steps can say nothing was found, and any other error status still stops it. The switch is the node's own setting, also with **Provided by Upstream**. A wrong address that the server answers with a 404 then reads as nothing found too, so try a new URL with the switch off first.
+
 When an API says it's busy or rate limited (status 429 or 503), the node waits and asks again, at most twice: as long as the API asks, or 1 and then 2 seconds. If the API asks for more than 10 seconds, the node stops at once and the error says how long to wait, rather than ask again too early. A POST is asked again after a 429 only: after a 503 the server may already have done what it asked. A request gives up when the server hasn't started answering within 30 seconds, or when the whole request takes more than 5 minutes, retries, redirects and reading the reply included.
 
 ## Local Addresses

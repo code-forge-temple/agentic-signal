@@ -4,26 +4,40 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import type {Plugin} from "npm:graphql-yoga";
+import {type Plugin, shouldRenderGraphiQL} from "npm:graphql-yoga";
 
 
-export function isTakenGraphqlRequest (request: Request): boolean {
-    if (request.method !== "POST") return true;
-
-    return request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "application/json";
-}
+const isJson = (request: Request) => request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "application/json";
 
 /**
- * Refuses a POST that isn't JSON (415) before Yoga reads it. A web page can POST a form or a multipart body to any
- * address without asking CORS first, and Yoga would run the mutation in it for whatever page the user has open: send
- * an API request into the local network, save a workflow file, open the commands port. A JSON POST from another site
- * needs CORS to agree, which main.ts allows to the app only; every client of this backend sends JSON. Mutations never
- * run from a GET.
+ * The status a request is refused with before Yoga reads it, or null when Yoga may take it. A GET is taken only for
+ * GraphiQL's page, which runs nothing; a POST only as JSON. Anything else (a CORS preflight) goes on to Yoga.
+ */
+export function refusedStatus (request: Request): 405 | 415 | null {
+    if (request.method === "GET") return shouldRenderGraphiQL(request) ? null : 405;
+
+    if (request.method === "POST") return isJson(request) ? null : 415;
+
+    return null;
+}
+
+const REFUSAL = "GraphQL operations must be sent as a POST with a JSON body (Content-Type: application/json).";
+
+const REFUSAL_HEADERS: Record<405 | 415, Record<string, string>> = {405: {Allow: "POST"}, 415: {}};
+
+/**
+ * Runs GraphQL operations only from JSON POSTs. A web page can send a GET (an image, a link) or POST a form or a
+ * multipart body to any address without asking CORS first, and Yoga would run the operation in it for whatever page
+ * the user has open: fill and submit a form on the local network, load a page there, save a workflow file, open the
+ * commands port. A JSON POST from another site needs CORS to agree, which main.ts allows to the app only; every client
+ * of this backend sends JSON.
  */
 export const jsonPostsOnly: Plugin = {
     onRequest ({request, endResponse, fetchAPI}) {
-        if (isTakenGraphqlRequest(request)) return;
+        const status = refusedStatus(request);
 
-        endResponse(new fetchAPI.Response("GraphQL requests must be sent as JSON (Content-Type: application/json).", {status: 415}));
+        if (status === null) return;
+
+        endResponse(new fetchAPI.Response(REFUSAL, {status, headers: REFUSAL_HEADERS[status]}));
     },
 };

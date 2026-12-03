@@ -8,6 +8,7 @@ import {createGraphQLError, createYoga, maskError as yogaMaskError} from "npm:gr
 import {schema} from "./graphql/schema.ts";
 import {errorMessage} from "../shared/utils.ts";
 import {jsonPostsOnly} from "./utils/jsonPostsOnly.ts";
+import {denyFraming} from "./utils/denyFraming.ts";
 import {BACKEND_PORT} from "../shared/constants.ts";
 import {webSocketManager} from "./ws/webSocketManager.ts";
 import {commandsListener} from "./commands/mod.ts";
@@ -47,8 +48,8 @@ type ErrorLocation = NonNullable<Parameters<typeof createGraphQLError>[1]>;
 /**
  * Errors reach the app with their own message: masked, every node that failed would just say "Unexpected error.".
  * The app is the user's own, and it puts credentials filled into a URL back as placeholders (withCredentials).
- * Yoga's own errors (a bad request, a mutation sent over GET) go out as they are, with their HTTP status; any other
- * keeps the field it failed at, and loses only terminal colour codes.
+ * Yoga's own errors (a bad request, a query the schema doesn't have) go out as they are, with their HTTP status; any
+ * other keeps the field it failed at, and loses only terminal colour codes.
  */
 function readableError (error: unknown, message: string, isDev?: boolean): Error {
     if (yogaMaskError(error, message, isDev) === error) return error as Error;
@@ -72,7 +73,7 @@ const yoga = createYoga({
         request: request.request
     }),
     maskedErrors: {maskError: readableError},
-    plugins: [jsonPostsOnly],
+    plugins: [jsonPostsOnly, denyFraming],
     graphiql: true
 });
 

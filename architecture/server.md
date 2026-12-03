@@ -8,7 +8,7 @@ Back to the [overview](../ARCHITECTURE.md).
 
 `server/main.ts`:
 
-- creates the GraphQL Yoga server from `graphql/schema.ts` (with GraphiQL at `/graphql`, and CORS for the dev server, the desktop app and `localhost:8080`). It takes a POST only as JSON (`utils/jsonPostsOnly.ts`, 415 otherwise): a web page can POST a form or multipart body to any address without asking CORS, and Yoga would run the mutation in it. Every client sends JSON, which another site can send only if CORS agrees, and mutations never run from a GET;
+- creates the GraphQL Yoga server from `graphql/schema.ts` (with GraphiQL at `/graphql`, and CORS for the dev server, the desktop app and `localhost:8080`). It runs operations only from JSON POSTs (`utils/jsonPostsOnly.ts`): another POST gets 415, and a GET 405, unless it asks for GraphiQL's page (Yoga's own `shouldRenderGraphiQL`), which runs nothing. A web page can send a GET (an image) or POST a form or multipart body to any address without asking CORS, and Yoga would run the operation in it; queries act too (Form Interaction submits forms, Fetch Web Page loads pages, local ones included). Every client sends JSON POSTs, which another site can send only if CORS agrees. Every reply also forbids framing (`utils/denyFraming.ts`: `X-Frame-Options: DENY`, `frame-ancestors 'none'`), as GraphiQL's page sends what's run in it from the backend's own origin, and a site that framed it out of sight could get a click on its Run;
 - serves port **8000** (`BACKEND_PORT`) with `Deno.serve`, sending every request through `webSocketManager.handleRequest`. WebSocket upgrades are handled there; everything else goes to Yoga;
 - starts the **commands listener** on port **8001** ([commands.md](commands.md));
 - swallows unhandled promise rejections (logging them), so a stray background error can't take the backend down;
@@ -30,7 +30,7 @@ Permissions come from the Deno tasks in `deno.json`: net, read, write, env, run 
 
 A module usually builds its GraphQL types from its TypeScript field lists with `utils/graphqlUtils.ts`'s `generateGraphQLType`, so the schema and the types in `types.ts` stay in step.
 
-**Error messages:** `main.ts` gives Yoga a `maskError` that passes each error's own message on, so an error a resolver throws reaches the app and the node shows it; only terminal colour codes (Playwright's call logs have them) are taken out, and it keeps the field the error happened at. Yoga's own errors, such as a mutation sent over GET (405), go out as they are, with their HTTP status: Yoga's exported `maskError` tells them apart. Yoga's default masking replaced every ordinary error's message with "Unexpected error.". A plain `throw new Error(message)` is enough.
+**Error messages:** `main.ts` gives Yoga a `maskError` that passes each error's own message on, so an error a resolver throws reaches the app and the node shows it; only terminal colour codes (Playwright's call logs have them) are taken out, and it keeps the field the error happened at. Yoga's own errors, such as a query the schema doesn't have, go out as they are, with their HTTP status: Yoga's exported `maskError` tells them apart. Yoga's default masking replaced every ordinary error's message with "Unexpected error.". A plain `throw new Error(message)` is enough.
 
 ## Subscriptions
 

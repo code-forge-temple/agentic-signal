@@ -4,7 +4,7 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {DnsLookup, isLocalUrl, resolveHostAddresses} from "./localAddress.ts";
+import {DnsLookup, publicAddress, resolveHostAddresses} from "./localAddress.ts";
 import {errorMessage} from "../../../../shared/utils.ts";
 import {isLocalIp, isPlainlyLocalHost} from "../../../../shared/localAddress.ts";
 
@@ -52,28 +52,34 @@ Deno.test("isPlainlyLocalHost: public IPs and ordinary names are not, though DNS
 
 const resolving = (answers: Record<string, string[]>) => (host: string) => Promise.resolve(answers[host] ?? []);
 
-Deno.test("isLocalUrl: judges an IP address as it is, without asking DNS", async () => {
+Deno.test("publicAddress: judges an IP address as it is, without asking DNS", async () => {
     const neverCalled = () => Promise.reject(new Error("DNS asked"));
 
-    assertEquals(await isLocalUrl(new URL("http://127.0.0.1:8080/x"), neverCalled), true);
-    assertEquals(await isLocalUrl(new URL("http://[::1]:11434/"), neverCalled), true);
-    assertEquals(await isLocalUrl(new URL("https://8.8.8.8/"), neverCalled), false);
+    assertEquals(await publicAddress(new URL("http://127.0.0.1:8080/x"), neverCalled), null);
+    assertEquals(await publicAddress(new URL("http://[::1]:11434/"), neverCalled), null);
+    assertEquals(await publicAddress(new URL("https://8.8.8.8/"), neverCalled), "8.8.8.8");
+    assertEquals(await publicAddress(new URL("http://[2001:4860:4860::8888]/"), neverCalled), "2001:4860:4860::8888");
     // The URL parser turns a decimal IPv4 address into dotted form first.
-    assertEquals(await isLocalUrl(new URL("http://2130706433/"), neverCalled), true);
+    assertEquals(await publicAddress(new URL("http://2130706433/"), neverCalled), null);
 });
 
-Deno.test("isLocalUrl: localhost names are local", async () => {
-    assertEquals(await isLocalUrl(new URL("http://localhost:11434/"), resolving({})), true);
-    assertEquals(await isLocalUrl(new URL("http://app.localhost/"), resolving({})), true);
+Deno.test("publicAddress: localhost names are local", async () => {
+    assertEquals(await publicAddress(new URL("http://localhost:11434/"), resolving({})), null);
+    assertEquals(await publicAddress(new URL("http://app.localhost/"), resolving({})), null);
 });
 
-Deno.test("isLocalUrl: a name is local when any address it resolves to is, or when DNS doesn't know it", async () => {
+Deno.test("publicAddress: a name is local when any address it resolves to is, or when DNS doesn't know it", async () => {
     const dns = resolving({"api.fda.gov": ["23.1.2.3"], "localtest.me": ["127.0.0.1"], "mixed.example": ["23.1.2.3", "10.0.0.5"]});
 
-    assertEquals(await isLocalUrl(new URL("https://api.fda.gov/drug"), dns), false);
-    assertEquals(await isLocalUrl(new URL("http://localtest.me/"), dns), true);
-    assertEquals(await isLocalUrl(new URL("http://mixed.example/"), dns), true);
-    assertEquals(await isLocalUrl(new URL("http://nas.lan/"), dns), true);
+    assertEquals(await publicAddress(new URL("http://localtest.me/"), dns), null);
+    assertEquals(await publicAddress(new URL("http://mixed.example/"), dns), null);
+    assertEquals(await publicAddress(new URL("http://nas.lan/"), dns), null);
+});
+
+Deno.test("publicAddress: a public name is called at the first address DNS gave", async () => {
+    const dns = resolving({"api.fda.gov": ["23.1.2.3", "23.1.2.4", "2600:1f18::1"]});
+
+    assertEquals(await publicAddress(new URL("https://api.fda.gov/drug"), dns), "23.1.2.3");
 });
 
 // Answers per record type: a list of addresses, "none" (DNS: no such record) or "fail" (the lookup itself failed).
@@ -90,6 +96,10 @@ const dnsAnswering = (answers: Record<"A" | "AAAA", string[] | "none" | "fail">)
 Deno.test("resolveHostAddresses: gives the addresses found, and none for a name DNS says doesn't exist", async () => {
     assertEquals(await resolveHostAddresses("api.fda.gov", dnsAnswering({A: ["40.39.81.222"], AAAA: "none"})), ["40.39.81.222"]);
     assertEquals(await resolveHostAddresses("nas.lan", dnsAnswering({A: "none", AAAA: "none"})), []);
+});
+
+Deno.test("resolveHostAddresses: gives IPv4 addresses first, so a public name is called at one of those", async () => {
+    assertEquals(await resolveHostAddresses("api.fda.gov", dnsAnswering({A: ["40.39.81.222"], AAAA: ["2600:1f18::1"]})), ["40.39.81.222", "2600:1f18::1"]);
 });
 
 Deno.test("resolveHostAddresses: a lookup that failed throws, rather than pass for a name that doesn't exist", async () => {

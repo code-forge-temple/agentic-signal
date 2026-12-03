@@ -6,25 +6,34 @@
 
 import {errorMessage} from "../../../shared/utils.ts";
 import {ApiRequest, ApiRequestHeader, ApiRequestResult} from "./types.ts";
-import {isLocalUrl, resolveHostAddresses, ResolveHost} from "./utils/localAddress.ts";
+import {publicAddress, resolveHostAddresses, ResolveHost} from "./utils/localAddress.ts";
 import {parseReply} from "./utils/replyParsing.ts";
 
 
 /**
- * What the request reaches the outside through, and how long it may take: replaced in tests. `answerMs` is each
- * attempt's wait for the server to start answering; `totalMs` bounds the whole request (retries, redirects and
- * reading the reply included), so a large download isn't cut off at the answer's limit.
+ * What the request reaches the outside through, and how long it may take: replaced in tests. `clientTo` gives a
+ * client that sends every request to one address, whatever name the URL has, or none to let fetch look the name up.
+ * `answerMs` is each attempt's wait for the server to start answering; `totalMs` bounds the whole request (retries,
+ * redirects and reading the reply included), so a large download isn't cut off at the answer's limit.
  */
 export type ApiRequestDeps = {
-    fetch: typeof fetch;
+    // Deno's fetch takes a `client`, which the DOM's types don't know.
+    fetch: (input: URL, init: RequestInit & { client?: Deno.HttpClient }) => Promise<Response>;
     resolve: ResolveHost;
+    clientTo: (address: string, port: number) => Deno.HttpClient | undefined;
     sleep: (ms: number) => Promise<void>;
     timeouts: { answerMs: number; totalMs: number };
 };
 
+// Through a proxy, which looks the name up itself: a client of our own would go around it.
+const viaProxy = () => Boolean(Deno.env.get("HTTP_PROXY") ?? Deno.env.get("http_proxy"));
+
 const DEFAULT_DEPS: ApiRequestDeps = {
     fetch: (input, init) => fetch(input, init),
     resolve: resolveHostAddresses,
+    clientTo: (address, port) => (viaProxy()
+        ? undefined
+        : Deno.createHttpClient({proxy: {transport: "tcp", hostname: address.includes(":") ? `[${address}]` : address, port}})),
     sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
     timeouts: {answerMs: 30_000, totalMs: 5 * 60_000},
 };
@@ -37,7 +46,7 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const PORTABLE_HEADERS = new Set(["accept", "content-type"]);
 const ERROR_REPLY_CHARS = 300;
 
-type Hop = { url: URL; method: string; body?: string };
+type Hop = { url: URL; method: string; body?: string; client?: Deno.HttpClient };
 
 /** `text` as a URL the request may go to, read against `base` when it's relative (a redirect's Location). */
 function requestUrl (text: string, base?: URL): URL {
@@ -57,8 +66,9 @@ function headersFor (hop: Hop, request: ApiRequest): Headers {
     return new Headers([...headers].filter(([name]) => PORTABLE_HEADERS.has(name)));
 }
 
-// One request's way out: what it reaches the outside through, and the deadline all its attempts and redirects share.
-type Trip = { deps: ApiRequestDeps; deadline: AbortSignal };
+// One request's way out: what it reaches the outside through, the deadline all its attempts and redirects share, and
+// the clients its hops opened, closed once the reply is read.
+type Trip = { deps: ApiRequestDeps; deadline: AbortSignal; clients: Deno.HttpClient[] };
 
 async function fetchOnce (hop: Hop, headers: Headers, {deps, deadline}: Trip): Promise<Response> {
     const {answerMs} = deps.timeouts;
@@ -68,7 +78,7 @@ async function fetchOnce (hop: Hop, headers: Headers, {deps, deadline}: Trip): P
     const answerTimer = setTimeout(() => unanswered.abort(new DOMException(`no answer within ${answerMs / 1000} s`, "TimeoutError")), answerMs);
 
     try {
-        return await deps.fetch(hop.url, {method: hop.method, headers, body: hop.body, redirect: "manual", signal});
+        return await deps.fetch(hop.url, {method: hop.method, headers, body: hop.body, redirect: "manual", signal, client: hop.client});
     } catch (error) {
         throw new Error(`Request to ${hop.url.origin} failed: ${errorMessage(error)}`);
     } finally {
@@ -137,11 +147,27 @@ function refuseBodyElsewhere (next: Hop, request: ApiRequest): void {
 // switch for it in reach); or the local address it was stopped at.
 type Reached = { response: Response; origin: string; localOrigin: string | null } | { blockedOrigin: string };
 
-/** "allowed": a local address the user let through; "blocked": a local one they didn't; null: a public one. */
-async function localStatus (url: URL, request: ApiRequest, deps: ApiRequestDeps): Promise<"allowed" | "blocked" | null> {
+/** "allowed": a local address the user let through; "blocked": a local one they didn't; or the public address found. */
+type Clearance = "allowed" | "blocked" | { address: string };
+
+async function clearanceOf (url: URL, request: ApiRequest, deps: ApiRequestDeps): Promise<Clearance> {
     if (request.allowedLocalOrigins.includes(url.origin)) return "allowed";
 
-    return await isLocalUrl(url, deps.resolve) ? "blocked" : null;
+    const address = await publicAddress(url, deps.resolve);
+
+    return address === null ? "blocked" : {address};
+}
+
+// Plain HTTP goes to the address that was checked, under the URL's name (the Host the server sees): DNS could give
+// fetch a local one. HTTPS needs none: a machine at another address can't show a certificate for the name.
+function pinnedClient (url: URL, clearance: Clearance, trip: Trip): Deno.HttpClient | undefined {
+    if (typeof clearance === "string" || url.protocol !== "http:" || url.hostname.replace(/^\[|\]$/g, "") === clearance.address) return undefined;
+
+    const client = trip.deps.clientTo(clearance.address, Number(url.port || 80));
+
+    if (client) trip.clients.push(client);
+
+    return client;
 }
 
 // Each address on the way is checked, so a public one can't redirect the request into the local network.
@@ -151,13 +177,13 @@ async function fetchFollowingRedirects (request: ApiRequest, trip: Trip): Promis
     let localOrigin: string | null = null;
 
     for (let redirects = 0; ; redirects++) {
-        const status = await localStatus(hop.url, request, trip.deps);
+        const clearance = await clearanceOf(hop.url, request, trip.deps);
 
-        if (status === "blocked") return {blockedOrigin: hop.url.origin};
+        if (clearance === "blocked") return {blockedOrigin: hop.url.origin};
 
-        if (status === "allowed") localOrigin = hop.url.origin;
+        if (clearance === "allowed") localOrigin = hop.url.origin;
 
-        const response = await fetchWithRetries(hop, headersFor(hop, request), trip);
+        const response = await fetchWithRetries({...hop, client: pinnedClient(hop.url, clearance, trip)}, headersFor(hop, request), trip);
         const next = nextHop(hop, response);
 
         if (!next) return {response, origin: hop.url.origin, localOrigin};
@@ -190,14 +216,8 @@ function httpErrorMessage (response: Response, text: string): string {
     return shown ? `${status}${advice}: ${shown}` : `${status}${advice}`;
 }
 
-/**
- * Sends the request and gives back its reply, parsed as `dataType` and written as JSON. A local address (this machine
- * or its network) is called only when its origin is among `allowedLocalOrigins`: otherwise the result names it
- * instead. A reply that came through an allowed local address names that address too. An error status throws with
- * the start of the reply, where APIs explain what went wrong; with `notFoundIsEmpty`, a 404 is an empty reply.
- */
-export async function sendApiRequest (request: ApiRequest, deps: ApiRequestDeps = DEFAULT_DEPS): Promise<ApiRequestResult> {
-    const reached = await fetchFollowingRedirects(request, {deps, deadline: AbortSignal.timeout(deps.timeouts.totalMs)});
+async function replyOf (request: ApiRequest, trip: Trip): Promise<ApiRequestResult> {
+    const reached = await fetchFollowingRedirects(request, trip);
 
     if ("blockedOrigin" in reached) return {payload: null, blockedOrigin: reached.blockedOrigin, localOrigin: null};
 
@@ -212,4 +232,20 @@ export async function sendApiRequest (request: ApiRequest, deps: ApiRequestDeps 
     if (!reached.response.ok) throw new Error(httpErrorMessage(reached.response, text));
 
     return {payload: JSON.stringify(parseReply(text, request.dataType)), blockedOrigin: null, localOrigin: reached.localOrigin};
+}
+
+/**
+ * Sends the request and gives back its reply, parsed as `dataType` and written as JSON. A local address (this machine
+ * or its network) is called only when its origin is among `allowedLocalOrigins`: otherwise the result names it
+ * instead. A reply that came through an allowed local address names that address too. An error status throws with
+ * the start of the reply, where APIs explain what went wrong; with `notFoundIsEmpty`, a 404 is an empty reply.
+ */
+export async function sendApiRequest (request: ApiRequest, deps: ApiRequestDeps = DEFAULT_DEPS): Promise<ApiRequestResult> {
+    const trip: Trip = {deps, deadline: AbortSignal.timeout(deps.timeouts.totalMs), clients: []};
+
+    try {
+        return await replyOf(request, trip);
+    } finally {
+        trip.clients.forEach(client => client.close());
+    }
 }

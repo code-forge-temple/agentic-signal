@@ -31,18 +31,19 @@ export async function resolveHostAddresses (host: string, lookup: DnsLookup = de
 }
 
 /**
- * Whether `url` leads to this machine or its network. An IP address is judged as it is, a name by every address DNS
- * gives for it. A name DNS doesn't know counts as local: fetch can still reach it through the hosts file, mDNS or a
- * network's own names. A name whose DNS answer changes between this check and the request slips through.
+ * The address to call `url` at, or null when it leads to this machine or its network. An IP address is judged as it
+ * is, a name by every address DNS gives for it, and called at the first, an IPv4 one when there is one: DNS can give
+ * fetch a local address when it looks the name up again (DNS rebinding). A name DNS doesn't know counts as local:
+ * fetch can still reach it through the hosts file, mDNS or a network's own names.
  */
-export async function isLocalUrl (url: URL, resolve: ResolveHost = resolveHostAddresses): Promise<boolean> {
+export async function publicAddress (url: URL, resolve: ResolveHost = resolveHostAddresses): Promise<string | null> {
     const host = url.hostname.replace(/^\[|\]$/g, "");
 
-    if (isIpAddress(host)) return isLocalIp(host);
+    if (isIpAddress(host)) return isLocalIp(host) ? null : host;
 
-    if (/(^|\.)localhost$/i.test(host)) return true;
+    if (/(^|\.)localhost$/i.test(host)) return null;
 
     const addresses = await resolve(host);
 
-    return addresses.length === 0 || addresses.some(isLocalIp);
+    return addresses.length === 0 || addresses.some(isLocalIp) ? null : addresses[0];
 }

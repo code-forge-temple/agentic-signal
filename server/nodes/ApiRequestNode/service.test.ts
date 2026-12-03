@@ -28,7 +28,8 @@ async function assertRejects (fn: () => Promise<unknown>, message: string): Prom
     throw new Error(`Expected a rejection containing "${message}", but it resolved`);
 }
 
-type Call = { url: string; method: string; headers: Record<string, string>; body?: string };
+// `via`: the address a pinned client sent the call to, whatever name the URL has.
+type Call = { url: string; method: string; headers: Record<string, string>; body?: string; via?: string };
 
 // The server never answers: the request waits until its signal aborts it, as fetch does.
 const NEVER_ANSWERS = "never answers";
@@ -37,12 +38,15 @@ const NEVER_ANSWERS = "never answers";
 function fakeServer (routes: Record<string, (() => Response | Promise<Response>)[] | typeof NEVER_ANSWERS>, timeouts = {answerMs: 30_000, totalMs: 300_000}) {
     const calls: Call[] = [];
     const waits: number[] = [];
+    const closed: string[] = [];
     const deps: ApiRequestDeps = {
         fetch: (input, init) => {
             const url = String(input);
             const answers = routes[url];
 
-            calls.push({url, method: init?.method ?? "GET", headers: Object.fromEntries(new Headers(init?.headers)), body: init?.body as string | undefined});
+            const via = (init.client as unknown as { pinnedTo?: string } | undefined)?.pinnedTo;
+
+            calls.push({url, method: init?.method ?? "GET", headers: Object.fromEntries(new Headers(init?.headers)), body: init?.body as string | undefined, via});
 
             if (!answers) return Promise.reject(new TypeError(`no route for ${url}`));
 
@@ -53,6 +57,7 @@ function fakeServer (routes: Record<string, (() => Response | Promise<Response>)
             return Promise.resolve(answer());
         },
         resolve: host => Promise.resolve(host.endsWith(".internal.example") ? ["10.0.0.7"] : ["93.184.216.34"]),
+        clientTo: (address, port) => ({pinnedTo: `${address}:${port}`, close: () => closed.push(`${address}:${port}`)}) as unknown as Deno.HttpClient,
         sleep: ms => {
             waits.push(ms);
 
@@ -61,7 +66,7 @@ function fakeServer (routes: Record<string, (() => Response | Promise<Response>)
         timeouts,
     };
 
-    return {deps, calls, waits};
+    return {deps, calls, waits, closed};
 }
 
 const json = (body: unknown, init: ResponseInit = {}) => () => new Response(JSON.stringify(body), init);
@@ -152,6 +157,52 @@ Deno.test("sendApiRequest: a reply that came through an allowed local address na
     const reply = await sendApiRequest(request({allowedLocalOrigins: ["http://192.168.1.1"]}), deps);
 
     assertEquals(reply, {payload: '{"ok":true}', blockedOrigin: null, localOrigin: "http://192.168.1.1"});
+});
+
+Deno.test("sendApiRequest: plain HTTP goes to the address the check found, under the URL's name, so DNS can't name a local one then", async () => {
+    const {deps, calls, closed} = fakeServer({"http://api.example.com/items": [json({ok: true})], "http://api.example.com:8080/items": [json({ok: true})]});
+
+    await sendApiRequest(request({url: "http://api.example.com/items"}), deps);
+    await sendApiRequest(request({url: "http://api.example.com:8080/items"}), deps);
+
+    assertEquals(calls.map(({url, via}) => [url, via]), [["http://api.example.com/items", "93.184.216.34:80"], ["http://api.example.com:8080/items", "93.184.216.34:8080"]]);
+    assertEquals(closed, ["93.184.216.34:80", "93.184.216.34:8080"]);
+});
+
+Deno.test("sendApiRequest: each hop of a redirect goes to the address checked for it", async () => {
+    const {deps, calls, closed} = fakeServer({
+        "http://api.example.com/items": [redirect(302, "http://cdn.example.net/items")],
+        "http://cdn.example.net/items": [json({ok: true})],
+    });
+
+    await sendApiRequest(request({url: "http://api.example.com/items"}), deps);
+
+    assertEquals(calls.map(call => call.via), ["93.184.216.34:80", "93.184.216.34:80"]);
+    assertEquals(closed.length, 2);
+});
+
+Deno.test("sendApiRequest: fetch looks the name up for HTTPS, an IP address, an allowed local address, or through a proxy", async () => {
+    const {deps, calls} = fakeServer({
+        "https://api.example.com/items": [json({})],
+        "http://93.184.216.34/items": [json({})],
+        "http://localhost:11434/api/tags": [json({})],
+        "http://api.example.com/items": [json({})],
+    });
+    const viaProxy = {...deps, clientTo: () => undefined};
+
+    await sendApiRequest(request(), deps);
+    await sendApiRequest(request({url: "http://93.184.216.34/items"}), deps);
+    await sendApiRequest(request({url: "http://localhost:11434/api/tags", allowedLocalOrigins: ["http://localhost:11434"]}), deps);
+    await sendApiRequest(request({url: "http://api.example.com/items"}), viaProxy);
+
+    assertEquals(calls.map(call => call.via ?? null), [null, null, null, null]);
+});
+
+Deno.test("sendApiRequest: the address's client is closed when the request fails too", async () => {
+    const {deps, closed} = fakeServer({"http://api.example.com/items": [json({error: "down"}, {status: 500})]});
+
+    await assertRejects(() => sendApiRequest(request({url: "http://api.example.com/items"}), deps), "HTTP 500");
+    assertEquals(closed, ["93.184.216.34:80"]);
 });
 
 Deno.test("sendApiRequest: a 303 goes on as a GET without the body, a 307 repeats the POST", async () => {

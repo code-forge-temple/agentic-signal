@@ -193,6 +193,10 @@ Ask the AI Buddy for a chart or a plot of numbers from the conversation, such as
 
 The AI Buddy writes the chart as a `chart` block of JSON, which the chat draws in its place. While the reply is still coming in, the block shows **Drawing chart…**. A block the chat can't read as a chart shows as code, under **Couldn't draw this chart**. Smaller models make this mistake more often.
 
+## Math
+
+Math written in LaTeX, the notation scientists use, shows as formulas in the chat and in the thinking fold: `$x^2$` or `\(x^2\)` within a line, `$$…$$` or `\[…\]` on lines of their own for a formula set apart. A dollar sign that can't start or end a formula, such as a price's in "from $5 to $10", stays as it is, and so does everything in code. A formula wider than the chat scrolls sideways.
+
 ## Message Buttons
 
 Next to each message:

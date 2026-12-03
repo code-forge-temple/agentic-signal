@@ -46,6 +46,7 @@ function MessageText ({message, isAssistant, renderImportButton, renderCodeBlock
         <MarkdownRenderer
             content={message.content}
             disableLoadingDelay
+            math
             codeBlockSuffix={isAssistant ? renderImportButton : undefined}
             codeBlockRenderer={isAssistant ? renderCodeBlock : undefined}
         />

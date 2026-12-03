@@ -11,6 +11,8 @@ import CircularProgress from "@mui/material/CircularProgress";
 import Box from "@mui/material/Box";
 import "./MarkdownRenderer.scss";
 import "./prismOneDark.scss";
+import {markdownWithMath} from "./mathText";
+import {useMathPlugins} from "./useMathPlugins";
 
 
 const LazySyntaxHighlighter = lazy(() =>
@@ -38,6 +40,8 @@ interface MarkdownRendererProps {
     disableLoadingDelay?: boolean;
     codeBlockSuffix?: (codeBlock: string) => ReactNode;
     codeBlockRenderer?: CodeBlockRenderer;
+    /** Draws LaTeX math ($…$, $$…$$, \( … \), \[ … \]) with KaTeX; a price's dollar sign stays text. */
+    math?: boolean;
 }
 
 const LoadingSpinner = () => (
@@ -54,13 +58,16 @@ const LoadingSpinner = () => (
 type LazyMarkdownContentProps = {
     content: string;
     disableLoadingDelay?: boolean;
+    math?: boolean;
 };
 
 const keepUrl = (url: string) => url;
 
 // Re-parses only when the text changes: the code-block callbacks reach the blocks through context instead.
-const LazyMarkdownContent = React.memo(({content, disableLoadingDelay}: LazyMarkdownContentProps) => {
+const LazyMarkdownContent = React.memo(({content, disableLoadingDelay, math}: LazyMarkdownContentProps) => {
     const [isReady, setIsReady] = useState(disableLoadingDelay ?? false);
+    const plugins = useMathPlugins(math);
+    const markdown = useMemo(() => (plugins ? markdownWithMath(content) : content), [content, plugins]);
 
     useEffect(() => {
         if (disableLoadingDelay) return;
@@ -80,8 +87,9 @@ const LazyMarkdownContent = React.memo(({content, disableLoadingDelay}: LazyMark
     return (
         <ReactMarkdown
             className="markdown-renderer"
-            children={content}
-            remarkPlugins={REMARK_PLUGINS}
+            children={markdown}
+            remarkPlugins={plugins?.MATH_REMARK_PLUGINS ?? REMARK_PLUGINS}
+            rehypePlugins={plugins?.MATH_REHYPE_PLUGINS}
             urlTransform={keepUrl}
             components={MARKDOWN_COMPONENTS}
         />
@@ -183,14 +191,14 @@ const MARKDOWN_COMPONENTS = {pre: PreBlock, code: CodeBlock, a: LinkRenderer};
 
 const REMARK_PLUGINS = [remarkGfm];
 
-export const MarkdownRenderer = React.memo(({content, style, disableLoadingDelay, codeBlockSuffix, codeBlockRenderer}: MarkdownRendererProps) => {
+export const MarkdownRenderer = React.memo(({content, style, disableLoadingDelay, codeBlockSuffix, codeBlockRenderer, math}: MarkdownRendererProps) => {
     const callbacks = useMemo(() => ({codeBlockSuffix, codeBlockRenderer}), [codeBlockSuffix, codeBlockRenderer]);
 
     return (
         <div style={style} className="markdown-renderer-container">
             <CodeBlockCallbacksContext.Provider value={callbacks}>
                 <Suspense fallback={<LoadingSpinner />}>
-                    <LazyMarkdownContent content={content} disableLoadingDelay={disableLoadingDelay} />
+                    <LazyMarkdownContent content={content} disableLoadingDelay={disableLoadingDelay} math={math} />
                 </Suspense>
             </CodeBlockCallbacksContext.Provider>
         </div>

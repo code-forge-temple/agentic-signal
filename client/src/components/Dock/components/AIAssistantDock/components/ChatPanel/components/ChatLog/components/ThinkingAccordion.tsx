@@ -62,7 +62,7 @@ export const ThinkingAccordion = ({thinking, isStreaming, label, defaultOpen = t
                     if (event.target === event.currentTarget && !open) setIsClosing(false);
                 }}
             >
-                {(open || isClosing) && <MarkdownRenderer content={thinking} disableLoadingDelay />}
+                {(open || isClosing) && <MarkdownRenderer content={thinking} disableLoadingDelay math />}
             </div>
         </div>
     );

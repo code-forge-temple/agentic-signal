@@ -60,6 +60,12 @@
     ol {
         margin: 0 0 0 40px;
     }
+
+    /* A formula wider than the box scrolls on its own: where the box clips (the AI Buddy chat), its end was cut off. */
+    .katex-display {
+        overflow-x: auto;
+        overflow-y: hidden;
+    }
 }
 
 .code-wrapper {

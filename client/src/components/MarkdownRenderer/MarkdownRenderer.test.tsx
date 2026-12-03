@@ -72,4 +72,29 @@ ${JSON.stringify(Array.from({length: 2000}, (_, id) => ({id, name: `item ${id}`}
         expect(screen.queryByText('drawn instead')).not.toBeNull();
         expect(container.querySelector('pre')).toBeNull();
     });
+
+    it('draws LaTeX math with KaTeX when asked, and leaves prices as text', async () => {
+        const {container} = render(<MarkdownRenderer content="From $5 to $10, as $x^2$ grows." disableLoadingDelay math />);
+
+        await waitFor(() => expect(container.querySelector('.katex')).not.toBeNull(), {timeout: 5000});
+        expect(container.querySelectorAll('.katex')).toHaveLength(1);
+        expect(container.textContent).toContain('From $5 to $10, as');
+    });
+
+    it('keeps link addresses whole with math on', async () => {
+        const content = '[Mercury](https://en.wikipedia.org/wiki/Mercury_\\(planet\\)) and https://example.com/?price=$5, as $x^2$ grows';
+        const {container} = render(<MarkdownRenderer content={content} disableLoadingDelay math />);
+
+        await waitFor(() => expect(container.querySelector('.katex')).not.toBeNull(), {timeout: 5000});
+        const addresses = [...container.querySelectorAll('a')].map(link => link.getAttribute('href'));
+
+        expect(addresses).toEqual(['https://en.wikipedia.org/wiki/Mercury_(planet)', 'https://example.com/?price=$5']);
+    });
+
+    it('leaves dollar signs as text without math', () => {
+        const {container} = render(<MarkdownRenderer content="as $x^2$ grows" disableLoadingDelay />);
+
+        expect(container.querySelector('.katex')).toBeNull();
+        expect(container.textContent).toContain('as $x^2$ grows');
+    });
 });

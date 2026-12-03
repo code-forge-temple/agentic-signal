@@ -10,6 +10,7 @@ import {errorMessage} from "../shared/utils.ts";
 import {jsonPostsOnly} from "./utils/jsonPostsOnly.ts";
 import {denyFraming} from "./utils/denyFraming.ts";
 import {APP_ORIGINS} from "./utils/appOrigins.ts";
+import {forAllowedHosts} from "./utils/allowedHosts.ts";
 import {BACKEND_PORT} from "../shared/constants.ts";
 import {webSocketManager} from "./ws/webSocketManager.ts";
 import {commandsListener} from "./commands/mod.ts";
@@ -85,7 +86,7 @@ webSocketManager.setYogaHandler(async (request) => await yoga.fetch(request));
 Deno.serve({
     hostname,
     port,
-    handler: (request) => webSocketManager.handleRequest(request),
+    handler: forAllowedHosts((request) => webSocketManager.handleRequest(request)),
     onListen: ({hostname, port}) => {
         console.log(`Deno server running on http://${hostname}:${port}`);
         console.log(`GraphQL HTTP: http://${hostname}:${port}/graphql`);

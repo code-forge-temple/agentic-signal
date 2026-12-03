@@ -1,0 +1,88 @@
+name: Desktop webview check
+
+# Whether the desktop app's page can reach its backend on each system. The system's webview gives the page its origin
+# (tauri://localhost on macOS and Linux, http://tauri.localhost on Windows) and checks CORS, so only a real webview can
+# tell. It starts the backend as it is, then runs .github/webview-check, which opens a page as the app does and reports
+# in the job's summary. Windows is the control: its address has always been allowed.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/webview-check/**'
+      - '.github/workflows/webview-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Two Ubuntu releases, as Linux users' WebKitGTK comes with their distribution.
+        os: [ubuntu-22.04, ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.6
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev xvfb
+
+      - name: Build the check
+        working-directory: .github/webview-check
+        run: cargo build --release --locked
+
+      - name: Generate the backend's files
+        run: |
+          bun install
+          (cd client && bun install)
+          bun run precompile
+
+      - name: Run the check against the backend
+        run: |
+          deno run --allow-ffi --allow-net --allow-read --allow-env --allow-write --allow-run --allow-sys server/main.ts > backend.log 2>&1 &
+
+          # Up once it answers a GraphQL POST. The first start also downloads its packages.
+          up=false
+          for attempt in $(seq 90); do
+            if curl -sf -o /dev/null -X POST -H 'Content-Type: application/json' --data '{"query":"{ __typename }"}' http://localhost:8000/graphql; then
+              up=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$up" != true ]; then
+            echo "The backend didn't start."
+            exit 1
+          fi
+
+          {
+            echo "### ${{ matrix.os }}"
+            if [ "$RUNNER_OS" = Linux ]; then echo "WebKitGTK $(pkg-config --modversion webkit2gtk-4.1)"; fi
+            if [ "$RUNNER_OS" = macOS ]; then echo "macOS $(sw_vers -productVersion)"; fi
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          check=.github/webview-check/target/release/webview-check
+          if [ "$RUNNER_OS" = Linux ]; then
+            WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a "$check"
+          else
+            "$check"
+          fi
+
+      - name: Backend log
+        if: always()
+        run: cat backend.log

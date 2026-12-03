@@ -1,0 +1,62 @@
+<!--
+/************************************************************************
+ *    Copyright (C) 2026 Code Forge Temple                              *
+ *    This file is part of agentic-signal project                       *
+ *    See the LICENSE file in the project root for license details.     *
+ ************************************************************************/
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <title>Webview check</title>
+</head>
+
+<body>
+    <script>
+        const params = new URLSearchParams(location.search);
+        const backend = params.get("backend");
+
+        // A JSON POST, as the app's graphqlRequest sends it: its content type makes the webview ask CORS first.
+        async function readReply (url, body) {
+            try {
+                const response = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+
+                return `read ${response.status} ${await response.text()}`;
+            } catch (error) {
+                return `refused (${error})`;
+            }
+        }
+
+        // A graphql-ws socket, as the app's subscriptions open one: the server's connection_ack shows it got through.
+        function openSocket () {
+            return new Promise(resolve => {
+                const socket = new WebSocket(backend.replace(/^http/, "ws"), "graphql-transport-ws");
+                const timer = setTimeout(() => resolve("no answer in 10 s"), 10000);
+                const done = result => {
+                    clearTimeout(timer);
+                    socket.close();
+                    resolve(result);
+                };
+
+                socket.onopen = () => socket.send(JSON.stringify({type: "connection_init"}));
+                socket.onmessage = event => done(`opened, the server said ${event.data}`);
+                socket.onclose = event => done(`closed before an answer (code ${event.code})`);
+            });
+        }
+
+        (async () => {
+            const report = {
+                origin: location.origin,
+                listener: await readReply(`http://127.0.0.1:${params.get("listener")}/`, {}),
+                graphql: await readReply(backend, {query: "{ __typename }"}),
+                socket: await openSocket(),
+            };
+
+            window.ipc.postMessage(JSON.stringify(report));
+        })();
+    </script>
+</body>
+
+</html>

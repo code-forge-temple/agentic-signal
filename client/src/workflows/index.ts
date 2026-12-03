@@ -5,12 +5,14 @@
  ************************************************************************/
 
 import biomedicalPapers from "./builtin/biomedical-papers.json";
+import compound from "./builtin/compound.json";
 import convert from "./builtin/convert.json";
 import cryptoAnalysis from "./builtin/crypto.json";
 import drug from "./builtin/drug.json";
 import holidays from "./builtin/holidays.json";
 import medicalAnalysis from "./builtin/medical-analysis.json";
 import papers from "./builtin/papers.json";
+import protein from "./builtin/protein.json";
 import research from "./builtin/research.json";
 import summarize from "./builtin/summarize.json";
 import trials from "./builtin/trials.json";
@@ -38,7 +40,7 @@ export type WorkflowFile = {
 
 /** Workflows that ship with the app, callable from the chat as /<command>. */
 export const BUILTIN_COMMAND_WORKFLOWS: CommandWorkflow[] = [
-    biomedicalPapers, convert, cryptoAnalysis, drug, holidays, medicalAnalysis, papers, research, summarize, trials, weather,
+    biomedicalPapers, compound, convert, cryptoAnalysis, drug, holidays, medicalAnalysis, papers, protein, research, summarize, trials, weather,
 ].flatMap((workflow) => {
     const found = findWorkflowCommand(workflow);
 

@@ -1,0 +1,134 @@
+{
+    "nodes": [
+        {
+            "id": "protein-request",
+            "type": "workflow-input",
+            "position": {
+                "x": 0,
+                "y": 110
+            },
+            "data": {
+                "command": "protein",
+                "description": "What a gene or protein does, where it works in the cell, the diseases linked to it and its 3D structure, e.g. \"what does TP53 do?\". Human unless you name another species. Data: UniProt."
+            }
+        },
+        {
+            "id": "gene",
+            "type": "llm-process",
+            "position": {
+                "x": 220,
+                "y": 110
+            },
+            "data": {
+                "model": "",
+                "prompt": "The input asks about a gene or protein. Reply with:\n- gene: its official gene symbol in the species asked about, if you know it (p53 is TP53; insulin is INS in human, Ins2 in mouse; haemoglobin beta is HBB in human, Hbb-b1 in mouse), otherwise the name exactly as written, even one you don't recognise or that looks made up, as the search tells whether it exists; NONE only if the input holds no name at all;\n- organism: the scientific name of the species the input names (Mus musculus for mouse, Danio rerio for zebrafish, Escherichia coli), otherwise an empty string.",
+                "format": {
+                    "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"gene\": {\n            \"type\": \"string\"\n        },\n        \"organism\": {\n            \"type\": \"string\"\n        }\n    },\n    \"required\": [\n        \"gene\",\n        \"organism\"\n    ],\n    \"additionalProperties\": false\n}"
+                },
+                "maxFeedbackLoops": 0,
+                "maxToolRetries": 3,
+                "think": false
+            }
+        },
+        {
+            "id": "protein-url",
+            "type": "json-reformatter",
+            "position": {
+                "x": 440,
+                "y": 110
+            },
+            "data": {
+                "jsonataExpression": "/* UniProt's reviewed entries for the gene symbol or protein name, human unless another species is named: no key\n   needed. \"search\" goes on to the report, which picks the entry whose gene symbol is the one asked for. */\n(\n    /* Without quotes, which a model may copy from the question: the report matches the names as they are. */\n    $term := $trim($replace(gene, \"\\\"\", \"\"));\n    ($term = \"\" or $uppercase($term) = \"NONE\") ? $error(\"Name a gene or protein to look up, e.g. TP53.\");\n    $species := organism ? $trim($replace(organism, \"\\\"\", \"\")) : \"\";\n    $quoted := \"\\\"\" & $term & \"\\\"\";\n    $query := \"(gene_exact:\" & $quoted & \" OR protein_name:\" & $quoted & \") AND reviewed:true AND \"\n        & ($species = \"\" ? \"organism_id:9606\" : \"organism_name:\\\"\" & $species & \"\\\"\");\n    {\n        \"url\": \"https://rest.uniprot.org/uniprotkb/search?format=json&size=5&query=\" & $encodeUrlComponent($query)\n            & \"&fields=\" & $encodeUrlComponent(\"accession,protein_name,gene_names,organism_name,length,cc_function,cc_subcellular_location,cc_disease,xref_alphafolddb,xref_pdb\"),\n        \"dataType\": \"json\",\n        \"search\": {\"term\": $term, \"organism\": $species}\n    }\n)"
+            }
+        },
+        {
+            "id": "protein",
+            "type": "api-request",
+            "position": {
+                "x": 640,
+                "y": 0
+            },
+            "data": {
+                "url": "",
+                "method": "GET",
+                "headers": {},
+                "body": "",
+                "dataType": "json",
+                "dataProvidedByUpstream": true
+            }
+        },
+        {
+            "id": "search-and-protein",
+            "type": "async-data-aggregator",
+            "position": {
+                "x": 920,
+                "y": 110
+            },
+            "data": {}
+        },
+        {
+            "id": "protein-report",
+            "type": "json-reformatter",
+            "position": {
+                "x": 1120,
+                "y": 110
+            },
+            "data": {
+                "jsonataExpression": "/* The entry as Markdown: the one whose gene symbol (or another name of the gene) is the one asked for, else UniProt's\n   best match, with the others named. The chat's AI Buddy answers the question from it. */\n(\n    $cut := function($text, $max) {$length($text) > $max ? $substring($text, 0, $max) & \"…\" : $text};\n    $search := $[$exists(url)][0].search;\n    /* Only the species asked for: UniProt matches it anywhere in an organism's names, so \"mouse\" also finds\n       mouse-ear cress and the mouse-eared bat. */\n    $species := $lowercase($search.organism);\n    $ofSpecies := function($found) {\n        $species = \"\" or $lowercase($found.organism.commonName) = $species\n            or $substring($lowercase($found.organism.scientificName), 0, $length($species)) = $species\n    };\n    $results := $filter($[$exists(results)][0].results, $ofSpecies);\n    $uncited := function($text) {$trim($replace($string($text), /\\s*\\((PubMed|PMC|By similarity)[^\\)]*\\)/, \"\"))};\n    $page := function($entry) {\"https://www.uniprot.org/uniprotkb/\" & $entry.primaryAccession & \"/entry\"};\n    $title := function($entry) {\n        $entry.proteinDescription.recommendedName.fullName.value & ($entry.genes ? \" (\" & $entry.genes[0].geneName.value & \")\" : \"\")\n    };\n    $where := $search.organism = \"\" ? \"human\" : $search.organism;\n    $exact := $results[$uppercase($search.term) in $map([genes.geneName.value, genes.synonyms.value], $uppercase)][0];\n    $entry := $exact ? $exact : $results[0];\n    $count($results) = 0\n        ? \"UniProt has no reviewed entry for \\u0060\" & $search.term & \"\\u0060 in \" & $where & \".\"\n        : (\n            $id := $entry.primaryAccession;\n            $function := $join($entry.comments[commentType = \"FUNCTION\"].texts.value, \" \");\n            $locations := $distinct($entry.comments[commentType = \"SUBCELLULAR LOCATION\"].subcellularLocations.location.value);\n            $diseases := $entry.comments[commentType = \"DISEASE\" and $exists(disease)].disease;\n            $structures := $count($entry.uniProtKBCrossReferences[database = \"PDB\"]);\n            $predicted := $exists($entry.uniProtKBCrossReferences[database = \"AlphaFoldDB\"]);\n            $others := $results[primaryAccession != $id];\n            $join([\n                \"## \" & $title($entry),\n                $join([\n                    $entry.organism.scientificName & ($entry.organism.commonName ? \" (\" & $entry.organism.commonName & \")\" : \"\"),\n                    $string($entry.sequence.length) & \" amino acids\",\n                    \"[UniProt \" & $id & \"](\" & $page($entry) & \")\"\n                ], \" · \"),\n                $exact ? \"\" : \"No gene in \" & $where & \" goes by \\u0060\" & $search.term & \"\\u0060: this is UniProt's closest match by name.\",\n                $function ? \"### Function\\n\\n\" & $cut($uncited($function), 1200) : \"\",\n                $count($locations) > 0 ? \"### Where in the cell\\n\\n\" & $join($locations, \"; \") : \"\",\n                $count($diseases) > 0\n                    ? \"### Linked diseases\\n\\n\" & $join($map($diseases[[0..9]], function($disease) {\n                        \"- **\" & $disease.diseaseId & ($disease.acronym ? \" (\" & $disease.acronym & \")\" : \"\") & \"**: \" & $cut($uncited($disease.description), 300)\n                    }), \"\\n\") & ($count($diseases) > 10 ? \"\\n- and \" & $string($count($diseases) - 10) & \" more on UniProt\" : \"\")\n                    : \"\",\n                \"### 3D structure\\n\\n\" & (\n                    $predicted or $structures > 0\n                        ? $join([\n                            $predicted ? \"[Predicted structure in AlphaFold DB](https://alphafold.ebi.ac.uk/entry/\" & $id & \")\" : \"\",\n                            $structures > 0 ? \"[\" & $string($structures) & ($structures = 1 ? \" measured structure\" : \" measured structures\") & \" in the PDB](https://www.ebi.ac.uk/pdbe/pdbe-kb/proteins/\" & $id & \")\" : \"\"\n                        ][$ != \"\"], \" · \")\n                        : \"Neither AlphaFold DB nor the PDB has a structure of it.\"\n                ),\n                $exact or $count($others) = 0 ? \"\" : \"Other matches: \" & $join($map($others, function($other) {\"[\" & $title($other) & \"](\" & $page($other) & \")\"}), \", \"),\n                \"Data: UniProt (CC BY 4.0), uniprot.org, with structures from AlphaFold DB and the PDB.\"\n            ][$ != \"\"], \"\\n\\n\")\n        )\n)"
+            }
+        },
+        {
+            "id": "reply",
+            "type": "workflow-output",
+            "position": {
+                "x": 1320,
+                "y": 110
+            },
+            "data": {}
+        }
+    ],
+    "edges": [
+        {
+            "source": "protein-request",
+            "target": "gene",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "gene",
+            "target": "protein-url",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "protein-url",
+            "target": "protein",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "protein-url",
+            "target": "search-and-protein",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "protein",
+            "target": "search-and-protein",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "search-and-protein",
+            "target": "protein-report",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "protein-report",
+            "target": "reply",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        }
+    ]
+}

@@ -105,6 +105,8 @@ These come with `Agentic Signal` and need no API keys:
     | `/biomedical-papers` | Papers in biology and medicine on a topic, e.g. "latest evidence on semaglutide and heart failure": the 8 most relevant (or the newest, if you ask), each with its abstract and a link. Data: Europe PMC, which includes PubMed and life-science preprints. |
     | `/trials` | Clinical trials for a condition, e.g. "recruiting asthma trials in Germany" or "phase 3 Alzheimer's": the first 10, with their phase, status, countries and sponsor, each linked to its page. Data: ClinicalTrials.gov. |
     | `/drug` | What a medicine's US label says (uses, warnings, dosage, interactions) and its most reported side effects, e.g. "warnings for ibuprofen". For a medicine without a US label, only the side effects reported with it, if any. Data: openFDA. Not medical advice. |
+    | `/protein` | What a gene or protein does, e.g. "what does TP53 do?": its function, where it works in the cell, the diseases linked to it, and links to its 3D structure in AlphaFold DB and the PDB. Human unless you name another species. Data: UniProt. |
+    | `/compound` | A chemical compound, e.g. "caffeine" or "what is the formula of aspirin?": a short description, its formula, weight, structure (SMILES), chemical name and other properties. Data: PubChem. |
     | `/medical-analysis` | Read a medical image (an X-ray, say) or a lab report you attach, e.g. "/medical-analysis does @attached-files show any issues?", with MedGemma. It runs on `medgemma1.5:4b`: pull it in **Settings → Ollama** first. For education only, not medical advice. See [About /medical-analysis](#about-medical-analysis). |
 
 </div>

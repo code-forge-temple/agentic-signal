@@ -1,0 +1,181 @@
+{
+    "nodes": [
+        {
+            "id": "compound-request",
+            "type": "workflow-input",
+            "position": {
+                "x": 0,
+                "y": 110
+            },
+            "data": {
+                "command": "compound",
+                "description": "A chemical compound's formula, weight, structure (SMILES), full chemical name and properties, with a short description, e.g. \"caffeine\" or \"what is the formula of aspirin?\". Data: PubChem."
+            }
+        },
+        {
+            "id": "compound",
+            "type": "llm-process",
+            "position": {
+                "x": 220,
+                "y": 110
+            },
+            "data": {
+                "model": "",
+                "prompt": "The input asks about a chemical compound. Reply with name: the compound's name in English (aspirin, caffeine, ethanol), or its CAS number as written (58-08-2). For a formula, the name of the compound best known by it (C8H10N4O2: caffeine), or the formula as written when none comes to mind. A name you don't recognise, even one that looks made up, is copied exactly as written: the search tells whether it exists. NONE only if the input holds no name at all.",
+                "format": {
+                    "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"name\": {\n            \"type\": \"string\"\n        }\n    },\n    \"required\": [\n        \"name\"\n    ],\n    \"additionalProperties\": false\n}"
+                },
+                "maxFeedbackLoops": 0,
+                "maxToolRetries": 3,
+                "think": false
+            }
+        },
+        {
+            "id": "properties-url",
+            "type": "json-reformatter",
+            "position": {
+                "x": 440,
+                "y": 0
+            },
+            "data": {
+                "jsonataExpression": "/* PubChem's properties of the compound with this name: no key needed. */\n(\n    /* Without quotes, which a model may copy from the question: PubChem knows no name in quotes. */\n    $name := $trim($replace(name, \"\\\"\", \"\"));\n    ($name = \"\" or $uppercase($name) = \"NONE\") ? $error(\"Name a chemical compound to look up, e.g. caffeine.\");\n    {\n        \"url\": \"https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/\" & $encodeUrlComponent($name)\n            & \"/property/MolecularFormula,MolecularWeight,IUPACName,SMILES,InChIKey,XLogP,HBondDonorCount,HBondAcceptorCount,TPSA/JSON\",\n        \"dataType\": \"json\"\n    }\n)"
+            }
+        },
+        {
+            "id": "description-url",
+            "type": "json-reformatter",
+            "position": {
+                "x": 440,
+                "y": 220
+            },
+            "data": {
+                "jsonataExpression": "/* PubChem's descriptions of the compound, each from the source that wrote it: no key needed. */\n(\n    /* Without quotes, which a model may copy from the question: PubChem knows no name in quotes. */\n    $name := $trim($replace(name, \"\\\"\", \"\"));\n    ($name = \"\" or $uppercase($name) = \"NONE\") ? $error(\"Name a chemical compound to look up, e.g. caffeine.\");\n    {\"url\": \"https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/\" & $encodeUrlComponent($name) & \"/description/JSON\", \"dataType\": \"json\"}\n)"
+            }
+        },
+        {
+            "id": "properties",
+            "type": "api-request",
+            "position": {
+                "x": 640,
+                "y": 0
+            },
+            "data": {
+                "url": "",
+                "method": "GET",
+                "headers": {},
+                "body": "",
+                "dataType": "json",
+                "dataProvidedByUpstream": true,
+                "notFoundIsEmpty": true
+            }
+        },
+        {
+            "id": "description",
+            "type": "api-request",
+            "position": {
+                "x": 640,
+                "y": 220
+            },
+            "data": {
+                "url": "",
+                "method": "GET",
+                "headers": {},
+                "body": "",
+                "dataType": "json",
+                "dataProvidedByUpstream": true,
+                "notFoundIsEmpty": true
+            }
+        },
+        {
+            "id": "properties-and-description",
+            "type": "async-data-aggregator",
+            "position": {
+                "x": 920,
+                "y": 110
+            },
+            "data": {}
+        },
+        {
+            "id": "compound-report",
+            "type": "json-reformatter",
+            "position": {
+                "x": 1120,
+                "y": 110
+            },
+            "data": {
+                "jsonataExpression": "/* The compound as Markdown: what it is, then its properties. The chat's AI Buddy answers the question from it. The\n   model's answer comes too, to name the compound when PubChem doesn't know it (both replies are then null). */\n(\n    $plain := function($text) {$trim($replace($replace($replace($string($text), /<\\/?(i|b|u|em|strong|sub|sup|span|sc|a)(\\s[^>]*)?>/i, \"\"), /<[^>]+>/, \" \"), /\\s+/, \" \"))};\n    $cut := function($text, $max) {$length($text) > $max ? $substring($text, 0, $max) & \"…\" : $text};\n    $asked := $trim($replace($[$exists(name)][0].name, \"\\\"\", \"\"));\n    $matches := $[$exists(PropertyTable)][0].PropertyTable.Properties;\n    $compound := $matches[0];\n    $information := $[$exists(InformationList)][0].InformationList.Information[CID = $compound.CID];\n    $name := $information[$exists(Title)][0].Title;\n    /* ChEBI's description says what the compound is, so it goes first. */\n    $descriptions := $sort($information[$exists(Description)], function($a, $b) {$b.DescriptionSourceName = \"ChEBI\" and $a.DescriptionSourceName != \"ChEBI\"});\n    $row := function($label, $value) {$exists($value) ? \"| \" & $label & \" | \" & $replace($string($value), \"|\", \"/\") & \" |\" : \"\"};\n    $code := function($value) {$value ? \"\\u0060\" & $value & \"\\u0060\"};\n    $exists($compound) ? $join([\n        \"## \" & ($name ? $name : $compound.IUPACName),\n        \"PubChem CID \" & $string($compound.CID) & \" · [PubChem page](https://pubchem.ncbi.nlm.nih.gov/compound/\" & $string($compound.CID) & \")\"\n            & ($count($matches) > 1 ? \" · \" & $string($count($matches)) & \" compounds go by this name; this is the first.\" : \"\"),\n        $map($descriptions[[0..1]], function($text) {$cut($plain($text.Description), 700) & \" (\" & $text.DescriptionSourceName & \")\"}),\n        \"| Property | Value |\\n|---|---|\\n\" & $join([\n            $row(\"Formula\", $compound.MolecularFormula),\n            $row(\"Molecular weight\", $compound.MolecularWeight ? $compound.MolecularWeight & \" g/mol\"),\n            $row(\"Chemical name (IUPAC)\", $compound.IUPACName),\n            $row(\"SMILES\", $code($compound.SMILES)),\n            $row(\"InChIKey\", $code($compound.InChIKey)),\n            $row(\"XLogP (above 0: dissolves better in fat than in water)\", $compound.XLogP),\n            $row(\"Hydrogen-bond donors / acceptors\", $exists($compound.HBondDonorCount) ? $string($compound.HBondDonorCount) & \" / \" & $string($compound.HBondAcceptorCount)),\n            $row(\"Polar surface area\", $exists($compound.TPSA) ? $string($compound.TPSA) & \" Å²\")\n        ][$ != \"\"], \"\\n\"),\n        \"Data: PubChem (US National Library of Medicine), pubchem.ncbi.nlm.nih.gov.\"\n    ][$ != \"\"], \"\\n\\n\")\n    : \"PubChem knows no compound named \\u0060\" & $asked & \"\\u0060: check the spelling, or try another name or its CAS number.\"\n)"
+            }
+        },
+        {
+            "id": "reply",
+            "type": "workflow-output",
+            "position": {
+                "x": 1320,
+                "y": 110
+            },
+            "data": {}
+        }
+    ],
+    "edges": [
+        {
+            "source": "compound-request",
+            "target": "compound",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "compound",
+            "target": "properties-url",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "compound",
+            "target": "description-url",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "properties-url",
+            "target": "properties",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "description-url",
+            "target": "description",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "properties",
+            "target": "properties-and-description",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "description",
+            "target": "properties-and-description",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "compound",
+            "target": "properties-and-description",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "properties-and-description",
+            "target": "compound-report",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "compound-report",
+            "target": "reply",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        }
+    ]
+}

@@ -11,18 +11,20 @@ import {DEFAULT_EDGE_TYPE} from '../../../../edges';
 import {toolRegistry} from '../../../../nodes/ToolNode/tools/toolRegistry.gen';
 import {nodeRegistry} from '../../../../nodes/nodeRegistry.gen';
 import biomedicalPapers from '../../../../../workflows/builtin/biomedical-papers.json';
+import compound from '../../../../../workflows/builtin/compound.json';
 import convert from '../../../../../workflows/builtin/convert.json';
 import cryptoAnalysis from '../../../../../workflows/builtin/crypto.json';
 import drug from '../../../../../workflows/builtin/drug.json';
 import holidays from '../../../../../workflows/builtin/holidays.json';
 import papers from '../../../../../workflows/builtin/papers.json';
+import protein from '../../../../../workflows/builtin/protein.json';
 import research from '../../../../../workflows/builtin/research.json';
 import summarize from '../../../../../workflows/builtin/summarize.json';
 import trials from '../../../../../workflows/builtin/trials.json';
 import weather from '../../../../../workflows/builtin/weather.json';
 
 
-const BUILTINS = {biomedicalPapers, convert, cryptoAnalysis, drug, holidays, papers, research, summarize, trials, weather};
+const BUILTINS = {biomedicalPapers, compound, convert, cryptoAnalysis, drug, holidays, papers, protein, research, summarize, trials, weather};
 
 type RawNode = {id: string; type: string; position?: {x?: number; y?: number}; data: Record<string, unknown>};
 

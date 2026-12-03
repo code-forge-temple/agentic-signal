@@ -62,7 +62,9 @@ const savedFile = (name: string, command: string, description = '') => ({
 });
 
 describe('commandWorkflowsFrom', () => {
-    const WITH_ECHO = ['biomedical-papers', 'convert', 'crypto', 'drug', 'echo', 'holidays', 'medical-analysis', 'papers', 'research', 'summarize', 'trials', 'weather'];
+    const WITH_ECHO = [
+        'biomedical-papers', 'compound', 'convert', 'crypto', 'drug', 'echo', 'holidays', 'medical-analysis', 'papers', 'protein', 'research', 'summarize', 'trials', 'weather',
+    ];
 
     it('adds saved workflows to the built-ins, sorted by command', () => {
         const commands = commandWorkflowsFrom([savedFile('Echo.json', 'echo', 'Shouts back')]);

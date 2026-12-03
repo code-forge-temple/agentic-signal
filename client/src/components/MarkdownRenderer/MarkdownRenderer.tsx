@@ -187,7 +187,13 @@ const PreBlock = React.memo(({children}: ComponentPropsWithoutRef<"pre"> & Extra
     <div><InCodeBlockContext.Provider value={true}>{children}</InCodeBlockContext.Provider></div>
 ));
 
-const MARKDOWN_COMPONENTS = {pre: PreBlock, code: CodeBlock, a: LinkRenderer};
+// A table wider than the text scrolls sideways in a box of its own: in a narrow column (the AI Buddy chat) it was
+// squeezed until its columns were a few letters wide.
+const TableBlock = React.memo(({children}: ComponentPropsWithoutRef<"table"> & ExtraProps) => (
+    <div className="markdown-table"><table>{children}</table></div>
+));
+
+const MARKDOWN_COMPONENTS = {pre: PreBlock, code: CodeBlock, a: LinkRenderer, table: TableBlock};
 
 const REMARK_PLUGINS = [remarkGfm];
 

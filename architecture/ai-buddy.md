@@ -15,7 +15,7 @@ Back to the [overview](../ARCHITECTURE.md). User-facing docs: `docs/docs/getting
 | `.../ChatInput/` | The message box, with suggestions for the `@` keywords and the `/` commands (and their descriptions), the paperclip, and the attached files above it (`AttachedFilesBar`). |
 | `.../AttachmentChips/`, `.../AttachmentPreviewDialog/` | Files as chips, above the message box and in the messages that sent them; a file opened from its chip: an image full size, a text file through Data Source's own `FilePreview`, any other file's type and size. |
 | `hooks/useAiLayerRun.ts` | Loads a command's workflow onto the AI Buddy layer and runs it through the `CommandRouter` ([commands.md](commands.md#calls-from-the-chat)). |
-| `hooks/usePanelDock.ts`, `utils/panelDock.ts` | Dragging and docking the panel ([Docking](#docking)). |
+| `hooks/usePanelDock.ts`, `hooks/usePanelResize.ts`, `utils/panelDock.ts` | Dragging, resizing and docking the panel ([Docking](#docking)). |
 | `hooks/useChatAttachments.ts` | The attached files: added by the paperclip, a paste or a drop on the panel (`useFileDrop.ts`), kept until removed; the ⚠ when the model can't read images; the image shown full size. |
 | `utils/` | Model settings and context-window math (`llmSettings.ts`, `modelContext.ts`), the command prompt, suggestion parsing, a command's results and what a message does (`chatCommands.ts`), charts in results and replies and their prompt (`chatCharts.ts`), changes to the chat's entries (`chatEntries.ts`), attached files in messages and command inputs (`chatAttachments.ts`), the messages the model is sent (`modelMessages.ts`), finding a workflow in a reply (`workflowJson.ts`), the model-switch line (`modelSwitch.ts`). |
 
@@ -23,7 +23,7 @@ The selected model and the per-model settings live in the global store, persiste
 
 ## Docking
 
-The panel floats (500px wide, under its toolbar button at first) or docks in a full-height column at the window's left or right edge.
+The panel floats (under its toolbar button at first) or docks in a full-height column at the window's left or right edge. It's 500px wide until the user widens it.
 
 - **Out of the toolbar.** The panel is `position: fixed`, and the toolbar (`.dock`) is centred with a transform, which would place a fixed child from the toolbar's corner. So `ChatPanel` portals it into `document.body`; its left and top are window coordinates. Its z-index (31) is just above the toolbar's (30), below the version tag, dialogs and snackbars.
 - **Dragging** is `hooks/useDraggable.ts` (writes left/top straight to the DOM while the pointer moves): a start threshold, move and drop callbacks, `moveTo`. `usePanelDock` builds on it:
@@ -31,11 +31,12 @@ The panel floats (500px wide, under its toolbar button at first) or docks in a f
   - a docked panel comes off its edge once dragged `UNDOCK_THRESHOLD_PX` (8), so a click doesn't undock it;
   - a floating drop is pulled back so the header stays inside the window (`keepInWindow`), and so is a floating panel on a window resize.
 - **The side** is persisted as `globalData.aiBuddyDockSide` (`"left"` / `"right"`, removed when floating), so reopening, and a restart, dock it again. Clear App Data removes it.
-- **Narrow windows.** `canDock` needs `PANEL_WIDTH_PX + MIN_CANVAS_WIDTH_PX` (1,100px). In a narrower window the saved side stays, but the panel floats (where it last floated, or under its button) until the window is wide enough.
+- **Resizing** is `hooks/usePanelResize.ts`, on a 6px `.chat-panel-resize` strip at the free edge (`resizeEdge`: the right one, or the left when docked right). While the pointer moves it writes the width straight to the DOM, with a right-docked panel's left and a docked panel's column variables, so the canvas follows; the drop saves `globalData.aiBuddyWidth`, and a double-click removes it. `panelWidthIn` reads it within the limits: at least `MIN_PANEL_WIDTH_PX`, the default 500px (under about 470px the header cuts its title off with a long model name), at most `maxPanelWidth`, the window less `MIN_CANVAS_WIDTH_PX`. So a widened panel narrows in a smaller window, and widens again with it. The log keeps a 6px margin on that side, so its scrollbar isn't under the strip.
+- **Narrow windows.** `canDock` needs the panel's width plus `MIN_CANVAS_WIDTH_PX`; as the width narrows with the window down to 500px, that's 1,100px. In a narrower window the saved side stays, but the panel floats (where it last floated, or under its button) until the window is wide enough.
 - **No minimize when docked.** `ChatHeader` gets no `onMinimize`; docking expands a minimized panel, and a panel the window lets dock again shows whole.
-- **The column.** While the panel is open and docked, `usePanelDock` sets `--ai-buddy-column-left` / `--ai-buddy-column-right` on the page's root (`AI_BUDDY_COLUMN_VARIABLES`; 500px on the docked side, 0 on the other; removed on close). Everything else keeps out of it with CSS ([client.md](client.md#the-app-shell)): the workspace (canvas, toolbar, layer switcher, version tag), `BaseDialog`'s root (dialogs centre on the canvas and maximize to it), and the bottom-left snackbars. React Flow keeps its viewport when its container narrows, so docking left moves the nodes right with the canvas's left edge.
+- **The column.** While the panel is open and docked, `usePanelDock` sets `--ai-buddy-column-left` / `--ai-buddy-column-right` on the page's root (`AI_BUDDY_COLUMN_VARIABLES`; the panel's width on the docked side, 0 on the other; removed on close). Everything else keeps out of it with CSS ([client.md](client.md#the-app-shell)): the workspace (canvas, toolbar, layer switcher, version tag), `BaseDialog`'s root (dialogs centre on the canvas and maximize to it), and the bottom-left snackbars. React Flow keeps its viewport when its container narrows, so docking left moves the nodes right with the canvas's left edge.
 
-The pure parts (`dockSideAt`, `dockInsets`, `canDock`, `dockedPosition`, `keepInWindow`, `parseDockSide`) are tested in `utils/panelDock.test.ts`.
+The pure parts (`dockSideAt`, `dockInsets`, `canDock`, `dockedPosition`, `keepInWindow`, `parseDockSide`, `maxPanelWidth`, `panelWidthIn`, `resizeEdge`, `resizedWidth`) are tested in `utils/panelDock.test.ts`.
 
 ## The System Prompt
 

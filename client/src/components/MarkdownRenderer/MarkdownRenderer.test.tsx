@@ -91,6 +91,12 @@ ${JSON.stringify(Array.from({length: 2000}, (_, id) => ({id, name: `item ${id}`}
         expect(addresses).toEqual(['https://en.wikipedia.org/wiki/Mercury_(planet)', 'https://example.com/?price=$5']);
     });
 
+    it('puts a table in a box of its own, which scrolls sideways when the table is wider', () => {
+        const {container} = render(<MarkdownRenderer content={'| Trial | Phase |\n|---|---|\n| A study | NA |'} disableLoadingDelay />);
+
+        expect(container.querySelector('.markdown-table > table td')?.textContent).toBe('A study');
+    });
+
     it('leaves dollar signs as text without math', () => {
         const {container} = render(<MarkdownRenderer content="as $x^2$ grows" disableLoadingDelay />);
 

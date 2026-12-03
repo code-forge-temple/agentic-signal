@@ -19,10 +19,14 @@
         width: 100%;
     }
 
+    .markdown-table {
+        overflow-x: auto;
+        margin: 8px 0;
+    }
+
     table {
         border-collapse: collapse;
         width: 100%;
-        margin: 8px 0;
         overflow: hidden;
         border-radius: 4px;
         border: 1px solid rgba(255, 255, 255, 0.12);
@@ -44,6 +48,14 @@
         padding: 4px 8px;
         border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         color: rgba(255, 255, 255, 0.8);
+    }
+
+    /* Words, dates and IDs stay whole even where the text around may break anywhere (the AI Buddy chat, for long
+       links): otherwise the table shrinks its columns to a letter or two. */
+    th,
+    td {
+        word-break: normal;
+        overflow-wrap: normal;
     }
 
     tr:last-child td {

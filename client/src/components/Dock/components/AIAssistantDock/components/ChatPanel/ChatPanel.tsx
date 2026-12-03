@@ -31,6 +31,7 @@ import {useChatConversation} from '../../hooks/useChatConversation';
 import {useChatCommand} from '../../hooks/useChatCommand';
 import {useChatAttachments} from '../../hooks/useChatAttachments';
 import {AttachmentPreviewDialog} from './components/AttachmentPreviewDialog/AttachmentPreviewDialog';
+import {PanelResizeEdge} from './components/PanelResizeEdge/PanelResizeEdge';
 import {usePanelDock} from '../../hooks/usePanelDock';
 import {DockSide} from '../../utils/panelDock';
 
@@ -71,9 +72,7 @@ export const ChatPanel = ({anchorRef, onClose, onLoadWorkflow, getWorkflowJson}:
     const minimumContext = useMemo(() => minimumContextWindow(buildSystemPrompt() + chatChartsPrompt()), []);
     const chatCommands = useMemo(() => commandWorkflows.map(w => ({value: `/${w.command}`, description: w.description})), [commandWorkflows]);
 
-    const warn = useCallback((warning: string) => {
-        enqueueSnackbar(warning, {variant: 'warning'});
-    }, [enqueueSnackbar]);
+    const warn = useCallback((warning: string) => enqueueSnackbar(warning, {variant: 'warning'}), [enqueueSnackbar]);
 
     const respond = useCallback(async (entries: ChatEntry[]) => {
         setMessages(entries);
@@ -183,10 +182,11 @@ export const ChatPanel = ({anchorRef, onClose, onLoadWorkflow, getWorkflowJson}:
     return (
         <>
             {createPortal(<>
-                {dock.previewSide && <div className={`chat-panel-dock-preview ${dock.previewSide}`} />}
+                {dock.previewSide && <div className={`chat-panel-dock-preview ${dock.previewSide}`} style={{width: dock.width}} />}
                 <div
                     ref={dock.ref}
                     className={panelClassName({minimized, filesOver: files.drop.isOver, dockedSide: dock.dockedSide})}
+                    style={{width: dock.width}}
                     onMouseDown={dock.onMouseDown}
                     {...files.drop.dropHandlers}
                 >
@@ -236,6 +236,8 @@ export const ChatPanel = ({anchorRef, onClose, onLoadWorkflow, getWorkflowJson}:
                             attachments={files.input}
                         />
                     )}
+
+                    <PanelResizeEdge panelRef={dock.ref} dockedSide={dock.dockedSide} />
                 </div>
             </>, document.body)}
 

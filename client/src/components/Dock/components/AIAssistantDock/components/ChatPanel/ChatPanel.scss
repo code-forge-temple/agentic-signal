@@ -1,10 +1,9 @@
-/* PANEL_WIDTH_PX in utils/panelDock.ts. */
-$panel-width: 500px;
 $highlight-color: #E91E63;
+$resize-edge-width: 6px;
 
+/* Width, left and top come from usePanelDock. */
 .chat-panel {
     position: fixed;
-    width: $panel-width;
     box-sizing: border-box;
     height: calc(100vh - 80px);
     max-height: calc(100vh - 100px);
@@ -23,7 +22,6 @@ $highlight-color: #E91E63;
         max-height: none;
     }
 
-    /* Left and top come from usePanelDock. */
     &.docked {
         height: 100vh;
         max-height: none;
@@ -58,6 +56,40 @@ $highlight-color: #E91E63;
         pointer-events: none;
         z-index: 2;
     }
+
+    /* Room for the resize edge on the right, so the log's scrollbar isn't under it. */
+    &:not(.docked-right) .chat-log-area {
+        margin-right: $resize-edge-width;
+    }
+}
+
+.chat-panel-resize {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: $resize-edge-width;
+    z-index: 3;
+    cursor: ew-resize;
+    transition: background 0.15s ease;
+
+    &.left {
+        left: 0;
+    }
+
+    &.right {
+        right: 0;
+    }
+
+    &:hover,
+    .ai-buddy-resizing & {
+        background: rgba(144, 202, 249, 0.5);
+    }
+}
+
+/* While the edge is dragged, wherever the pointer goes. */
+.ai-buddy-resizing,
+.ai-buddy-resizing * {
+    cursor: ew-resize !important;
 }
 
 .chat-panel {
@@ -73,7 +105,6 @@ $highlight-color: #E91E63;
     position: fixed;
     top: 0;
     bottom: 0;
-    width: $panel-width;
     box-sizing: border-box;
     border: 2px dashed $highlight-color;
     background: rgba(233, 30, 99, 0.08);

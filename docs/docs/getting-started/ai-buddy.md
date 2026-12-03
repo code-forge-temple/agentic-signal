@@ -10,9 +10,11 @@ Open it with the blue **AI Buddy** button at the left of the docks.
 
 ![AI Buddy chat](/img/ai-buddy-chat.webp)
 
-## Moving and Docking the Chat
+## Moving, Resizing and Docking the Chat
 
 Drag the chat by its header to move it. Its **−** shrinks it to the header, so you can see the workflow behind it, and **+** opens it again.
+
+Drag the chat's edge to make it **wider**, for wide tables for example: its right edge, or its left one when it's docked on the right. It goes from the 500 pixels it opens with up to where the canvas keeps 600 beside it; double-click the edge to go back to 500. The width is kept, after a restart too. In a smaller window a widened chat narrows, so the canvas keeps its 600, and widens again with the window.
 
 Drag it to the left or right edge of the window to **dock** it there. When the pointer reaches the edge, the column the chat will take is outlined: drop it there. Docked, the chat takes the window's full height, and the canvas, the docks, the layer switcher, dialogs and notices move aside, so it covers nothing. Docked left, the zoom controls stay in view; docked right, the minimap and the layer switcher do. A docked chat has no **−**, since there's nothing behind it to see.
 

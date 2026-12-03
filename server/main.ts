@@ -9,6 +9,7 @@ import {schema} from "./graphql/schema.ts";
 import {errorMessage} from "../shared/utils.ts";
 import {jsonPostsOnly} from "./utils/jsonPostsOnly.ts";
 import {denyFraming} from "./utils/denyFraming.ts";
+import {APP_ORIGINS} from "./utils/appOrigins.ts";
 import {BACKEND_PORT} from "../shared/constants.ts";
 import {webSocketManager} from "./ws/webSocketManager.ts";
 import {commandsListener} from "./commands/mod.ts";
@@ -62,11 +63,7 @@ function readableError (error: unknown, message: string, isDev?: boolean): Error
 const yoga = createYoga({
     schema,
     cors: {
-        origin: [
-            'http://localhost:8080',
-            'http://127.0.0.1:8080',
-            'http://tauri.localhost',
-        ],
+        origin: APP_ORIGINS,
         credentials: true,
     },
     context: (request) => ({

@@ -201,3 +201,9 @@ Deno.test("WebSocket: a subscription that can't start tells the client why, unde
     ]);
     socket.close();
 });
+
+Deno.test("WebSocket: an upgrade from a web page that isn't the app is refused before it opens", async () => {
+    const upgrade = (origin: string) => new Request("http://127.0.0.1:8000/graphql", {headers: {Upgrade: "websocket", Origin: origin}});
+
+    assertEquals((await webSocketManager.handleRequest(upgrade("https://evil.example"))).status, 403);
+});

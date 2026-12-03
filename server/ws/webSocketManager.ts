@@ -5,6 +5,7 @@
  ************************************************************************/
 
 import {errorMessage} from "../../shared/utils.ts";
+import {isAllowedSocketOrigin} from "../utils/appOrigins.ts";
 
 
 type SubscriptionHandler = (event: any) => void;
@@ -107,11 +108,18 @@ export class WebSocketManager {
     }
 
     handleUpgrade (request: Request): Response {
+        // Read now: the request's headers are gone once it's upgraded. It tells the desktop app
+        // (http://tauri.localhost) from a browser tab.
+        const origin = request.headers.get("origin");
+
+        if (!isAllowedSocketOrigin(origin, request.headers.get("host"))) {
+            console.warn(`WebSocket refused: ${origin} isn't the app`);
+
+            return new Response("WebSockets are open to the app only.", {status: 403});
+        }
+
         try {
             const protocol = request.headers.get("sec-websocket-protocol");
-            // Read now: the request's headers are gone once it's upgraded. It tells the desktop app
-            // (http://tauri.localhost) from a browser tab.
-            const origin = request.headers.get("origin");
             const {socket, response} = Deno.upgradeWebSocket(request, {
                 protocol: protocol || undefined
             });

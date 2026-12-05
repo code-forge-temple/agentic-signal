@@ -176,11 +176,25 @@ async function bearerTokenHash (request: Request): Promise<string> {
     return token ? await sha256Hex(token) : "";
 }
 
+/**
+ * The newest open app with a connection for the token, and that connection. Newest first, but an app without it (another
+ * browser's, a test script's, each with its own connections) doesn't hide an older one that has it.
+ */
+function newestCallerAmong (apps: AppListener[], tokenHash: string): Caller | undefined {
+    for (let index = apps.length - 1; index >= 0; index--) {
+        const connection = apps[index].connections.find(candidate => candidate.tokenHash === tokenHash);
+
+        if (connection) return {app: apps[index], connection};
+    }
+
+    return undefined;
+}
+
 /*
  * The door outside apps (Scribe Pal, scripts) use to list and call workflow commands. Workflows run in the app,
  * not here: the gateway checks the caller's token, hands the call to the open app through its
- * subscription, and answers the HTTP request with what the app sends back. The most recently
- * connected app gets the calls; with none open, there is nobody to answer.
+ * subscription, and answers the HTTP request with what the app sends back. Of the open apps that have the
+ * caller's connection, the most recently connected gets the call; with none open, there is nobody to answer.
  *
  * A caller that can't hold one request open for a whole run (Chrome stops an extension's background worker
  * when a response takes over 30 seconds) asks with `Prefer: respond-async`: it gets a job at once, then
@@ -252,18 +266,14 @@ export class CommandGateway {
 
     /** The open app to hand the request to, and the caller's connection in it; an error response when either is missing. */
     private async caller (request: Request): Promise<Caller | Response> {
-        const app = this.apps.at(-1);
-
-        if (!app) return errorResponse("app_not_open", "Agentic Signal isn't open, so nothing can answer.");
+        if (this.apps.length === 0) return errorResponse("app_not_open", "Agentic Signal isn't open, so nothing can answer.");
 
         const tokenHash = await bearerTokenHash(request);
-        const connection = app.connections.find(candidate => candidate.tokenHash === tokenHash);
+        // No token hashes to "": it mustn't match a connection saved with an empty hash.
+        const caller = tokenHash ? newestCallerAmong(this.apps, tokenHash) : undefined;
 
-        if (!connection) {
-            return errorResponse("unauthorized", "Missing or unknown token. Add a connection in Agentic Signal's Settings and send its token as: Authorization: Bearer <token>.");
-        }
-
-        return {app, connection};
+        // eslint-disable-next-line max-len
+        return caller ?? errorResponse("unauthorized", "Missing or unknown token. Add a connection in Agentic Signal's Settings and send its token as: Authorization: Bearer <token>.");
     }
 
     /** Runs the command for the caller: at once, or as a job to check on when the caller prefers respond-async. */

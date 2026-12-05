@@ -95,7 +95,8 @@ sequenceDiagram
 - **`server/commands/service.ts`** (`CommandGateway`):
   - routes `GET /workflows` (list), `POST /workflows/<command>` (call), and `GET` / `DELETE /workflows/jobs/<id>` (async jobs);
   - maps error codes to HTTP statuses (`STATUS_BY_CODE`) and answers CORS preflights;
-  - answers `app_not_open` (503) when no app is subscribed.
+  - hands a call to the newest subscribed app that has the caller's connection. Each app subscribes with its own connections (another browser's app, a test script's, the desktop app on the same backend), so a newer app without the token doesn't hide an older one with it. Only that app gets the call;
+  - answers `app_not_open` (503) when no app is subscribed, and `unauthorized` (401) when none has the token.
 - **Async jobs:** a caller sending `Prefer: respond-async` gets `202 {job}` at once and polls the job. A job nobody checks on for 2 minutes is cancelled, and a finished one is kept for 10 minutes.
 - **The input:**
   - The body must be a Data Source as JSON: `{type: "json", value}` or `{type: "markdown-and-files", value: {text, files}}`.

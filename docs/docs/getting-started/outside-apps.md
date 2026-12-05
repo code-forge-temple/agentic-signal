@@ -10,7 +10,7 @@ Scripts, browser extensions and other programs can run your workflows over HTTP,
 
 1. **Add a connection.** Open **Settings → Workflows → Outside connections**. Give the connection a name, such as the app's, and optionally list the commands it may call (empty means all). Adding it copies its **token**. The first connection asks you to create the [vault](./configuration#vault) password: tokens are kept encrypted there. You can copy a token again from the list (it asks for the vault password if the vault is locked), and removing the connection stops its token from working.
 2. **Open the workflow in a layer** and press **Run** on its Workflow Input. Outside calls only reach workflows that are open and listening, on your own layers, never on the AI Buddy layer. Several layers may listen for the same command: each call goes to a free one, and waits in line if all are busy.
-3. **Keep Agentic Signal open.** The app runs the workflows, so calls fail while it's closed.
+3. **Keep Agentic Signal open.** The app runs the workflows, so calls fail while it's closed. With Agentic Signal open in several windows (tabs, browsers, the desktop app), the one opened last that has the connection runs the call.
 
 ![Outside connections settings](/img/settings-workflows.webp)
 

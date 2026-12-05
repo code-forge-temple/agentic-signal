@@ -151,6 +151,59 @@ Deno.test("listing needs a known token too", async () => {
     assertEquals(events.length, 0);
 });
 
+Deno.test("a newer app without the caller's connection (another browser's, a test's) doesn't hide an older one with it", async () => {
+    const gateway = new CommandGateway();
+    const withIt: CommandRequestEvent[] = [];
+    const without: CommandRequestEvent[] = [];
+
+    gateway.connectApp([{name: "Scribe Pal", tokenHash: await sha256Hex(TOKEN), commands: []}], event => withIt.push(event));
+    gateway.connectApp([{name: "Script", tokenHash: await sha256Hex("as_other"), commands: []}], event => without.push(event));
+
+    const called = gateway.handle(call("echo"));
+
+    await sent(withIt, 1);
+    gateway.respond(withIt[0].id, {result: "\"HI\""});
+    assertEquals((await called).status, 200);
+
+    const listed = gateway.handle(list());
+
+    await sent(withIt, 2);
+    assertEquals(withIt[1].type, "list");
+    gateway.respond(withIt[1].id, {result: "[]"});
+    assertEquals((await listed).status, 200);
+
+    assertEquals((await gateway.handle(call("echo", {token: "as_wrong"}))).status, 401);
+    assertEquals(without.length, 0);
+});
+
+Deno.test("a call without a token doesn't match a connection saved with an empty hash", async () => {
+    const gateway = new CommandGateway();
+    const events: CommandRequestEvent[] = [];
+
+    gateway.connectApp([{name: "Broken", tokenHash: "", commands: []}], event => events.push(event));
+
+    assertEquals((await gateway.handle(call("echo", {token: null}))).status, 401);
+    assertEquals((await gateway.handle(list(null))).status, 401);
+    assertEquals(events.length, 0);
+});
+
+Deno.test("of two apps with the caller's connection, only the newest gets the call", async () => {
+    const gateway = new CommandGateway();
+    const older: CommandRequestEvent[] = [];
+    const newer: CommandRequestEvent[] = [];
+    const connections = [{name: "Scribe Pal", tokenHash: await sha256Hex(TOKEN), commands: []}];
+
+    gateway.connectApp(connections, event => older.push(event));
+    gateway.connectApp(connections, event => newer.push(event));
+
+    const called = gateway.handle(call("echo"));
+
+    await sent(newer, 1);
+    gateway.respond(newer[0].id, {result: "\"HI\""});
+    assertEquals((await called).status, 200);
+    assertEquals(older.length, 0);
+});
+
 Deno.test("answers 404 for anything but GET /workflows and POST /workflows/<command>, and 204 to a preflight", async () => {
     const {gateway} = await connectedGateway();
 

@@ -79,6 +79,13 @@ describe('/medical-analysis branches', () => {
         expect(await branch(REPORTS_ONLY, 'My Hb is 10.9, is that low?', [])).toBe(NO_FILES);
     });
 
+    it('say there are no files when none is attached but the classifier names one anyway, rather than fail', async () => {
+        const question = 'Analyze this X-ray of the wrist for fractures.';
+
+        expect(await branch(SCANS_ONLY, question, [{file: 'wrist-xray.jpg', kind: 'scan'}])).toBe(NO_FILES);
+        expect(await branch(REPORTS_ONLY, question, [{file: 'labs.pdf', kind: 'lab report'}])).toBe(NO_FILES);
+    });
+
     it('keep a text file whole when it has headings of its own', async () => {
         const reports = await branch(REPORTS_ONLY, withFiles([], ['notes.md'], '### Results\nHb 10\n### Notes\nLow'), [{file: 'notes.md', kind: 'lab report'}]);
 

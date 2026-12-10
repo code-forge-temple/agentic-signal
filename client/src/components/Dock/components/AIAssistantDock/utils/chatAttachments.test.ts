@@ -17,6 +17,7 @@ import {
     messageWithAttachments,
     sendsImages,
     sentFilesUpTo,
+    showsContent,
     toAttachment,
     uniqueName,
     withAddedAttachments,
@@ -180,12 +181,29 @@ describe('messageWithAttachments', () => {
         expect(message).not.toContain('ID3');
     });
 
+    it('only names a /command message\'s files, saying which an earlier message shows', () => {
+        const message = messageWithAttachments('look at @attached-files', [REPORT, IMAGE, NOTES], true, {command: 'analyze', shownEarlier: new Set([IMAGE])});
+
+        expect(message).toBe('look at the attached files\n\n'
+            + '[Files sent to /analyze, not shown to you here: report.pdf (binary, 5 B), notes.md (text, 4 B)]\n\n'
+            + '[File sent to /analyze, shown to you in an earlier message: chart.png (image, 8 B)]');
+    });
+
     it('leaves the images out, with a note, for a model that can\'t read images', () => {
         const message = messageWithAttachments('compare @attached-files', [IMAGE, NOTES], false);
 
         expect(message).toContain('### Image 1 (file name "chart.png") attached\n[Left out: the model in use can\'t read images.]');
         expect(message).not.toContain('data:image');
         expect(message).toContain('# hi');
+    });
+});
+
+describe('showsContent', () => {
+    it('is true for a text file, and for an image only to a model that reads images; any other file is only named', () => {
+        expect(showsContent(NOTES, false)).toBe(true);
+        expect(showsContent(IMAGE, true)).toBe(true);
+        expect(showsContent(IMAGE, false)).toBe(false);
+        expect(showsContent(REPORT, true)).toBe(false);
     });
 });
 

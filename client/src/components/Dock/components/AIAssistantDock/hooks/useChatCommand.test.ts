@@ -138,7 +138,7 @@ describe('useChatCommand', () => {
         expect(asked[0][0].content).toContain('already drawn under your reply');
     });
 
-    it('sends the workflow the files, as an outside app would, and the AI Buddy sees them with the message', async () => {
+    it('sends the workflow the files, as an outside app would, and the AI Buddy hears only their names', async () => {
         const files: ChatAttachment[] = [{name: 'chart.png', base64: 'iVBORw0KGgo=', mimeType: 'image/png'}];
         const call = {message: '/research @attached-files', workflow: RESEARCH, text: 'the attached file', attachments: files};
 
@@ -154,7 +154,8 @@ describe('useChatCommand', () => {
 
         expect(layer.run).toHaveBeenCalledWith('research', withDefaultModel(RESEARCH.workflow, MODEL), commandInput('the attached file', files));
         expect(result.current.messages[2]).toMatchObject({role: ROLE.USER, content: '/research @attached-files', attachments: files});
-        expect(asked[0].some(message => message.content.includes('data:image/png;base64,iVBORw0KGgo='))).toBe(true);
+        expect(asked[0].some(message => message.content.includes('iVBORw0KGgo='))).toBe(false);
+        expect(asked[0].some(message => message.content.includes('[File sent to /research, not shown to you here: chart.png (image, 8 B)]'))).toBe(true);
     });
 
     it('puts what went wrong in the status line\'s place when the run fails', async () => {

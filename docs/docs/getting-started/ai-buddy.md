@@ -67,9 +67,11 @@ In the text the AI Buddy or the command reads, `@attached-files` becomes "the at
   - Text and code files go in as text, an SVG too, and so does a file with an unknown extension or none (a README) when its contents are text.
   - Images reach models that can read images, such as qwen3.5 or gemma3. For any other model they're left out, and the AI Buddy is told an image was there; a **⚠** above the message box says so as soon as you attach one.
   - Any other file (PDF, Office documents, audio, video, archives, ...) is only named: the chat has no tools to read it.
-- **Sent to a command:** the workflow gets the files as an [outside app](./outside-apps) would send them. Images and text files go into the text, and any other file goes to its tools. To see an image, the workflow's LLM node needs a model that reads images.
+- **Sent to a command:** the workflow gets the files as an [outside app](./outside-apps) would send them. Images and text files go into the text, and any other file goes to its tools. To see an image, the workflow's LLM node needs a model that reads images. With the command's message, the AI Buddy itself gets only their names, types and sizes, and answers from the command's result. If the command fails, it gets the files whole, as no workflow read them.
 
-Your message keeps a copy of the files it sent, so **Rewind & resend** sends the same ones. The model gets the whole conversation with every message, so an image you sent goes with every later message too, and takes room in the context window.
+Your message keeps a copy of the files it sent, so **Rewind & resend** sends the same ones. The model gets the whole conversation with every message, so a file you sent the AI Buddy goes with every later message too, and takes room in the context window. When you asked the AI Buddy about the files first and then ran the command it suggested, it keeps reading them in your question, while the command's message only names them, so the files go once, not twice.
+
+After a command you typed yourself, the AI Buddy hasn't seen the files. To ask it about them, send your question with `@attached-files`. Without it, the AI Buddy answers from the command's result, which may leave out what you're asking about.
 
 ## Commands
 
@@ -163,7 +165,7 @@ The same workflows can be called by other programs too. See [Calling Workflows f
 
 When one of the commands fits what you asked, the AI Buddy may end its reply by suggesting it, with **Run** and **Skip** buttons. Nothing runs until you press **Run**.
 
-A suggestion can pass on files you sent with `@attached-files`, to a command whose description says it reads files (such as `/medical-analysis`). The suggestion then shows them under its **Run** line, and **Run** sends the files of your latest message that sent some, whatever is attached at that moment.
+A suggestion can pass on files you sent with `@attached-files`, to a command whose description says it reads files (such as `/medical-analysis`). The suggestion then shows them under its **Run** line, and **Run** sends the files of your latest message that sent some, whatever is attached at that moment. The AI Buddy still reads them in your earlier message; the command's message only names them.
 
 ## Charts
 

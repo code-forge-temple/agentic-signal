@@ -61,6 +61,45 @@ describe('chatModelMessages', () => {
         expect(content).toContain('[Left out: the model in use can\'t read images.]');
     });
 
+    it('doesn\'t ask Ollama about an image a command took: it\'s only named', async () => {
+        const asked = ollamaSays({success: true, readsImages: false});
+        const messages = await chatModelMessages([
+            {role: 'user', content: '/describe @attached-files', attachments: [IMAGE]},
+            {role: 'assistant', content: 'A chart.', commandResults: {label: 'Results of /describe', content: 'Results: a chart'}},
+        ], 'system', newModel());
+
+        expect(messages[1].content).toContain('[File sent to /describe, not shown to you here: chart.png (image, 8 B)]');
+        expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('asks about an image a question sent before a command took it: the question still sends it', async () => {
+        const asked = ollamaSays({success: true, readsImages: true});
+        const messages = await chatModelMessages([
+            ...withImage,
+            {role: 'assistant', content: 'A chart. Shall I describe it?'},
+            {role: 'user', content: '/describe @attached-files', attachments: [IMAGE]},
+            {role: 'assistant', content: 'A bar chart.', commandResults: {label: 'Results of /describe', content: 'Results: a chart'}},
+        ], 'system', newModel());
+
+        expect(messages[1].content).toContain('data:image/png;base64,');
+        expect(messages[3].content).toContain('[File sent to /describe, shown to you in an earlier message: chart.png (image, 8 B)]');
+        expect(asked).toHaveBeenCalledOnce();
+    });
+
+    it('doesn\'t say an image was shown earlier to a model that can\'t read images: the question left it out', async () => {
+        ollamaSays({success: true, readsImages: false});
+
+        const messages = await chatModelMessages([
+            ...withImage,
+            {role: 'assistant', content: 'I can\'t see images. Shall I describe it?'},
+            {role: 'user', content: '/describe @attached-files', attachments: [IMAGE]},
+            {role: 'assistant', content: 'A bar chart.', commandResults: {label: 'Results of /describe', content: 'Results: a chart'}},
+        ], 'system', newModel());
+
+        expect(messages[1].content).toContain('[Left out: the model in use can\'t read images.]');
+        expect(messages[3].content).toContain('[File sent to /describe, not shown to you here: chart.png (image, 8 B)]');
+    });
+
     it('sends them when Ollama doesn\'t say: its answer then tells what\'s wrong', async () => {
         ollamaSays({success: false, error: 'unreachable'});
 

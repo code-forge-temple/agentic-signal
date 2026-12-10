@@ -12,6 +12,7 @@ import {
     commandResults,
     commandResultsLabel,
     commandResultsMessage,
+    filesSentToCommands,
     formatUtcOffset,
     messageTimeStamp,
     NO_ATTACHMENTS_TEXT,
@@ -23,10 +24,13 @@ import {
 } from './chatCommands';
 import {messageWithAttachments} from './chatAttachments';
 import {CommandError} from '../../../../../services/commandRouter';
-import {ChatAttachment} from '../constants';
+import {ChatAttachment, ChatEntry} from '../constants';
 
 
 const IMAGE: ChatAttachment = {name: 'chart.png', base64: 'iVBORw0KGgo=', mimeType: 'image/png'};
+const NOTES: ChatAttachment = {name: 'notes.md', base64: btoa('# refunds within 30 days'), mimeType: 'text/markdown'};
+const NOTES_NAMED = '[File sent to /analyze, not shown to you here: notes.md (text, 24 B)]';
+const ANALYZED = {role: 'assistant', content: 'No errors.', commandResults: {label: 'Results of /analyze', content: 'Results: fine'}} as const;
 
 
 describe('parseCommandMessage', () => {
@@ -257,11 +261,105 @@ describe('toModelMessages', () => {
         expect(message.content).toContain('data:image/png;base64,');
     });
 
+    it('only names the files a /command message sent: the workflow read them', () => {
+        const [message] = toModelMessages([{role: 'user', content: '/analyze @attached-files', attachments: [NOTES]}, ANALYZED]);
+
+        expect(message.content).toBe(`/analyze the attached file\n\n${NOTES_NAMED}`);
+    });
+
+    it('sends the files whole when the command failed or was stopped: nothing read them', () => {
+        const [question, , run] = toModelMessages([
+            {role: 'user', content: 'what about refunds in @attached-files?', attachments: [NOTES]},
+            {role: 'assistant', content: 'Refunds take 30 days. Shall I check?'},
+            {role: 'user', content: '/analyze refunds in @attached-files', attachments: [NOTES]},
+            {role: 'assistant', content: '/analyze failed at **API Request**: HTTP 500'},
+        ]);
+
+        expect(question.content).toContain('# refunds within 30 days');
+        expect(run.content).toContain('# refunds within 30 days');
+    });
+
+    it('keeps the files whole in the question that led to a suggested command, which the command message points to', () => {
+        const copy = {...NOTES};
+        const [question, , run] = toModelMessages([
+            {role: 'user', content: 'what about refunds in @attached-files?', attachments: [NOTES, IMAGE]},
+            {role: 'assistant', content: 'Refunds take 30 days. Shall I check?'},
+            {role: 'user', content: '/analyze refunds in @attached-files', attachments: [copy]},
+            ANALYZED,
+        ]);
+
+        expect(question.content).toContain('# refunds within 30 days');
+        expect(question.content).toContain('data:image/png;base64,iVBORw0KGgo=');
+        expect(run.content).toBe('/analyze refunds in the attached file\n\n[File sent to /analyze, shown to you in an earlier message: notes.md (text, 24 B)]');
+    });
+
+    it('sends the files whole with a question asked after the command, which leaves the command message as it was', () => {
+        const [first, , , later] = toModelMessages([
+            {role: 'user', content: '/analyze @attached-files', attachments: [NOTES]},
+            ANALYZED,
+            {role: 'user', content: 'quote @attached-files', attachments: [NOTES]},
+        ]);
+
+        expect(first.content).toContain(NOTES_NAMED);
+        expect(later.content).toContain('# refunds within 30 days');
+    });
+
     it('leaves images out for a model that can\'t read them', () => {
         const [message] = toModelMessages([{role: 'user', content: '@attached-files', attachments: [IMAGE]}], {readsImages: false});
 
         expect(message.content).not.toContain('data:image');
         expect(message.content).toContain('[Left out: the model in use can\'t read images.]');
+    });
+});
+
+describe('filesSentToCommands', () => {
+    it('marks each command message\'s files, and those an earlier message sent whole (the same name and bytes)', () => {
+        const copy = {...NOTES};
+        const renamed = {...NOTES, name: 'notes-2.md'};
+        const sent = filesSentToCommands([
+            {role: 'user', content: 'compare @attached-files', attachments: [NOTES, IMAGE]},
+            {role: 'notice', model: 'b:1', previousModel: 'a:1'},
+            {role: 'user', content: '/analyze @attached-files', attachments: [copy]},
+            ANALYZED,
+            {role: 'user', content: '/describe @attached-files', attachments: [renamed]},
+            {...ANALYZED, commandResults: {label: 'Results of /describe', content: 'Results: a note'}},
+        ]);
+
+        expect(sent[0]).toBeUndefined();
+        expect(sent[1]).toBeUndefined();
+        expect(sent[2]).toEqual({command: 'analyze', shownEarlier: new Set([copy])});
+        expect(sent[4]).toEqual({command: 'describe', shownEarlier: new Set()});
+    });
+
+    it('counts as shown only what the earlier message showed: not a PDF, nor an image to a model that can\'t read images', () => {
+        const pdf: ChatAttachment = {name: 'labs.pdf', base64: btoa('%PDF-'), mimeType: 'application/pdf'};
+        const chat: ChatEntry[] = [
+            {role: 'user', content: 'what\'s in @attached-files?', attachments: [pdf, IMAGE, NOTES]},
+            {role: 'assistant', content: 'Shall I run /analyze?'},
+            {role: 'user', content: '/analyze @attached-files', attachments: [pdf, IMAGE, NOTES]},
+            ANALYZED,
+        ];
+
+        expect(filesSentToCommands(chat)[2]?.shownEarlier).toEqual(new Set([IMAGE, NOTES]));
+        expect(filesSentToCommands(chat, false)[2]?.shownEarlier).toEqual(new Set([NOTES]));
+        expect(toModelMessages(chat, {readsImages: false})[2].content).toBe('/analyze the attached files\n\n'
+            + '[Files sent to /analyze, not shown to you here: labs.pdf (binary, 5 B), chart.png (image, 8 B)]\n\n'
+            + '[File sent to /analyze, shown to you in an earlier message: notes.md (text, 24 B)]');
+    });
+
+    it('doesn\'t count a command message\'s files as shown: it only names them', () => {
+        const sent = filesSentToCommands([
+            {role: 'user', content: '/analyze @attached-files', attachments: [NOTES]},
+            ANALYZED,
+            {role: 'user', content: '/describe @attached-files', attachments: [NOTES]},
+            {...ANALYZED, commandResults: {label: 'Results of /describe', content: 'Results: a note'}},
+        ]);
+
+        expect(sent[2]?.shownEarlier.size).toBe(0);
+    });
+
+    it('marks nothing in a chat without commands', () => {
+        expect(filesSentToCommands([{role: 'user', content: '@attached-files', attachments: [NOTES]}, {role: 'assistant', content: 'ok'}])).toEqual([undefined, undefined]);
     });
 });
 
@@ -361,6 +459,14 @@ describe('chatCommandsPrompt', () => {
         expect(prompt).toContain('a command whose description says it reads files');
         expect(prompt).toContain('Never write it for any other command.');
         expect(prompt).toContain('```command\n/research universal basic income and AI-driven job displacement\n```');
+    });
+
+    it('says files sent to a command are only named, and how to get at them again', () => {
+        expect(prompt).toContain('[Files sent to /command, not shown to you here: …]: you can\'t see what\'s in them');
+        expect(prompt).toContain('suggest that command again with @attached-files if it would answer');
+        expect(prompt).toContain('unless the line says they\'re shown to you in an earlier message, where you can read them');
+        expect(prompt).toContain('never say a file does or doesn\'t hold something the results don\'t show');
+        expect(prompt).toContain('ask the user to send their question again with @attached-files in it');
     });
 });
 

@@ -115,21 +115,55 @@ export function latestSentFiles (entries: ChatEntry[]): ChatAttachment[] | undef
     return sent[sent.length - 1];
 }
 
-export const sendsImages = (entries: ChatEntry[]): boolean =>
-    entries.some(entry => entry.role !== NOTICE_ROLE && entry.attachments?.some(isImageAttachment));
+/**
+ * A /command message's files, which its workflow read: the AI Buddy's model hears of them by name only, and reads in an
+ * earlier message those `shownEarlier` (the question that led to a suggested command, say).
+ */
+export type SentToCommand = {command: string; shownEarlier: ReadonlySet<ChatAttachment>};
+
+/** The command a /command message ran, and the files it sent. */
+export type CommandRun = {command: string; files: ChatAttachment[]};
+
+/** Whether the chat sends the model an image: one a message sent, unless it went to a command (`runs`, by entry). */
+export const sendsImages = (entries: ChatEntry[], runs: (CommandRun | undefined)[] = []): boolean =>
+    entries.some((entry, index) => entry.role !== NOTICE_ROLE && !runs[index] && entry.attachments?.some(isImageAttachment));
+
+/**
+ * Whether a message that sends `file` gives the model what's in it: a text file does, and an image does for a model
+ * that `readsImages`; any other file (PDF, Office, audio, …) is only named.
+ */
+export function showsContent (file: ChatAttachment, readsImages: boolean): boolean {
+    const kind = attachmentKind(file);
+
+    return kind === "text" || (kind === "image" && readsImages);
+}
+
+/** "notes.md (text, 41.0 KB)". */
+const fileSummary = (file: ChatAttachment): string => `${file.name} (${attachmentKind(file)}, ${formatFileSize(attachmentSize(file))})`;
+
+/** "[Files sent to /analyze, not shown to you here: notes.md (text, 41.0 KB), …]", or "shown to you in an earlier message". */
+function sentToCommandNote (attachments: ChatAttachment[], {command, shownEarlier}: SentToCommand): string {
+    const line = (files: ChatAttachment[], where: string) => (files.length === 0 ? ""
+        : `\n\n[${files.length === 1 ? "File" : "Files"} sent to /${command}, ${where}: ${files.map(fileSummary).join(", ")}]`);
+
+    return line(attachments.filter(file => !shownEarlier.has(file)), "not shown to you here")
+        + line(attachments.filter(file => shownEarlier.has(file)), "shown to you in an earlier message");
+}
 
 /**
  * A user's message with its files, as the AI Buddy's model reads it: the text, then the files the way a Data Source
  * puts them in its text (images numbered, text files in code blocks). Any other file (PDF, Office, audio, …) is only
- * named, since the chat has no tools to read it, and so is an image when the model can't read images.
+ * named, since the chat has no tools to read it, and so is an image when the model can't read images. A /command
+ * message's files (`sentTo`) are only named, in a line after the text: its workflow read them, and the model answers
+ * from its results.
  */
-export function messageWithAttachments (text: string, attachments: ChatAttachment[], readsImages: boolean): string {
-    const files = attachments.map((file): FileData => (!readsImages && isImageAttachment(file)
+export function messageWithAttachments (text: string, attachments: ChatAttachment[], readsImages: boolean, sentTo?: SentToCommand): string {
+    const files = (sentTo ? [] : attachments).map((file): FileData => (!readsImages && isImageAttachment(file)
         ? {name: file.name, content: IMAGE_LEFT_OUT, isToolsPayload: false}
         : fileDataFromBytes({...file, isToolsPayload: false})));
     const {payload} = buildDataSourceEnvelope({
         type: DATA_SOURCE_TYPES.MARKDOWN_AND_FILES,
-        value: {text: withAttachedFilesNamed(text, attachments.length), files},
+        value: {text: withAttachedFilesNamed(text, attachments.length) + (sentTo ? sentToCommandNote(attachments, sentTo) : ""), files},
     });
 
     return String(payload);

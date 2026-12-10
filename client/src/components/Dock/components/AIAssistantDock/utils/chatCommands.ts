@@ -4,13 +4,13 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {AI_ASSISTANT_KEYWORDS} from "../../../../../constants";
+import {AI_ASSISTANT_KEYWORDS, ROLE} from "../../../../../constants";
 import {NodeEnvelope} from "../../../../../types/workflow";
 import {Message, MessageRole} from "../../../../../services/llm/types";
 import {CommandError} from "../../../../../services/commandRouter";
 import type {CommandWorkflow} from "../../../../../workflows";
 import {AI_ASSISTANT_TITLE, ChatAttachment, ChatEntry, ChatMessage, CommandCall, CommandResults, NOTICE_ROLE} from "../constants";
-import {attachmentsFor, messageWithAttachments, withAttachedFilesNamed} from "./chatAttachments";
+import {attachmentsFor, CommandRun, messageWithAttachments, SentToCommand, showsContent, withAttachedFilesNamed} from "./chatAttachments";
 import {chartElements, resultCharts} from "./chatCharts";
 import {errorMessage, fencedCode} from "@shared/utils";
 
@@ -47,6 +47,7 @@ ${list}
 - Suggest one when the user asks for something the conversation can't fully answer: a new angle or aspect of a topic, a comparison with something earlier results didn't cover, a different place, or more recent information. Answer first from what you have, saying what it doesn't cover, then suggest the command that would find out. Don't stretch earlier results to a question they weren't about, and don't present your own memory as if it had been looked up.
 - Don't suggest one when the question is about the conversation itself (summarising or explaining earlier results, rewording an answer) or about this app and its workflows, nor to build or change a workflow.
 - The user's messages may come with files: sections after their text headed ### File name "…" or ### Image N (file name "…") attached. To pass those files to a command whose description says it reads files (images, documents…), write ${AI_ASSISTANT_KEYWORDS.ATTACHED_FILES} in its input where you refer to them, for example: what does ${AI_ASSISTANT_KEYWORDS.ATTACHED_FILES} show? Never write it for any other command.
+- Files the user sent to a command are only named, in a line such as [Files sent to /command, not shown to you here: …]: you can't see what's in them, unless the line says they're shown to you in an earlier message, where you can read them. The command's results are what it made of them, not the files themselves, so never say a file does or doesn't hold something the results don't show. Asked about their content when the results don't cover it, suggest that command again with ${AI_ASSISTANT_KEYWORDS.ATTACHED_FILES} if it would answer; otherwise say you can't see the files now and ask the user to send their question again with ${AI_ASSISTANT_KEYWORDS.ATTACHED_FILES} in it.
 - Suggest at most one, as the very last thing in the reply, in exactly this form: the command and its input on one line, the input a complete request worded from the conversation (for research, the topic together with the angle asked about).
 
 ${fence}${COMMAND_SUGGESTION_LANGUAGE}
@@ -209,24 +210,69 @@ export function messageTimeStamp (sentAt: number): string {
 // eslint-disable-next-line max-len
 export const MESSAGE_TIME_NOTE = "\n\nEach user message starts with when it was sent, in the user's time zone, for example [Sun 1 Nov 2026, 14:03 GMT-5]. The stamp on the latest message is the current date and time: trust it over anything you remember. Use it for dates and times such as today, tomorrow, this weekend or this year, and for how long ago something was said. Don't repeat it in your replies.";
 
-/** A message's text as the model reads it: stamped with when the user sent it, followed by the files it sent. */
-function modelContent (message: ChatMessage, readsImages: boolean): string {
-    const content = message.attachments ? messageWithAttachments(message.content, message.attachments, readsImages) : message.content;
+const sameFile = (a: ChatAttachment, b: ChatAttachment): boolean => a.name === b.name && a.base64 === b.base64;
+
+const hasResults = (reply: ChatEntry | undefined): boolean => reply?.role === ROLE.ASSISTANT && reply.commandResults !== undefined;
+
+/**
+ * The command a /command message ran and the files it sent, once the run came back with results for its `reply`: a
+ * run that failed or was stopped read nothing. Undefined for any other entry.
+ */
+function commandRun (entry: ChatEntry, reply: ChatEntry | undefined): CommandRun | undefined {
+    if (entry.role !== ROLE.USER || !entry.attachments || !hasResults(reply)) return undefined;
+
+    const parsed = parseCommandMessage(entry.content);
+
+    return parsed ? {command: parsed.command, files: entry.attachments} : undefined;
+}
+
+/** At each entry, the /command run it is, with results: undefined for any other entry. */
+export const commandRuns = (entries: ChatEntry[]): (CommandRun | undefined)[] =>
+    entries.map((entry, index) => commandRun(entry, entries[index + 1]));
+
+/**
+ * At each entry, the files a /command message sent, once its run came back with results (`runs`): the model hears of
+ * them by name only. Those an earlier message showed (the same name and bytes: a text file, or an image to a model that
+ * `readsImages`), as the question that led to a suggested command, are said to be there; a PDF, say, it only named.
+ * Worked out from the chat as it stands.
+ */
+export function filesSentToCommands (entries: ChatEntry[], readsImages = true, runs = commandRuns(entries)): (SentToCommand | undefined)[] {
+    const shown = entries.map((entry, index) => (entry.role === ROLE.USER && !runs[index] ? entry.attachments ?? [] : [])
+        .filter(file => showsContent(file, readsImages)));
+
+    return runs.map((run, index) => {
+        if (!run) return undefined;
+
+        const earlier = shown.slice(0, index).flat();
+
+        return {command: run.command, shownEarlier: new Set(run.files.filter(file => earlier.some(other => sameFile(other, file))))};
+    });
+}
+
+/**
+ * A message's text as the model reads it: stamped with when the user sent it, followed by the files it sent, only named
+ * when they went to a command (`sentTo`).
+ */
+function modelContent (message: ChatMessage, readsImages: boolean, sentTo?: SentToCommand): string {
+    const content = message.attachments ? messageWithAttachments(message.content, message.attachments, readsImages, sentTo) : message.content;
 
     return message.sentAt === undefined ? content : `${messageTimeStamp(message.sentAt)} ${content}`;
 }
 
 /**
  * The chat as the model reads it: the user's messages stamped with when they were sent and followed by their files
- * (images only for a model that `readsImages`), a command reply's results as a user message just before the reply,
- * and notices (a model switch) left out. A stamp never changes once written, so earlier messages read the same on
- * every request.
+ * (images only for a model that `readsImages`; a /command message's files only named), a command reply's results as a
+ * user message just before the reply, and notices (a model switch) left out. A stamp never changes once written, so
+ * earlier messages read the same on every request.
  */
-export function toModelMessages (messages: ChatEntry[], {readsImages = true}: {readsImages?: boolean} = {}): Message[] {
-    return messages.flatMap((message): Message[] => message.role === NOTICE_ROLE ? [] : [
+export function toModelMessages (
+    messages: ChatEntry[],
+    {readsImages = true, sentToCommands = filesSentToCommands(messages, readsImages)}: {readsImages?: boolean; sentToCommands?: (SentToCommand | undefined)[]} = {}
+): Message[] {
+    return messages.flatMap((message, index): Message[] => message.role === NOTICE_ROLE ? [] : [
         ...(message.commandResults ? [{role: MessageRole.USER, content: message.commandResults.content}] : []),
         // A reply still to come (or one that never got any text) has nothing for the model yet.
-        ...(message.content ? [{role: message.role, content: modelContent(message, readsImages)}] : []),
+        ...(message.content ? [{role: message.role, content: modelContent(message, readsImages, sentToCommands[index])}] : []),
     ]);
 }
 

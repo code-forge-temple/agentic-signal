@@ -6,6 +6,7 @@
 
 import {describe, expect, it} from 'vitest';
 import {
+    alreadyAttachedMessage,
     attachmentDataUrl,
     attachmentKind,
     attachmentSize,
@@ -58,10 +59,42 @@ describe('uniqueName', () => {
 });
 
 describe('withAddedAttachments', () => {
-    it('adds the files after the attached ones, each named apart (two pasted screenshots)', () => {
-        const pasted = {...IMAGE, name: 'image.png'};
+    const names = ({files}: {files: ChatAttachment[]}) => files.map(file => file.name);
 
-        expect(withAddedAttachments([IMAGE], [pasted, pasted]).map(file => file.name)).toEqual(['chart.png', 'image.png', 'image-2.png']);
+    it('adds the files after the attached ones, each named apart (two pasted screenshots)', () => {
+        const pasted = {...IMAGE, name: 'image.png', base64: 'iVBORw0KGgoB'};
+        const pastedLater = {...pasted, base64: 'iVBORw0KGgoA'};
+
+        expect(names(withAddedAttachments([IMAGE], [pasted, pastedLater]))).toEqual(['chart.png', 'image.png', 'image-2.png']);
+    });
+
+    it('skips a file already attached, and says under which name', () => {
+        expect(withAddedAttachments([NOTES, IMAGE], [{...NOTES}, REPORT])).toEqual({files: [NOTES, IMAGE, REPORT], repeated: [{name: 'notes.md', as: 'notes.md'}]});
+        expect(withAddedAttachments([], [NOTES, {...NOTES}])).toEqual({files: [NOTES], repeated: [{name: 'notes.md', as: 'notes.md'}]});
+    });
+
+    it('skips the same bytes under any name: one numbered when its name was taken, or another of the user\'s', () => {
+        const first = {...IMAGE, name: 'image.png', base64: 'iVBORw0KGgoA'};
+        const second = {...IMAGE, name: 'image.png'};
+        const {files} = withAddedAttachments([first], [second]);
+
+        expect(names({files})).toEqual(['image.png', 'image-2.png']);
+        expect(withAddedAttachments(files, [{...second}])).toEqual({files, repeated: [{name: 'image.png', as: 'image-2.png'}]});
+        expect(withAddedAttachments([NOTES], [{...NOTES, name: 'notes-2023.md'}]).repeated).toEqual([{name: 'notes-2023.md', as: 'notes.md'}]);
+    });
+
+    it('adds a file with new bytes under a name in use, numbered', () => {
+        const edited = {...NOTES, base64: btoa('# hi again')};
+
+        expect(withAddedAttachments([NOTES], [edited])).toEqual({files: [NOTES, {...edited, name: 'notes-2.md'}], repeated: []});
+    });
+});
+
+describe('alreadyAttachedMessage', () => {
+    it('names each file once, and the name it\'s attached as when that differs', () => {
+        expect(alreadyAttachedMessage([{name: 'notes.md', as: 'notes.md'}])).toBe('Already attached: "notes.md".');
+        expect(alreadyAttachedMessage([{name: 'notes.md', as: 'notes.md'}, {name: 'report.pdf', as: 'report-2023.pdf'}, {name: 'notes.md', as: 'notes.md'}]))
+            .toBe('Already attached: "notes.md", "report.pdf" (as "report-2023.pdf").');
     });
 });
 

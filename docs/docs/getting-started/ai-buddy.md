@@ -52,7 +52,7 @@ The AI Buddy knows which models your Ollama has and what each can do, so it pick
 
 ## Attaching Files
 
-Attach files with the **paperclip** left of the message box, by pasting them (a screenshot, for example), or by dropping them on the chat. They show above the message box until you remove them with their **×**. Click a file to open it: an image full size, a text file's text (Markdown rendered, a CSV as a table), and for any other file its type and size. Any file can be attached, as in the [Data Source Node](../nodes/input/data-source).
+Attach files with the **paperclip** left of the message box, by pasting them (a screenshot, for example), or by dropping them on the chat. They show above the message box until you remove them with their **×**. A file whose contents are already attached isn't added again, even under another name, and a notice says so; one with the same name but other contents is added with a number (image-2.png). Click a file to open it: an image full size, a text file's text (Markdown rendered, a CSV as a table), and for any other file its type and size. Any file can be attached, as in the [Data Source Node](../nodes/input/data-source).
 
 A message sends the attached files only when it says `@attached-files`, so the same files can serve several messages:
 

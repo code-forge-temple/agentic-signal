@@ -74,17 +74,41 @@ export function uniqueName (name: string, taken: Set<string>): string {
     return `${stem}-${n}${ext}`;
 }
 
-/** The attached files with `added` after them, each named apart from the rest, so the model can tell them apart. */
-export function withAddedAttachments (attached: ChatAttachment[], added: ChatAttachment[]): ChatAttachment[] {
+/** A file left out because its bytes are attached already: its `name`, and the name they're attached `as`. */
+export type RepeatedAttachment = {name: string; as: string};
+
+/**
+ * The attached files with `added` after them, each named apart from the rest, so the model can tell them apart. A file
+ * whose bytes the list holds already, under any name, isn't added again: a copy would go to a command too, and RAG
+ * would store it again. `repeated` lists those left out.
+ */
+export function withAddedAttachments (attached: ChatAttachment[], added: ChatAttachment[]): {files: ChatAttachment[]; repeated: RepeatedAttachment[]} {
+    const files = [...attached];
+    const repeated: RepeatedAttachment[] = [];
     const taken = new Set(attached.map(file => file.name));
 
-    return [...attached, ...added.map((file) => {
+    for (const file of added) {
+        const held = files.find(other => other.base64 === file.base64);
+
+        if (held) {
+            repeated.push({name: file.name, as: held.name});
+            continue;
+        }
+
         const name = uniqueName(file.name, taken);
 
         taken.add(name);
+        files.push({...file, name});
+    }
 
-        return {...file, name};
-    })];
+    return {files, repeated};
+}
+
+/** "Already attached: \"notes.md\", \"report.pdf\" (as \"report-2023.pdf\")." */
+export function alreadyAttachedMessage (repeated: RepeatedAttachment[]): string {
+    const names = repeated.map(({name, as}) => (name === as ? `"${name}"` : `"${name}" (as "${as}")`));
+
+    return `Already attached: ${[...new Set(names)].join(", ")}.`;
 }
 
 /** The files a message sends: a copy of those attached when its text has @attached-files, none otherwise. */

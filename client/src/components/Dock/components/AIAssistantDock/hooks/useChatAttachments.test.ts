@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('notistack', () => ({useSnackbar: () => ({enqueueSnackbar: mocks.enqueueSnackbar})}));
 vi.mock('../../../../../stores/ollamaModels', () => ({modelReadsImages: mocks.modelReadsImages}));
 
-const png = (name = 'image.png') => new File([new Uint8Array([137, 80, 78, 71])], name, {type: 'image/png'});
+const png = (name = 'image.png', ...more: number[]) => new File([new Uint8Array([137, 80, 78, 71, ...more])], name, {type: 'image/png'});
 
 beforeEach(() => {
     mocks.enqueueSnackbar.mockReset();
@@ -36,7 +36,7 @@ describe('useChatAttachments', () => {
     it('attaches files, each named apart (pasted screenshots are all image.png), until removed', async () => {
         const {result} = renderHook(() => useChatAttachments('m'));
 
-        act(() => result.current.input.onAdd([png(), png()]));
+        act(() => result.current.input.onAdd([png(), png('image.png', 0)]));
         await waitFor(() => expect(result.current.attachments).toHaveLength(2));
 
         expect(result.current.attachments.map(file => file.name)).toEqual(['image.png', 'image-2.png']);
@@ -45,6 +45,30 @@ describe('useChatAttachments', () => {
         act(() => result.current.input.onRemove(0));
 
         expect(result.current.attachments.map(file => file.name)).toEqual(['image-2.png']);
+    });
+
+    it('doesn\'t attach a file again, and says it\'s attached already', async () => {
+        const {result} = renderHook(() => useChatAttachments('m'));
+
+        act(() => result.current.input.onAdd([new File(['# hi'], 'notes.md')]));
+        await waitFor(() => expect(result.current.attachments).toHaveLength(1));
+
+        act(() => result.current.input.onAdd([new File(['# hi'], 'notes.md'), new File(['# new'], 'todo.md')]));
+        await waitFor(() => expect(result.current.attachments.map(file => file.name)).toEqual(['notes.md', 'todo.md']));
+
+        expect(mocks.enqueueSnackbar).toHaveBeenCalledExactlyOnceWith('Already attached: "notes.md".', {variant: 'info'});
+    });
+
+    it('checks an add against the one before it, even when both finish before the first is shown', async () => {
+        const {result} = renderHook(() => useChatAttachments('m'));
+
+        act(() => {
+            result.current.input.onAdd([new File(['# hi'], 'notes.md')]);
+            result.current.input.onAdd([new File(['# hi'], 'notes.md')]);
+        });
+        await waitFor(() => expect(mocks.enqueueSnackbar).toHaveBeenCalledWith('Already attached: "notes.md".', {variant: 'info'}));
+
+        expect(result.current.attachments.map(file => file.name)).toEqual(['notes.md']);
     });
 
     it('attaches files of any type', async () => {

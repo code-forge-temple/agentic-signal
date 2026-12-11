@@ -112,6 +112,7 @@ These come with `Agentic Signal` and need no API keys:
     | `/protein` | What a gene or protein does, e.g. "what does TP53 do?": its function, where it works in the cell, the diseases linked to it, and links to its 3D structure in AlphaFold DB and the PDB. Human unless you name another species. Data: UniProt. |
     | `/compound` | A chemical compound, e.g. "caffeine" or "what is the formula of aspirin?": a short description, its formula, weight, structure (SMILES), chemical name and other properties. Data: PubChem. |
     | `/medical-analysis` | Read a medical image (an X-ray, say) or a lab report you attach, e.g. "/medical-analysis does @attached-files show any issues?", with MedGemma. It runs on `medgemma1.5:4b`: pull it in **Settings → Ollama** first. For education only, not medical advice. See [About /medical-analysis](#about-medical-analysis). |
+    | `/ask-files` | Store text or Markdown files you attach, then ask about them, e.g. "/ask-files @attached-files when do I land?": it answers from the passages that match, naming each one's file. Later questions need no files. It needs Weaviate and `nomic-embed-text`: see [About /ask-files](#about-ask-files). |
 
 </div>
 
@@ -148,6 +149,29 @@ If your computer can run it, the bigger `medgemma:27b` should give better result
 2. Pick the new model in each of its four [AI Data Processing Nodes](../nodes/ai/llm-process).
 
 With the bigger model you can also make the workflow much simpler, with a single MedGemma node: Workflow Input → AI Data Processing → Workflow Output. Give that node a prompt that asks it to read the files and answer the question.
+
+#### About `/ask-files`
+
+`/ask-files` stores the files you send it in a [RAG](../nodes/ai/rag) collection named `ask-files`, then answers from the passages closest to your question:
+
+```
+/ask-files @attached-files When do I land, and when can I check in?
+/ask-files Until when can I cancel the hotel for a full refund?
+```
+
+Before its first run:
+1. Start Weaviate, the database that keeps the passages: see [Weaviate Setup](./weaviate-setup). The command looks for it at `http://localhost:9090`.
+2. Pull `nomic-embed-text` in **Settings → Ollama**. It turns the text into the vectors the search compares.
+
+Without Weaviate, the command fails with "RAG retrieval failed: Could not reach the Weaviate server at http://localhost:9090", followed by the reason the connection failed.
+
+Good to know:
+- What it stores stays in the collection, for later chats too. A file sent again under the same name is skipped when its contents are the same, and its passages are replaced when they changed. Remove the old version from the chat before you attach the new one, or both are stored (the new one as notes-2.md, say).
+- Every file goes into the same collection, so an answer can come from any file you stored before. To start over, delete `ask-files` in the collection list (🔍) of a RAG node on one of your layers.
+- Only text files are stored (Markdown, plain text, code, CSV…), not PDFs, Office documents or images.
+- It reads the 6 passages closest to your question, not whole files, so it isn't made for summaries. To summarize a file, attach it and ask the AI Buddy.
+- With files and no question, it only stores them and says so.
+- To use a Weaviate elsewhere, another collection or another embedding model, save the command's workflow from the AI Buddy layer (see [Your Own Commands](#your-own-commands)) and change its [RAG Node](../nodes/ai/rag).
 
 ### Your Own Commands
 

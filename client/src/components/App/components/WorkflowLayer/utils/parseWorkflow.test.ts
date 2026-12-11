@@ -10,6 +10,7 @@ import {describeLoadError, parseWorkflowJson} from './parseWorkflow';
 import {DEFAULT_EDGE_TYPE} from '../../../../edges';
 import {toolRegistry} from '../../../../nodes/ToolNode/tools/toolRegistry.gen';
 import {nodeRegistry} from '../../../../nodes/nodeRegistry.gen';
+import askFiles from '../../../../../workflows/builtin/ask-files.json';
 import biomedicalPapers from '../../../../../workflows/builtin/biomedical-papers.json';
 import compound from '../../../../../workflows/builtin/compound.json';
 import convert from '../../../../../workflows/builtin/convert.json';
@@ -24,7 +25,7 @@ import trials from '../../../../../workflows/builtin/trials.json';
 import weather from '../../../../../workflows/builtin/weather.json';
 
 
-const BUILTINS = {biomedicalPapers, compound, convert, cryptoAnalysis, drug, holidays, papers, protein, research, summarize, trials, weather};
+const BUILTINS = {askFiles, biomedicalPapers, compound, convert, cryptoAnalysis, drug, holidays, papers, protein, research, summarize, trials, weather};
 
 type RawNode = {id: string; type: string; position?: {x?: number; y?: number}; data: Record<string, unknown>};
 

@@ -63,7 +63,8 @@ const savedFile = (name: string, command: string, description = '') => ({
 
 describe('commandWorkflowsFrom', () => {
     const WITH_ECHO = [
-        'biomedical-papers', 'compound', 'convert', 'crypto', 'drug', 'echo', 'holidays', 'medical-analysis', 'papers', 'protein', 'research', 'summarize', 'trials', 'weather',
+        'ask-files', 'biomedical-papers', 'compound', 'convert', 'crypto', 'drug', 'echo', 'holidays',
+        'medical-analysis', 'papers', 'protein', 'research', 'summarize', 'trials', 'weather',
     ];
 
     it('adds saved workflows to the built-ins, sorted by command', () => {
@@ -116,5 +117,16 @@ describe('BUILTIN_COMMAND_WORKFLOWS', () => {
 
         expect(medical?.description).toMatch(/medical image/);
         expect(models).toEqual(['medgemma1.5:4b', 'medgemma1.5:4b', 'medgemma1.5:4b', 'medgemma1.5:4b']);
+    });
+
+    it('includes /ask-files, which stores the files in its own collection on a local Weaviate and answers with the chat\'s model', () => {
+        const askFiles = BUILTIN_COMMAND_WORKFLOWS.find(w => w.command === 'ask-files');
+        const {nodes} = withDefaultModel(askFiles?.workflow, 'gemma4:31b-cloud') as {nodes: {type: string; data: Record<string, unknown>}[]};
+
+        expect(askFiles?.description).toMatch(/files you attach/);
+        expect(nodes.find(node => node.type === 'llm-process')?.data.model).toBe('gemma4:31b-cloud');
+        expect(nodes.find(node => node.type === 'rag')?.data).toMatchObject({
+            collectionName: 'ask-files', weaviateUrl: 'http://localhost:9090', embeddingModel: 'nomic-embed-text:latest',
+        });
     });
 });

@@ -1,0 +1,52 @@
+{
+    "nodes": [
+        {
+            "id": "request",
+            "type": "workflow-input",
+            "position": {"x": 0, "y": 0},
+            "data": {
+                "command": "ask-files",
+                "description": "Store the text or Markdown files you attach and answer questions about them from the passages that match; later questions need no files. Not for summarizing a whole file: attach it to the chat for that."
+            }
+        },
+        {
+            "id": "answer",
+            "type": "llm-process",
+            "position": {"x": 260, "y": 0},
+            "data": {
+                "model": "",
+                "prompt": "Answer the question using only the passages in the context, briefly. After each fact, name the file it comes from in brackets, for example (notes.md). If the passages don't answer the question, say that the files don't say. When the answer depends on a condition, say whether the passages show that it is met; if they don't show it, say so, and don't answer yes. If there is no question, reply only: \"The files are stored. Ask me about them.\"",
+                "message": {},
+                "format": {},
+                "maxFeedbackLoops": 0,
+                "maxToolRetries": 3,
+                "think": false
+            }
+        },
+        {
+            "id": "files",
+            "type": "rag",
+            "position": {"x": 260, "y": 140},
+            "data": {
+                "embeddingModel": "nomic-embed-text:latest",
+                "collectionName": "ask-files",
+                "chunkSize": 200,
+                "chunkOverlap": 40,
+                "topK": 6,
+                "weaviateUrl": "http://localhost:9090",
+                "weaviateApiKey": ""
+            }
+        },
+        {
+            "id": "reply",
+            "type": "workflow-output",
+            "position": {"x": 520, "y": 0},
+            "data": {}
+        }
+    ],
+    "edges": [
+        {"source": "request", "target": "answer", "sourceHandle": "flow", "targetHandle": "flow"},
+        {"source": "files", "target": "answer", "sourceHandle": "context", "targetHandle": "context"},
+        {"source": "answer", "target": "reply", "sourceHandle": "flow", "targetHandle": "flow"}
+    ]
+}

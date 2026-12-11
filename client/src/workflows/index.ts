@@ -4,6 +4,7 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
+import askFiles from "./builtin/ask-files.json";
 import biomedicalPapers from "./builtin/biomedical-papers.json";
 import compound from "./builtin/compound.json";
 import convert from "./builtin/convert.json";
@@ -40,7 +41,7 @@ export type WorkflowFile = {
 
 /** Workflows that ship with the app, callable from the chat as /<command>. */
 export const BUILTIN_COMMAND_WORKFLOWS: CommandWorkflow[] = [
-    biomedicalPapers, compound, convert, cryptoAnalysis, drug, holidays, medicalAnalysis, papers, protein, research, summarize, trials, weather,
+    askFiles, biomedicalPapers, compound, convert, cryptoAnalysis, drug, holidays, medicalAnalysis, papers, protein, research, summarize, trials, weather,
 ].flatMap((workflow) => {
     const found = findWorkflowCommand(workflow);
 

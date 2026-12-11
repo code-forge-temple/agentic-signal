@@ -10,7 +10,7 @@ import {WeaviateMetaObjectsResponseSchema} from "@shared/types.gen";
 import {DropdownMenuItem} from "../../../DropdownButton/DropdownButton";
 import {defaultRagNodeData} from "../types/workflow";
 import {ragService} from "../services/ragService";
-import {errorMessage, isRagMetaClass, mayChangeRagCollection, ragClassName, weaviateAuthHeaders} from "@shared/utils";
+import {errorMessage, isRagMetaClass, mayChangeRagCollection, ragClassName, weaviateAuthHeaders, weaviateUnreachable} from "@shared/utils";
 
 
 export const FAILED_TO_FETCH_COLLECTIONS_ERROR_PREFIX = "Failed to fetch collections";
@@ -44,9 +44,18 @@ async function readWeaviateJson<T> (res: Response, schema: z.ZodType<T>, endpoin
 /** The Weaviate server to ask: its URL (no trailing slash) and the headers (its API key, when there is one). */
 type WeaviateTarget = {url: string; headers: Record<string, string>};
 
+/** A GET to the Weaviate server; when it gets no answer, the error says so (weaviateUnreachable). */
+async function weaviateGet ({url, headers}: WeaviateTarget, path: string): Promise<Response> {
+    try {
+        return await fetch(`${url}${path}`, {headers});
+    } catch (error) {
+        throw new Error(weaviateUnreachable(url, error));
+    }
+}
+
 /** The collections' Weaviate classes (meta classes left out); throws when Weaviate can't be asked, turns it down, or answers in another shape. */
-async function collectionClasses ({url, headers}: WeaviateTarget): Promise<string[]> {
-    const res = await fetch(`${url}/v1/schema`, {headers});
+async function collectionClasses (target: WeaviateTarget): Promise<string[]> {
+    const res = await weaviateGet(target, "/v1/schema");
 
     if (!res.ok) throw await weaviateRefusal(res);
 
@@ -58,8 +67,8 @@ async function collectionClasses ({url, headers}: WeaviateTarget): Promise<strin
 type CollectionMeta = NonNullable<z.infer<typeof WeaviateMetaObjectsResponseSchema>["objects"]>[number]["properties"];
 
 /** A collection's meta properties (its original name, its embedding model); undefined when it has none. Throws when they can't be read. */
-async function collectionMeta ({url, headers}: WeaviateTarget, weaviateClass: string): Promise<CollectionMeta | undefined> {
-    const res = await fetch(`${url}/v1/objects?class=${weaviateClass}Meta&limit=1`, {headers});
+async function collectionMeta (target: WeaviateTarget, weaviateClass: string): Promise<CollectionMeta | undefined> {
+    const res = await weaviateGet(target, `/v1/objects?class=${weaviateClass}Meta&limit=1`);
 
     if (!res.ok) throw await weaviateRefusal(res);
 
@@ -93,8 +102,8 @@ async function collectionModel (target: WeaviateTarget, weaviateClass: string): 
 }
 
 /** Whether Weaviate has the class (it answers 404 for one it hasn't); throws when it can't tell. */
-async function classFound ({url, headers}: WeaviateTarget, weaviateClass: string): Promise<boolean> {
-    const res = await fetch(`${url}/v1/schema/${weaviateClass}`, {headers});
+async function classFound (target: WeaviateTarget, weaviateClass: string): Promise<boolean> {
+    const res = await weaviateGet(target, `/v1/schema/${weaviateClass}`);
 
     if (res.status === 404) return false;
 

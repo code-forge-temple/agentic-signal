@@ -6,7 +6,7 @@
 
 import {z} from "zod";
 import {parseApiResponse} from "../../../utils/apiResponse.ts";
-import {errorMessage, weaviateAuthHeaders} from "../../../../shared/utils.ts";
+import {weaviateAuthHeaders, weaviateUnreachable} from "../../../../shared/utils.ts";
 import {WeaviateMetaObjectsResponseSchema} from "../types.ts";
 
 export type WHeaders = Record<string, string>;
@@ -34,16 +34,12 @@ const NearVectorResponseSchema = z.object({
     }).nullish(),
 });
 
-/**
- * A request to the Weaviate server at `base`. fetch throws only when no answer came at all (a refused connection, an
- * unknown host, a timeout); an error Weaviate answers with comes back as a response. So a throw means the server
- * couldn't be reached, and the error says so, with the reason the request failed.
- */
+/** A request to the Weaviate server at `base`; when it gets no answer, the error says so (weaviateUnreachable). */
 async function weaviateFetch (base: string, path: string, init?: RequestInit): Promise<Response> {
     try {
         return await fetch(`${base}${path}`, init);
     } catch (error) {
-        throw new Error(`Could not reach the Weaviate server at ${base}: ${errorMessage(error)}`);
+        throw new Error(weaviateUnreachable(base, error));
     }
 }
 

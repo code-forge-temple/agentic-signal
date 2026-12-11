@@ -342,6 +342,13 @@ export function errorMessage (error: unknown): string {
 }
 
 /**
+ * Why a request to the Weaviate server at `url` got no answer, from the error fetch threw: fetch throws only then (a
+ * refused connection, an unknown host, a timeout; in a browser, also an answer it may not read), never for an error
+ * Weaviate answers with.
+ */
+export const weaviateUnreachable = (url: string, error: unknown): string => `Could not reach the Weaviate server at ${url}: ${errorMessage(error)}`;
+
+/**
  * The Weaviate class a RAG collection's chunks are kept in: its name (rag_collection when none is typed) with only
  * letters and digits kept and the first one uppercase, as Weaviate requires (Rag before a leading digit, since a class
  * starts with a letter); RagCollection when nothing is left. So "my_docs", "my-docs" and "my docs" are all the class

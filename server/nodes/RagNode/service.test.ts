@@ -125,6 +125,22 @@ Deno.test("RAG: a query alone that Weaviate turns away is the run's error, not a
     });
 });
 
+Deno.test("RAG: a Weaviate server that can't be reached is named, with the reason the request failed", async () => {
+    const realFetch = globalThis.fetch;
+    // As Deno's fetch fails: "fetch failed", with the address and the reason in its cause.
+    const refused = new Error("error sending request for url (http://weaviate:8080/v1/schema/Docs): tcp connect error: connection refused");
+
+    globalThis.fetch = (() => Promise.reject(new TypeError("fetch failed", {cause: refused}))) as typeof fetch;
+
+    try {
+        const result = await run("anything?");
+
+        assertEquals([result.success, result.error], [false, `Could not reach the Weaviate server at http://weaviate:8080: fetch failed: ${refused.message}`]);
+    } finally {
+        globalThis.fetch = realFetch;
+    }
+});
+
 Deno.test("RAG: turns down a name whose class would end in Meta, where collections keep their file lists", async () => {
     await withFakeServices(async (services) => {
         await run(withFiles("q", {"a.txt": "Alpha."}), {collectionName: "project"});

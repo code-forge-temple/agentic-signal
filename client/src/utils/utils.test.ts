@@ -9,6 +9,7 @@ import {getField, withDefaults} from './utils';
 import {
     base64ToBytes,
     decodeText,
+    errorMessage,
     fileKindOfBase64,
     isTransportStream,
     kindByExtension,
@@ -64,6 +65,29 @@ describe('withDefaults', () => {
         expectTypeOf(filled.mode).toEqualTypeOf<'json' | 'markdown'>();
         expectTypeOf(filled.on).toEqualTypeOf<boolean>();
         expectTypeOf(filled.label).toEqualTypeOf<string | undefined>();
+    });
+});
+
+describe('errorMessage', () => {
+    // As Deno's fetch makes them; the app's TypeScript (ES2020) has no Error constructor that takes a cause.
+    const withCause = (error: Error, cause: unknown) => Object.assign(error, {cause});
+
+    it('gives an error\'s message, or a thrown value as text', () => {
+        expect(errorMessage(new Error('boom'))).toBe('boom');
+        expect(errorMessage('plain')).toBe('plain');
+        expect(errorMessage(42)).toBe('42');
+    });
+
+    it('adds the cause a failed fetch keeps its address and reason in, down the chain', () => {
+        const refused = new Error('error sending request for url (http://localhost:9090/v1/meta): tcp connect error: connection refused');
+
+        expect(errorMessage(withCause(new TypeError('fetch failed'), refused))).toBe(`fetch failed: ${refused.message}`);
+        expect(errorMessage(withCause(new Error('outer'), withCause(new Error('middle'), 'root')))).toBe('outer: middle: root');
+    });
+
+    it('leaves out a cause the message holds already, or one that isn\'t an error or text', () => {
+        expect(errorMessage(withCause(new Error('RAG failed: timeout'), new Error('timeout')))).toBe('RAG failed: timeout');
+        expect(errorMessage(withCause(new Error('boom'), {code: 7}))).toBe('boom');
     });
 });
 

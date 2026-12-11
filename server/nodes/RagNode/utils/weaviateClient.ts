@@ -6,7 +6,7 @@
 
 import {z} from "zod";
 import {parseApiResponse} from "../../../utils/apiResponse.ts";
-import {weaviateAuthHeaders} from "../../../../shared/utils.ts";
+import {errorMessage, weaviateAuthHeaders} from "../../../../shared/utils.ts";
 import {WeaviateMetaObjectsResponseSchema} from "../types.ts";
 
 export type WHeaders = Record<string, string>;
@@ -34,11 +34,24 @@ const NearVectorResponseSchema = z.object({
     }).nullish(),
 });
 
+/**
+ * A request to the Weaviate server at `base`. fetch throws only when no answer came at all (a refused connection, an
+ * unknown host, a timeout); an error Weaviate answers with comes back as a response. So a throw means the server
+ * couldn't be reached, and the error says so, with the reason the request failed.
+ */
+async function weaviateFetch (base: string, path: string, init?: RequestInit): Promise<Response> {
+    try {
+        return await fetch(`${base}${path}`, init);
+    } catch (error) {
+        throw new Error(`Could not reach the Weaviate server at ${base}: ${errorMessage(error)}`);
+    }
+}
+
 export const weaviateHeaders = (apiKey?: string): WHeaders => ({"Content-Type": "application/json", ...weaviateAuthHeaders(apiKey)});
 
 /** Whether Weaviate has the class (it answers 404 for one it hasn't); throws when it can't tell (an API key it turns down, an error). */
 export async function classExists ({base, h, className}: WeaviateClass): Promise<boolean> {
-    const res = await fetch(`${base}/v1/schema/${className}`, {headers: h});
+    const res = await weaviateFetch(base, `/v1/schema/${className}`, {headers: h});
 
     if (res.status === 404) return false;
 
@@ -48,7 +61,7 @@ export async function classExists ({base, h, className}: WeaviateClass): Promise
 }
 
 export async function createChunksClass ({base, h, className}: WeaviateClass): Promise<void> {
-    const res = await fetch(`${base}/v1/schema`, {
+    const res = await weaviateFetch(base, `/v1/schema`, {
         method: "POST",
         headers: h,
         body: JSON.stringify({
@@ -66,7 +79,7 @@ export async function createChunksClass ({base, h, className}: WeaviateClass): P
 }
 
 export async function createMetaClass ({base, h, className}: WeaviateClass): Promise<void> {
-    const res = await fetch(`${base}/v1/schema`, {
+    const res = await weaviateFetch(base, `/v1/schema`, {
         method: "POST",
         headers: h,
         body: JSON.stringify({
@@ -86,13 +99,13 @@ export async function createMetaClass ({base, h, className}: WeaviateClass): Pro
 
 /** Deletes the class with its objects; one already gone is no failure. */
 export async function deleteClass ({base, h, className}: WeaviateClass): Promise<void> {
-    const res = await fetch(`${base}/v1/schema/${className}`, {method: "DELETE", headers: h});
+    const res = await weaviateFetch(base, `/v1/schema/${className}`, {method: "DELETE", headers: h});
 
     if (!res.ok && res.status !== 404) throw new Error(`Failed to delete Weaviate class "${className}": ${res.status} ${await res.text()}`);
 }
 
 export async function deleteChunksBySourceFile ({base, h, className}: WeaviateClass, sourceFile: string): Promise<void> {
-    const res = await fetch(`${base}/v1/batch/objects`, {
+    const res = await weaviateFetch(base, `/v1/batch/objects`, {
         method: "DELETE",
         headers: h,
         body: JSON.stringify({
@@ -110,7 +123,7 @@ export async function batchInsert (
     {base, h, className}: WeaviateClass,
     objects: Array<{content: string; sourceFile: string; chunkIndex: number; embedding: number[]}>,
 ): Promise<void> {
-    const res = await fetch(`${base}/v1/batch/objects`, {
+    const res = await weaviateFetch(base, `/v1/batch/objects`, {
         method: "POST",
         headers: h,
         body: JSON.stringify({
@@ -143,7 +156,7 @@ export async function batchInsert (
 export type StoredMeta = {id: string; fileHashes: Record<string, string>; embeddingModel?: string; ownerKeyHash?: string};
 
 export async function getStoredMeta ({base, h, className: metaClassName}: WeaviateClass): Promise<StoredMeta | undefined> {
-    const res = await fetch(`${base}/v1/objects?class=${metaClassName}&limit=1`, {headers: h});
+    const res = await weaviateFetch(base, `/v1/objects?class=${metaClassName}&limit=1`, {headers: h});
 
     // Read only where the meta class exists: a failure isn't "no meta yet" (taken as one, a run would add a second).
     if (!res.ok) throw new Error(`Weaviate couldn't read "${metaClassName}": ${res.status} ${await res.text()}`);
@@ -184,7 +197,7 @@ export async function upsertMeta (
     const documentHash = JSON.stringify(fileHashes);
 
     if (existingId) {
-        const res = await fetch(`${base}/v1/objects/${metaClassName}/${existingId}`, {
+        const res = await weaviateFetch(base, `/v1/objects/${metaClassName}/${existingId}`, {
             method: "PATCH",
             headers: h,
             body: JSON.stringify({properties: {documentHash, embeddingModel, originalName}}),
@@ -192,7 +205,7 @@ export async function upsertMeta (
 
         if (!res.ok) throw new Error(`Failed to update Weaviate meta: ${await res.text()}`);
     } else {
-        const res = await fetch(`${base}/v1/objects`, {
+        const res = await weaviateFetch(base, `/v1/objects`, {
             method: "POST",
             headers: h,
             body: JSON.stringify({class: metaClassName, properties: {documentHash, embeddingModel, originalName, ...(ownerKeyHash ? {ownerKeyHash} : {})}}),
@@ -207,7 +220,7 @@ export async function nearVectorSearch (
     vector: number[],
     limit: number,
 ): Promise<Array<{content: string | null; sourceFile: string | null}>> {
-    const res = await fetch(`${base}/v1/graphql`, {
+    const res = await weaviateFetch(base, `/v1/graphql`, {
         method: "POST",
         headers: h,
         body: JSON.stringify({

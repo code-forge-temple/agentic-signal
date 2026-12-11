@@ -327,8 +327,19 @@ export const markdownImageFilePrefix = (index: number, fileName: string): string
 
 export const markdownFilePrefix = (fileName: string): string => `### File name "${fileName}"\n`;
 
-/** An error's message, or the thrown value as text when it isn't an Error. */
-export const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+/**
+ * An error's message, or the thrown value as text when it isn't an Error. A cause (an Error or text) follows the message
+ * unless the message holds it already: a failed fetch says only "fetch failed", and the address and the reason
+ * ("connection refused", "no such host") are in its cause.
+ */
+export function errorMessage (error: unknown): string {
+    if (!(error instanceof Error)) return String(error);
+
+    const cause = "cause" in error ? error.cause : undefined;
+    const causeText = cause instanceof Error ? errorMessage(cause) : typeof cause === "string" ? cause : "";
+
+    return causeText && !error.message.includes(causeText) ? `${error.message}: ${causeText}` : error.message;
+}
 
 /**
  * The Weaviate class a RAG collection's chunks are kept in: its name (rag_collection when none is typed) with only

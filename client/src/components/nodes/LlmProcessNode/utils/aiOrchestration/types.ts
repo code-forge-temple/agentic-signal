@@ -43,6 +43,12 @@ export type RunSingleCallParams = {
     signal?: AbortSignal;
 };
 
+type OrchestrationTools = {
+    schema: ToolSchema;
+    systemUserConfigValues: SystemUserConfigValues;
+    handler: (params: any) => Promise<any>;
+}[];
+
 export type OrchestrationParams = {
     /** Accepts any value; orchestration mode is only entered when the caller (see the
      *  `isOrchestrated` in utils/aiRequest.ts) confirms it isn't null/undefined. */
@@ -51,11 +57,13 @@ export type OrchestrationParams = {
     model: string;
     /** The node's format, already parsed (see requestFormat in aiRequest.ts): it shapes the aggregation's output. */
     format?: ParsedFormat;
-    tools?: {
-        schema: ToolSchema;
-        systemUserConfigValues: SystemUserConfigValues;
-        handler: (params: any) => Promise<any>;
-    }[];
+    tools?: OrchestrationTools;
+    /**
+     * Tools the planner may use while it plans (the RAG node's search, say). The plan is then asked for in the system
+     * prompt, as a call with tools can't have a format, and asked for again without them when that call fails or gives
+     * no task.
+     */
+    plannerTools?: OrchestrationTools;
     maxToolRetries: number;
     think?: boolean;
     temperature?: number;

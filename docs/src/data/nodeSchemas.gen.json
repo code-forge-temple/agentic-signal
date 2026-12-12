@@ -421,7 +421,7 @@
             },
             "orchestrationMode": {
                 "type": "boolean",
-                "description": "When enabled, an AI orchestrator decomposes the input into individual agent tasks, runs them sequentially, then synthesizes a final aggregated response"
+                "description": "When enabled, an AI orchestrator decomposes the input into individual agent tasks, runs them sequentially, then synthesizes a final aggregated response. With a RAG node and a model that calls tools, the orchestrator and the agents of the tasks it gives searchDocuments search the RAG node's documents; with a model that doesn't, the node makes a single call"
             }
         },
         "required": [

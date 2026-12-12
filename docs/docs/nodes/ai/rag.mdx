@@ -113,7 +113,7 @@ The node outputs the most relevant text chunks as a formatted context string, in
 
 If no relevant chunks are found, the output is empty (`null` context) and the AI node proceeds without RAG context.
 
-**The AI node doesn't get the files themselves.** With a RAG node connected, it reads the chunks, then the message without its text files: the question, any images, and the User Message prefix and suffix. So a document doesn't fill the model's context window, however long it is; the model sees only the parts that answer the question. This holds in orchestration mode too: the RAG node is asked once, and the agents plan from what it found and the question. A run that sends files without a question still asks the model, with whatever is left of the message: write the request in the Data Source along with the files.
+**The AI node doesn't get the files themselves.** With a RAG node connected, it reads the chunks, then the message without its text files: the question, any images, and the User Message prefix and suffix. So a document doesn't fill the model's context window, however long it is; the model sees only the parts that answer the question. This holds in orchestration mode too, where the planner and the agents search the documents again as they need: see **AI Orchestration Mode** on the [AI Data Processing Node](/docs/nodes/ai/llm-process)'s page. A run that sends files without a question still asks the model, with whatever is left of the message: write the request in the Data Source along with the files.
 
 ## Ingestion Lifecycle
 

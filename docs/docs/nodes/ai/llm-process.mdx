@@ -37,8 +37,17 @@ The **AI Data Processing Node** is the main AI component in your workflow. It us
     <TabItem value="orchestration" label="AI Orchestration Mode">
         When enabled, the node first asks the model to decompose the input into a structured plan of sequential tasks using a JSON-constrained planner response.
         Each task is then executed as a separate agent call, and the results are aggregated into the final response.
+        An agent sees only its task, and the results of earlier tasks it depends on. The final response continues the planner's conversation: under the node's system prompt, the model reads the input and its plan again, then the results, so the answer can use what the input says that no task repeated, such as a date in the question. A plan with no tasks, for an input with nothing to do, goes straight to the final response.
 
         This is useful for complex, multi-step inputs, but it depends on the model being able to produce valid structured JSON for the orchestrator plan.
+
+        **With a [RAG node](/docs/nodes/ai/rag) connected**, the planner and the agents search its documents:
+        - The RAG node first stores the files in the input and searches once with the question. The planner gets what that search found, then the question, never the files, as a single call does.
+        - If the model can call tools (Ollama lists `tools` among its capabilities), the RAG node's search is a tool, `searchDocuments`, which the model calls with a query. The planner has it while it plans, and is asked for its plan in its instructions, since a call with tools can't also be held to the plan's JSON shape. If that call fails, or its reply gives no tasks (a model that has searched may answer the question instead), it's asked for the plan again, without the tool, in the plan's JSON shape. An agent whose task the planner gives `searchDocuments` has it too, as a required tool: it searches at least once, within **Max Tool Retries**. The planner may search, but needn't.
+        - With a model that can't call tools, or when Ollama can't say, the node doesn't orchestrate: its agents could read the documents only through `searchDocuments`. It makes a single call instead, which reads what the first search found, as without orchestration.
+        - An input with files and no question only stores them: the node makes a single call, as it does without orchestration.
+
+        `searchDocuments` sends the RAG node a query only, never files, and uses its settings (collection, embedding model, Top K); it isn't an AI Tool node to add. A search matches the words of the passages, not their file names, so queries are best in the words the documents would use. A search that fails fails the run, and shows in the RAG node's logs.
 
         ![AI Data Processing Node Orchestration Mode](/img/nodes/llm-process-node-system-prompt.webp)
     </TabItem>

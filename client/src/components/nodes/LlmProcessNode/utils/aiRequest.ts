@@ -9,9 +9,11 @@ import {Message, MessageRole} from '../../../../services/llm/types';
 import {isToolError} from '../../../../types/tool.types';
 import {NodeEnvelope} from '../../../../types/workflow';
 import {formatErrorMessage} from '../../../../utils/utils';
-import {errorMessage, withoutFileBlocks} from '@shared/utils';
+import {modelCallsTools} from '../../../../stores/ollamaModels';
+import {errorMessage, extractQueryFromMarkdown, withoutFileBlocks} from '@shared/utils';
 import {LlmProcessNodeData} from '../types/workflow';
-import {JSON_SCHEMA_PROMPT_PREFIX, RunSingleCallParams, runOrchestration, runSingleCall} from './aiOrchestration';
+import {JSON_SCHEMA_PROMPT_PREFIX, OrchestrationParams, RunSingleCallParams, runOrchestration, runSingleCall} from './aiOrchestration';
+import {ragSearchTool} from './connections';
 import {assertIsSerializedInput, getExpectedOutputType, llmResponseJsonParse, parseFormat, serializeInput} from './formatUtils';
 
 
@@ -37,9 +39,24 @@ export class RequestFailure extends Error {}
 // Only null and undefined are no input: 0, false and "" reach the model like any other value.
 const hasInput = (request: AIRequest) => request.payload != undefined;
 
+// With a RAG node, an input without a question has only files to store and nothing to plan, so it takes the single
+// call. The question is the text before the first attachment, as the RAG node reads it.
+const onlyStores = (request: AIRequest) => Boolean(request.ragHandler) && extractQueryFromMarkdown(inputText(request)) === "";
+
 // Any input can be split into tasks (an array, a string, an object, even a number). Without input, the node's own
 // prompt and message go the normal way: orchestration has no notion of `message`.
-const isOrchestrated = (request: AIRequest) => Boolean(request.orchestrationMode) && hasInput(request);
+const mayOrchestrate = (request: AIRequest) => Boolean(request.orchestrationMode) && hasInput(request) && !onlyStores(request);
+
+/**
+ * Whether the request is orchestrated. With a RAG node, only for a model that calls tools: the agents read the documents
+ * through its search tool alone, so any other model takes the single call, which reads what the RAG node found. Unsure is
+ * no: tools offered to a model without them fail its call.
+ */
+async function isOrchestrated (request: AIRequest): Promise<boolean> {
+    if (!mayOrchestrate(request)) return false;
+
+    return !request.ragHandler || await modelCallsTools(request.model) === true;
+}
 
 /** Why the request can't be sent at all; null when it can. */
 export function invalidRequest (request: AIRequest): string | null {
@@ -229,23 +246,32 @@ function parseResult (text: string, format: RequestFormat): unknown {
     }
 }
 
-// The agents' input: with a RAG node, the input without its text files after what the RAG node found in them, as in a
-// single call; else the input as it came.
-async function orchestrationInput (request: AIRequest, signal: AbortSignal): Promise<unknown> {
-    if (!request.ragHandler) return request.payload;
+type OrchestrationInput = Pick<OrchestrationParams, "input" | "tools" | "plannerTools">;
 
-    const input = inputText(request);
+/**
+ * The orchestration's input and tools: as they came; with a RAG node, the input without its text files after what the
+ * RAG node found in them, as in a single call, and the RAG node's search as a tool for the planner and for the tasks it
+ * gives it (the model calls tools: isOrchestrated).
+ */
+async function orchestrationInput (request: AIRequest, signal: AbortSignal): Promise<OrchestrationInput> {
+    const {ragHandler, tools} = request;
 
-    return withRagFindings(await ragContext(input, request.ragHandler, signal), withoutFileBlocks(input));
+    if (!ragHandler) return {input: request.payload, tools};
+
+    const text = inputText(request);
+    const input = withRagFindings(await ragContext(text, ragHandler, signal), withoutFileBlocks(text));
+
+    // Required for the agents of the tasks given it. Not for the planner: nudged to search after it wrote the plan, a
+    // model then answers the question instead, and the plan is lost.
+    return {input, tools: [...(tools ?? []), ragSearchTool(ragHandler, true)], plannerTools: [ragSearchTool(ragHandler, false)]};
 }
 
 async function orchestrate (request: AIRequest, format: RequestFormat, signal: AbortSignal): Promise<unknown> {
     const result = await runOrchestration({
-        input: await orchestrationInput(request, signal),
+        ...await orchestrationInput(request, signal),
         prompt: request.prompt,
         model: request.model,
         format: {parsedFormat: format.schema, onErrorValidator: format.onErrorValidator},
-        tools: request.tools,
         maxToolRetries: request.maxToolRetries,
         think: request.think,
         temperature: request.temperature,
@@ -310,7 +336,7 @@ async function requestOutput (request: AIRequest, signal: AbortSignal): Promise<
     // agents and their tools, which can act on the world, have all run for nothing).
     const format = requestFormat(request);
 
-    if (isOrchestrated(request)) return orchestrate(request, format, signal);
+    if (await isOrchestrated(request)) return orchestrate(request, format, signal);
 
     const messages = await conversation(request, format.twoPhase ? request.prompt : format.systemPrompt, signal);
 

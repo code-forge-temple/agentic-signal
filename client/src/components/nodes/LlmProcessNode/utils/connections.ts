@@ -13,6 +13,7 @@ import {assertIsRagNodeData, RagNode} from "../../RagNode/types/workflow";
 import {SessionId} from "../../ToolNode/tools/types";
 import {SystemUserConfigValues, ToolSchema} from "../../../../types/tool.types";
 import {NodeEnvelope} from "../../../../types/workflow";
+import {errorMessage, withoutFileBlocks} from "@shared/utils";
 import {AIRequest} from "./aiRequest";
 
 
@@ -59,6 +60,39 @@ export function requestTools (toolNodes: ToolNode[], toolsPayload: NodeEnvelope[
             handler: async (params: any) => (node.data.handler as (params: any) => Promise<any>)({...params, toolsPayload, sessionId}),
             systemUserConfigValues: node.data.userConfig as SystemUserConfigValues || {},
         }));
+}
+
+const RAG_SEARCH_SCHEMA: ToolSchema = {
+    name: "searchDocuments",
+    // eslint-disable-next-line max-len
+    description: "Searches the user's documents by meaning and returns the passages closest to the query, numbered, each with its file name. Ask about one document or item at a time, in the words the documents would use: file names and reference numbers don't help the search. Search again with another query when the passages don't show something you need: a condition, an exception, a schedule, another document.",
+    parameters: {
+        type: "object",
+        properties: {query: {type: "string", description: "What to look for, in a few words."}},
+        required: ["query"],
+    },
+};
+
+/**
+ * The RAG node's search as a tool the model calls with a query. The query goes to the RAG node without any file in it,
+ * so the RAG node only searches. `requireToolUse`: whoever is given it searches at least once.
+ */
+export function ragSearchTool (ragHandler: (input: string) => Promise<string>, requireToolUse: boolean): NonNullable<AIRequest['tools']>[number] {
+    return {
+        schema: RAG_SEARCH_SCHEMA,
+        systemUserConfigValues: {requireToolUse},
+        handler: async (params: {query?: unknown}) => {
+            const query = typeof params?.query === "string" ? withoutFileBlocks(params.query).trim() : "";
+
+            if (!query) return {error: "Give a query: what to look for, in a few words."};
+
+            try {
+                return (await ragHandler(query)) || "No passages match this query.";
+            } catch (error) {
+                throw new Error(`RAG retrieval failed: ${errorMessage(error)}`);
+            }
+        },
+    };
 }
 
 /**

@@ -93,7 +93,7 @@ function asToolCall (candidate: unknown, toolNames: Set<string>): ToolCall | nul
  * returns that substring — or `null` if none closes. Used to recover a tool-call
  * JSON blob from content that has stray tokens hallucinated around it.
  */
-function extractBalancedJsonObject (text: string): string | null {
+export function extractBalancedJsonObject (text: string): string | null {
     const start = text.indexOf("{");
 
     if (start === -1) return null;

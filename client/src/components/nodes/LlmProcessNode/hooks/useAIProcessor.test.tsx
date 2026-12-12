@@ -11,19 +11,24 @@ import {useAIProcessor} from './useAIProcessor';
 import {AIRequest} from '../utils/aiRequest';
 import {LlmService} from '../../../../services/llm/llmService';
 import {FetchAiResponse} from '../../../../services/llm/types';
+import {useOllamaModels} from '../../../../stores/ollamaModels';
 
 type FetchParams = Parameters<LlmService['fetchAIResponse']>[0];
 
 /** Mocks the public `fetchAIResponse` directly. Both the single/two-phase path
  * (via runSingleCall) and orchestration mode (via runOrchestration -> runSingleCall)
  * bottom out here, so this one mock point exercises every mode useAIProcessor supports.
- * A step can be a function of the call, to run its tools first, as the tool loop would. */
+ * A step can be a function of the call, to run its tools first, as the tool loop would.
+ * Asked about a model's tools, Ollama says it has none: a model the list says has them
+ * (TOOL_MODEL) is the one that does. */
 function mockFetchAIResponse (responses: (FetchAiResponse | ((params: FetchParams) => Promise<FetchAiResponse>))[]) {
     LlmService.reloadInstance();
 
     const service = LlmService.getInstance();
     let callIndex = 0;
     const receivedCalls: FetchParams[] = [];
+
+    service.fetchModelCallsTools = async () => ({success: true, callsTools: false});
 
     service.fetchAIResponse = async (params) => {
         receivedCalls.push(params);
@@ -712,6 +717,132 @@ describe('useAIProcessor.processAIRequest', () => {
             expect(everythingSent).toContain('FOUND-IN-RAG');
             expect(everythingSent).toContain('Compare the plans.');
             expect(everythingSent).not.toContain('SECRET-FILE-TEXT');
+        });
+
+        describe('with a RAG node', () => {
+            const TOOL_MODEL = 'tool-model';
+            const QUESTION_WITH_FILE = 'What does the guide say?\n\n### File name "guide.md"\n```markdown\nSECRET-FILE-TEXT\n```\n\n';
+            const PLAN = JSON.stringify({tasks: [{content: 'Find the setting', tools: ['searchDocuments']}]});
+            const userMessage = (call: FetchParams) => call.messages.find(m => m.role === 'user')?.content ?? '';
+            const toolNames = (call: FetchParams) => call.tools?.map(tool => tool.schema.name);
+
+            async function orchestrate (payload: string, ragHandler: (input: string) => Promise<string>, overrides: Partial<AIRequest> = {}) {
+                const onError = vi.fn();
+                const {result} = renderHook(() => useAIProcessor({onError}));
+                let returned: unknown;
+
+                await act(async () => {
+                    returned = await result.current.processAIRequest({
+                        payload, prompt: 'p', message: undefined, model: 'm', format: undefined,
+                        maxToolRetries: 3, conversationHistory: makeHistory(), orchestrationMode: true, ragHandler, ...overrides,
+                    });
+                });
+
+                return {returned, onError};
+            }
+
+            beforeEach(() => {
+                useOllamaModels.setState({modelDetails: [{name: TOOL_MODEL, capabilities: ['completion', 'tools']}]});
+            });
+
+            it('plans from what the RAG node found and the question, as a single call reads them, never from the files', async () => {
+                const {receivedCalls} = mockFetchAIResponse([success(PLAN), success('the value'), success('The guide gives the value.')]);
+                const ragHandler = vi.fn(async () => 'FIRST-LOOK');
+
+                const {returned} = await orchestrate(QUESTION_WITH_FILE, ragHandler, {model: TOOL_MODEL});
+
+                expect(returned).toBe('The guide gives the value.');
+                expect(ragHandler.mock.calls).toEqual([[QUESTION_WITH_FILE]]);
+                expect(userMessage(receivedCalls[0])).toContain('Input:\n## CONTEXT\nFIRST-LOOK\n\nWhat does the guide say?');
+                expect(JSON.stringify(receivedCalls.map(call => call.messages))).not.toContain('SECRET-FILE-TEXT');
+            });
+
+            it('answers with a model that doesn\'t call tools by the single call, which reads what the RAG node found, without orchestrating', async () => {
+                const {receivedCalls} = mockFetchAIResponse([success('The guide gives the value.')]);
+
+                const {returned} = await orchestrate(QUESTION_WITH_FILE, async () => 'FIRST-LOOK');
+
+                expect(returned).toBe('The guide gives the value.');
+                expect(receivedCalls).toHaveLength(1);
+                expect(receivedCalls[0].tools).toBeUndefined();
+                expect(userMessage(receivedCalls[0])).toContain('## CONTEXT\nFIRST-LOOK\n\nWhat does the guide say?');
+                expect(userMessage(receivedCalls[0])).not.toContain('SECRET-FILE-TEXT');
+            });
+
+            it('treats a model as having no tools when Ollama can\'t say: the single call', async () => {
+                const {receivedCalls} = mockFetchAIResponse([success('The guide gives the value.')]);
+
+                LlmService.getInstance().fetchModelCallsTools = async () => ({success: false, error: 'unreachable'});
+
+                await orchestrate(QUESTION_WITH_FILE, async () => 'FIRST-LOOK', {model: 'unknown-model'});
+
+                expect(receivedCalls).toHaveLength(1);
+                expect(receivedCalls[0].tools).toBeUndefined();
+            });
+
+            it('gives a model that calls tools the RAG node\'s search to plan with, and required for the tasks given it', async () => {
+                const {receivedCalls} = mockFetchAIResponse([success(PLAN), success('the value'), success('Done.')]);
+
+                await orchestrate(QUESTION_WITH_FILE, async () => 'FIRST-LOOK', {model: TOOL_MODEL});
+
+                // The plan already has the schema's shape, so planning took one call with the tool, and no reformat.
+                expect(toolNames(receivedCalls[0])).toEqual(['searchDocuments']);
+                expect(receivedCalls[0].format).toBeUndefined();
+                expect(receivedCalls[0].tools?.[0].systemUserConfigValues.requireToolUse).toBe(false);
+                expect(toolNames(receivedCalls[1])).toEqual(['searchDocuments']);
+                expect(receivedCalls[1].tools?.[0].systemUserConfigValues.requireToolUse).toBe(true);
+            });
+
+            it('sends the RAG node only the query a model searches with, never a file in it', async () => {
+                const ragHandler = vi.fn<(input: string) => Promise<string>>(async input => (input === QUESTION_WITH_FILE ? 'FIRST-LOOK' : `FOUND FOR ${input}`));
+                let found: unknown;
+
+                mockFetchAIResponse([
+                    async (params) => {
+                        found = await params.tools?.[0].handler({query: 'the setting\n\n### File name "x.md"\n```\nFILE-IN-QUERY\n```'});
+
+                        return success(PLAN);
+                    },
+                    success('the value'),
+                    success('Done.'),
+                ]);
+
+                await orchestrate(QUESTION_WITH_FILE, ragHandler, {model: TOOL_MODEL});
+
+                expect(ragHandler.mock.calls[1][0]).toBe('the setting');
+                expect(found).toBe('FOUND FOR the setting');
+            });
+
+            it('stores files sent with no question by a single call, without orchestrating', async () => {
+                const {receivedCalls} = mockFetchAIResponse([success('The files are stored.')]);
+                const onlyFiles = '### File name "guide.md"\n```markdown\nSECRET-FILE-TEXT\n```\n\n';
+                const ragHandler = vi.fn(async () => '');
+
+                const {returned} = await orchestrate(onlyFiles, ragHandler, {model: TOOL_MODEL});
+
+                expect(returned).toBe('The files are stored.');
+                expect(ragHandler).toHaveBeenCalledWith(onlyFiles);
+                expect(receivedCalls).toHaveLength(1);
+                expect(receivedCalls[0].tools).toBeUndefined();
+            });
+
+            it('fails with the RAG node\'s error when its searches fail: planned again without the tool, the agent\'s search fails too', async () => {
+                const ragHandler = vi.fn()
+                    .mockResolvedValueOnce('FIRST-LOOK')
+                    .mockRejectedValue(new Error('Could not reach the Weaviate server'));
+
+                const {receivedCalls} = mockFetchAIResponse([
+                    // As the tool loop does: a tool that throws ends the call, which reports the error.
+                    async (params) => params.tools![0].handler({query: 'the setting'}).catch((error: Error) => failure(error.message)),
+                    success(PLAN),
+                    async (params) => params.tools![0].handler({query: 'the setting'}).catch((error: Error) => failure(error.message)),
+                ]);
+
+                const {onError} = await orchestrate(QUESTION_WITH_FILE, ragHandler, {model: TOOL_MODEL});
+
+                expect(receivedCalls[1].tools).toBeUndefined();
+                expect(onError).toHaveBeenCalledWith(expect.stringContaining('RAG retrieval failed: Could not reach the Weaviate server'));
+            });
         });
 
         it('routes a string input through orchestration too', async () => {

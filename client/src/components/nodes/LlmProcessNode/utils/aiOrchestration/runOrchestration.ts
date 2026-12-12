@@ -4,7 +4,8 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {Message, MessageRole} from "../../../../../services/llm/types";
+import {extractBalancedJsonObject} from "../../../../../services/llm/leakedToolCalls";
+import {FetchAiResponse, Message, MessageRole} from "../../../../../services/llm/types";
 import {getExpectedOutputType, llmResponseJsonParse, ParsedFormat, serializeInput} from "../formatUtils";
 import {AgentTask, AgentTaskResult, OrchestrationParams, OrchestrationResult} from "./types";
 import {buildAggregationMessage, buildDependencyContext, validDependencies} from "./messageBuilders";
@@ -61,11 +62,15 @@ const callSettings = ({model, maxToolRetries, think, temperature, signal}: Orche
 const withSchema = (prompt: string | undefined, schema: object) =>
     `${prompt ? `${prompt}\n\n` : ""}${JSON_SCHEMA_PROMPT_PREFIX}\n${JSON.stringify(schema, null, 4)}`;
 
-/** A system message when there's a system prompt, then the user's message. */
-const promptMessages = (systemPrompt: string | undefined, userContent: string): Message[] => [
+/** A system message when there's a system prompt, the conversation so far, then the user's message. */
+const promptMessages = (systemPrompt: string | undefined, userContent: string, history: Message[] = []): Message[] => [
     ...(systemPrompt ? [{role: MessageRole.SYSTEM, content: systemPrompt}] : []),
+    ...history,
     {role: MessageRole.USER, content: userContent},
 ];
+
+/** The plan's tasks, and the planning conversation that made it: the request with the input, then the plan. */
+type Plan = {tasks: AgentTask[]; history: Message[]};
 
 type PlannedTask = Record<string, unknown> & {content: string};
 
@@ -126,12 +131,28 @@ function withoutEmptyTasks (tasks: unknown[]): AgentTask[] {
     return kept.map((task, index) => renumbered(task, index, {newIndexOf, taskCount: tasks.length}));
 }
 
-/** The plan's tasks, empty ones dropped. A failure when the reply isn't a plan, or leaves no task. */
+/** The plan's JSON: the reply's, or the first object in it when the model wrote more around it (a plan, then a line). */
+function planJson (reply: string): unknown {
+    try {
+        return llmResponseJsonParse(reply);
+    } catch (error) {
+        const embedded = extractBalancedJsonObject(reply);
+
+        if (embedded === null) throw error;
+
+        return llmResponseJsonParse(embedded);
+    }
+}
+
+/**
+ * The plan's tasks, empty ones dropped; none when the planner planned none, as for an input with nothing to do (the
+ * aggregation then answers from the input). A failure when the reply isn't a plan, or none of its tasks has content.
+ */
 function parsePlan (reply: string): AgentTask[] | Failure {
     let plan: unknown;
 
     try {
-        plan = llmResponseJsonParse(reply);
+        plan = planJson(reply);
     } catch (e) {
         console.error("Failed to parse plan:", reply);
 
@@ -152,18 +173,65 @@ function parsePlan (reply: string): AgentTask[] | Failure {
         console.warn(`[AI Orchestration] Dropped ${tasks.length - kept.length} task(s) without content from plan.`);
     }
 
-    if (kept.length === 0) {
-        console.error("Orchestrator returned an empty task list.");
+    if (kept.length === 0 && tasks.length > 0) {
+        console.error("Orchestrator returned no task with content.");
 
-        return failure("Orchestrator returned an empty task list.");
+        return failure("Orchestrator returned no task with content.");
     }
 
     return kept;
 }
 
-/** 1. Planning: the orchestrator, with the node's system prompt, splits the input into tasks for separate agents. */
-async function planTasks (params: OrchestrationParams): Promise<AgentTask[] | Failure> {
-    const {input, prompt, tools} = params;
+/** The planning request as sent, and as the aggregation reads it: without the tools, which it can't call. */
+type PlanningRequest = {sent: string; kept: string};
+
+/** A planning call's plan, with the conversation that made it. A failure when the call failed, or gave no task. */
+function planOf (response: FetchAiResponse, request: PlanningRequest): Plan | Failure {
+    if (!response.success) {
+        console.error("Planning failed:", response.error);
+
+        return failure(`Orchestrator planning failed: ${response.error}`);
+    }
+
+    const tasks = parsePlan(response.reply);
+
+    if (isFailure(tasks)) return tasks;
+
+    return {tasks, history: [{role: MessageRole.USER, content: request.kept}, {role: MessageRole.ASSISTANT, content: response.reply}]};
+}
+
+/** The plan as one call gives it, held to the plan's schema; with no tools, which can't share a call with a format. */
+const planInShape = async (params: OrchestrationParams, request: PlanningRequest): Promise<Plan | Failure> => planOf(await runSingleCall({
+    // Tool availability is described in the prompt.
+    messages: promptMessages(withSchema(params.prompt, ORCHESTRATOR_PLAN_SCHEMA), request.sent),
+    ...callSettings(params),
+    format: ORCHESTRATOR_PLAN_SCHEMA,
+}), request);
+
+/**
+ * Planning with the tools the planner may use, which a format can't share a call with: the plan is asked for in the
+ * system prompt instead. When that call fails, or its reply gives no task, the plan is asked for again, as without the
+ * tools. Such a reply isn't reshaped into a plan: a model that has searched may have answered the question, and a plan
+ * made from an answer follows the answer.
+ */
+async function planWithTools (params: OrchestrationParams, request: PlanningRequest): Promise<Plan | Failure> {
+    const systemPrompt = withSchema(params.prompt, ORCHESTRATOR_PLAN_SCHEMA);
+    const messages = promptMessages(systemPrompt, request.sent);
+    const first = planOf(await runSingleCall({messages, ...callSettings(params), tools: params.plannerTools}), request);
+
+    if (!isFailure(first) || params.signal?.aborted) return first;
+
+    console.warn("[AI Orchestration] Planning with tools gave no plan; planning again without them:", first.error);
+
+    return planInShape(params, request);
+}
+
+/**
+ * 1. Planning: the orchestrator, with the node's system prompt, splits the input into tasks for separate agents; first
+ * with tools, when it has some of its own (planWithTools).
+ */
+async function planTasks (params: OrchestrationParams): Promise<Plan | Failure> {
+    const {input, tools, plannerTools} = params;
     // A string input is used as-is; anything else (object, array, number, boolean) is
     // JSON-stringified. Prevents an already-string input from being re-wrapped in quotes
     // when embedded into the planning prompt below.
@@ -175,27 +243,15 @@ async function planTasks (params: OrchestrationParams): Promise<AgentTask[] | Fa
     /* #endif */
 
     try {
-        // No tools passed to the planning call — format-constrained JSON output and
-        // tool_calls are mutually exclusive. Tool availability is described in the prompt.
-        const planningResponse = await runSingleCall({
-            messages: promptMessages(withSchema(prompt, ORCHESTRATOR_PLAN_SCHEMA), `${PLANNING_REQUEST}${buildToolsDescription(tools)}\n\nInput:\n${serializedInput}`),
-            ...callSettings(params),
-            format: ORCHESTRATOR_PLAN_SCHEMA,
-        });
-
-        if (!planningResponse.success) {
-            console.error("Planning failed:", planningResponse.error);
-
-            return failure(`Orchestrator planning failed: ${planningResponse.error}`);
-        }
-
-        const tasks = parsePlan(planningResponse.reply);
+        const inputPart = `\n\nInput:\n${serializedInput}`;
+        const request = {sent: `${PLANNING_REQUEST}${buildToolsDescription(tools)}${inputPart}`, kept: `${PLANNING_REQUEST}${inputPart}`};
+        const plan = plannerTools?.length ? await planWithTools(params, request) : await planInShape(params, request);
 
         /* #if LOGS */
-        if (Array.isArray(tasks)) console.log(`Plan: ${tasks.length} task(s)`, tasks);
+        if (!isFailure(plan)) console.log(`Plan: ${plan.tasks.length} task(s)`, plan.tasks);
         /* #endif */
 
-        return tasks;
+        return plan;
     } finally {
         /* #if LOGS */
         console.groupEnd();
@@ -292,6 +348,9 @@ async function runAgentTasks (params: OrchestrationParams, tasks: AgentTask[]): 
 
 const NO_FORMAT: ParsedFormat = {parsedFormat: undefined, onErrorValidator: undefined};
 
+// No tasks, no results: the aggregation answers from the input, in the planning conversation before it.
+const NO_TASKS_REQUEST = "The plan has no tasks, so there are no results. Give the final response to the input.";
+
 /**
  * The aggregation's result: its JSON when the format expects an object or an array, its text otherwise. A failure when
  * that JSON doesn't parse, or matches the format's onError schema.
@@ -322,8 +381,12 @@ function readAggregation (reply: string, {parsedFormat, onErrorValidator}: Parse
     return {success: true, result};
 }
 
-/** 3. Aggregation: every task's result in context, shaped by the node's format when it has one. */
-async function aggregate (params: OrchestrationParams, taskResults: AgentTaskResult[]): Promise<OrchestrationResult> {
+/**
+ * 3. Aggregation: the planning conversation continued, so the input the tasks were planned for is in context, with every
+ * task's result. Under the node's system prompt, not the planning one, which asks for a plan; shaped by the node's
+ * format when it has one.
+ */
+async function aggregate (params: OrchestrationParams, history: Message[], taskResults: AgentTaskResult[]): Promise<OrchestrationResult> {
     /* #if LOGS */
     console.group("[AI Orchestration] Aggregation");
     console.log("Aggregating", taskResults.length, "result(s):", taskResults.map(r => ({task: r.task.content, response: r.response})));
@@ -332,9 +395,11 @@ async function aggregate (params: OrchestrationParams, taskResults: AgentTaskRes
     try {
         const format = params.format ?? NO_FORMAT;
         const {parsedFormat} = format;
+        const systemPrompt = parsedFormat ? withSchema(params.prompt, parsedFormat) : params.prompt;
+        const results = taskResults.length > 0 ? buildAggregationMessage(taskResults) : NO_TASKS_REQUEST;
         // Aggregation has all task results in-context — no tools needed.
         const aggregationResponse = await runSingleCall({
-            messages: promptMessages(parsedFormat ? withSchema(params.prompt, parsedFormat) : params.prompt, buildAggregationMessage(taskResults)),
+            messages: promptMessages(systemPrompt, results, history),
             ...callSettings(params),
             ...(parsedFormat ? {format: parsedFormat} : {}),
         });
@@ -360,20 +425,21 @@ async function aggregate (params: OrchestrationParams, taskResults: AgentTaskRes
  *  1. Planning call  — orchestrator (using the node's system prompt) decomposes
  *                      the input into a structured list of agent tasks.
  *  2. Sequential agent calls — one per task, independent, raw text output.
- *  3. Aggregation call — synthesises all task results into the final output,
- *                        applying the node's `format` schema if provided.
+ *  3. Aggregation call — continues the planning conversation: synthesises all task
+ *                        results into the final output, applying the node's `format`
+ *                        schema if provided.
  *
  * The task count is entirely planner-decided — an array's length is not a guarantee
- * of the number of tasks produced.
+ * of the number of tasks produced. A plan with no tasks goes straight to the aggregation.
  */
 export async function runOrchestration (params: OrchestrationParams): Promise<OrchestrationResult> {
-    const tasks = await planTasks(params);
+    const plan = await planTasks(params);
 
-    if (isFailure(tasks)) return tasks;
+    if (isFailure(plan)) return plan;
 
-    const taskResults = await runAgentTasks(params, tasks);
+    const taskResults = await runAgentTasks(params, plan.tasks);
 
     if (isFailure(taskResults)) return taskResults;
 
-    return aggregate(params, taskResults);
+    return aggregate(params, plan.history, taskResults);
 }

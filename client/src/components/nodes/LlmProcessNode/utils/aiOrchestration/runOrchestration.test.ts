@@ -225,12 +225,26 @@ describe('runOrchestration', () => {
         expect((result as any).error).toMatch(/Failed to parse orchestrator plan/);
     });
 
-    it('fails when the plan has an empty task list', async () => {
-        mockFetchAIResponse([success(JSON.stringify({tasks: []}))]);
+    it('answers from the input when the plan has no tasks: no agents, the aggregation continues the planning conversation', async () => {
+        const {receivedCalls} = mockFetchAIResponse([success(JSON.stringify({tasks: []})), success('The files are stored.')]);
+
+        const result = await runOrchestration(baseParams({prompt: 'NODE PROMPT', input: 'only files'}));
+
+        expect(result).toEqual({success: true, result: 'The files are stored.'});
+        expect(receivedCalls).toHaveLength(2);
+        expect(receivedCalls[1].messages.map(m => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
+        expect(receivedCalls[1].messages[1].content).toContain('Input:\nonly files');
+        expect(receivedCalls[1].messages[3].content).toBe('The plan has no tasks, so there are no results. Give the final response to the input.');
+    });
+
+    it('reads a plan the model wrote more text after', async () => {
+        const reply = '```json\n{"tasks": [{"content": "x"}]}\n```\nThe files are stored.';
+        const {receivedCalls} = mockFetchAIResponse([success(reply), success('r'), success('Done.')]);
 
         const result = await runOrchestration(baseParams());
 
-        expect(result).toEqual({success: false, error: 'Orchestrator returned an empty task list.'});
+        expect(result).toEqual({success: true, result: 'Done.'});
+        expect(receivedCalls[1].messages.slice(-1)[0].content).toBe('x');
     });
 
     it('drops tasks with empty/missing content but proceeds with the valid ones', async () => {
@@ -250,7 +264,7 @@ describe('runOrchestration', () => {
 
         const result = await runOrchestration(baseParams());
 
-        expect(result).toEqual({success: false, error: 'Orchestrator returned an empty task list.'});
+        expect(result).toEqual({success: false, error: 'Orchestrator returned no task with content.'});
     });
 
     it('fails and stops immediately when an agent call fails partway through the task list', async () => {
@@ -420,4 +434,149 @@ describe('runOrchestration', () => {
 
         expect(result).toEqual({success: true, result: '  plain text summary  '});
     });
+
+    it('continues the planning conversation in the aggregation, under the node\'s prompt: the input, the plan, then the results', async () => {
+        const plan = JSON.stringify({tasks: [{content: 'refund rules'}]});
+        const {receivedCalls} = mockFetchAIResponse([success(plan), success('Full refund until 27 Feb.'), success('No.')]);
+
+        await runOrchestration(baseParams({prompt: 'NODE PROMPT', input: 'If I cancel on 5 March, do I get my money back?'}));
+
+        const aggregation = receivedCalls[2].messages;
+
+        expect(aggregation.map(m => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
+        expect(aggregation[0].content).toBe('NODE PROMPT');
+        expect(aggregation[1]).toEqual(receivedCalls[0].messages[1]);
+        expect(aggregation[1].content).toContain('If I cancel on 5 March, do I get my money back?');
+        expect(aggregation[2].content).toBe(plan);
+        expect(aggregation[3].content).toContain('**Request:** refund rules\n**Response:** Full refund until 27 Feb.');
+    });
+
+    it('keeps the tool list out of the planning request the aggregation reads: it has no tools to call', async () => {
+        const tool = {schema: {name: 'lookupThing', description: 'Looks things up.', parameters: {}}, systemUserConfigValues: {requireToolUse: false}, handler: async () => 'r'};
+        const {receivedCalls} = mockFetchAIResponse([success(JSON.stringify({tasks: [{content: 'x'}]})), success('r'), success('Done.')]);
+
+        await runOrchestration(baseParams({input: 'THE INPUT', tools: [tool]}));
+
+        const planningRequest = receivedCalls[0].messages[1].content;
+        const keptRequest = receivedCalls[2].messages[0].content;
+
+        expect(planningRequest).toContain('lookupThing');
+        expect(keptRequest).not.toContain('lookupThing');
+        expect(keptRequest).toContain('Input:\nTHE INPUT');
+    });
 });
+
+describe('runOrchestration with tools for the planner', () => {
+    beforeEach(() => {
+        LlmService.reloadInstance();
+    });
+
+    const plannerTool = {
+        schema: {name: 'searchDocuments', description: 'Searches the documents.', parameters: {}},
+        systemUserConfigValues: {requireToolUse: true},
+        handler: async () => 'passages',
+    };
+    const PLAN = JSON.stringify({tasks: [{content: 'x'}]});
+
+    it('plans with the tools, asked for the plan; a reply that isn\'t a plan is planned again without them, not reshaped', async () => {
+        const {receivedCalls} = mockFetchAIResponse([
+            success('The answer is x (notes.md).'),
+            success(PLAN),
+            success('r'),
+            success('Done.'),
+        ]);
+
+        const result = await runOrchestration(baseParams({prompt: 'NODE PROMPT', plannerTools: [plannerTool]}));
+
+        expect(result).toEqual({success: true, result: 'Done.'});
+        expect(receivedCalls[0].tools?.map(t => t.schema.name)).toEqual(['searchDocuments']);
+        expect(receivedCalls[0].format).toBeUndefined();
+        expect(receivedCalls[0].messages[0].content.startsWith('NODE PROMPT\n\nYour response must be valid JSON')).toBe(true);
+        // The planning request again, held to the plan's schema: the answer the first call gave isn't in it.
+        expect(receivedCalls[1].tools).toBeUndefined();
+        expect(receivedCalls[1].format).toBeDefined();
+        expect(receivedCalls[1].messages).toEqual(receivedCalls[0].messages);
+    });
+
+    it('continues the aggregation from the plan in the plan\'s shape, after the request with the input', async () => {
+        const {receivedCalls} = mockFetchAIResponse([success('Task 1: look up x.'), success(PLAN), success('r'), success('Done.')]);
+
+        await runOrchestration(baseParams({plannerTools: [plannerTool]}));
+
+        const aggregation = receivedCalls[3].messages;
+
+        expect(aggregation.map(m => m.role)).toEqual(['user', 'assistant', 'user']);
+        expect(aggregation[0]).toEqual(receivedCalls[0].messages[1]);
+        expect(aggregation[1].content).toBe(PLAN);
+    });
+
+    it('keeps the first planning reply when it already has the plan\'s shape', async () => {
+        const {getCallCount} = mockFetchAIResponse([success(PLAN), success('r'), success('Done.')]);
+
+        const result = await runOrchestration(baseParams({plannerTools: [plannerTool]}));
+
+        expect(result).toEqual({success: true, result: 'Done.'});
+        expect(getCallCount()).toBe(3);
+    });
+
+    it('keeps a first reply whose tasks the agents can use, though it isn\'t exactly the plan\'s shape', async () => {
+        const offShape = JSON.stringify({tasks: [{content: 'x'}, {tools: ['searchDocuments']}]});
+        const {receivedCalls, getCallCount} = mockFetchAIResponse([success(offShape), success('r'), success('Done.')]);
+
+        const result = await runOrchestration(baseParams({plannerTools: [plannerTool]}));
+
+        expect(result).toEqual({success: true, result: 'Done.'});
+        expect(getCallCount()).toBe(3);
+        expect(receivedCalls[1].messages.slice(-1)[0].content).toBe('x');
+    });
+
+    it('keeps an empty plan from the call with the tools: it isn\'t planned again', async () => {
+        const {getCallCount} = mockFetchAIResponse([success(JSON.stringify({tasks: []})), success('The files are stored.')]);
+
+        const result = await runOrchestration(baseParams({plannerTools: [plannerTool]}));
+
+        expect(result).toEqual({success: true, result: 'The files are stored.'});
+        expect(getCallCount()).toBe(2);
+    });
+
+    it('plans again without the tools when the call with them fails', async () => {
+        const {receivedCalls} = mockFetchAIResponse([failure('The model gave no answer.'), success(PLAN), success('r'), success('Done.')]);
+
+        const result = await runOrchestration(baseParams({plannerTools: [plannerTool]}));
+
+        expect(result).toEqual({success: true, result: 'Done.'});
+        expect(receivedCalls[1].tools).toBeUndefined();
+        expect(receivedCalls[1].format).toBeDefined();
+    });
+
+    it('fails planning with the second call\'s error when planning without the tools fails too', async () => {
+        const {getCallCount} = mockFetchAIResponse([failure('RAG retrieval failed: Weaviate down'), failure('model down')]);
+
+        const result = await runOrchestration(baseParams({plannerTools: [plannerTool]}));
+
+        expect(result).toEqual({success: false, error: 'Orchestrator planning failed: model down'});
+        expect(getCallCount()).toBe(2);
+    });
+
+    it('doesn\'t plan again once the run is cancelled', async () => {
+        const controller = new AbortController();
+
+        controller.abort();
+
+        const {getCallCount} = mockFetchAIResponse([failure('Cancelled')]);
+
+        const result = await runOrchestration(baseParams({plannerTools: [plannerTool], signal: controller.signal}));
+
+        expect(result).toEqual({success: false, error: 'Orchestrator planning failed: Cancelled'});
+        expect(getCallCount()).toBe(1);
+    });
+
+    it('gives the agents only the tools their tasks were given, not the planner\'s', async () => {
+        const {receivedCalls} = mockFetchAIResponse([success(PLAN), success('r'), success('Done.')]);
+
+        await runOrchestration(baseParams({plannerTools: [plannerTool]}));
+
+        expect(receivedCalls[1].tools).toBeUndefined();
+    });
+});
+

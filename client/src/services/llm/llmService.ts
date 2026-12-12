@@ -8,6 +8,7 @@ import {
     DeleteModelResponse,
     FetchAiParams,
     FetchAiResponse,
+    FetchModelCallsToolsResponse,
     FetchModelContextLengthResponse,
     FetchModelReadsImagesResponse,
     FetchModelResponse,
@@ -116,6 +117,15 @@ export class LlmService {
     fetchModelReadsImages = async (model: string): Promise<FetchModelReadsImagesResponse> => {
         try {
             return {success: true, readsImages: await this.provider.readsImages(model)};
+        } catch (error) {
+            return {success: false, error: errorMessage(error)};
+        }
+    };
+
+    /** Whether the model calls tools; null when the server doesn't say. */
+    fetchModelCallsTools = async (model: string): Promise<FetchModelCallsToolsResponse> => {
+        try {
+            return {success: true, callsTools: await this.provider.callsTools(model)};
         } catch (error) {
             return {success: false, error: errorMessage(error)};
         }

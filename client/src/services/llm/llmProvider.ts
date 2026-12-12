@@ -25,6 +25,9 @@ export interface LlmProvider {
 
     /** Whether the model reads images; null when the server doesn't say. */
     readsImages (model: string): Promise<boolean | null>;
+
+    /** Whether the model calls tools; null when the server doesn't say. */
+    callsTools (model: string): Promise<boolean | null>;
 }
 
 /** Downloading and deleting models, for a provider whose server does it (Ollama does). */

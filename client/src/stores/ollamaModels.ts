@@ -34,32 +34,61 @@ let listedHost: string | null = null;
 
 const VISION = 'vision';
 
-// Ollama's answers to whether a model reads images, per host and model; a failed or unanswered question is asked again.
-const readsImagesByModel = new Map<string, boolean>();
+/** A capability Ollama's list names, and how to ask Ollama's details of a model about it (null: no answer). */
+type Capability = {
+    listedAs: string;
+    ask: (model: string) => Promise<boolean | null>;
+    /** Ollama's answers, per host and model; a failed or unanswered question is asked again. */
+    answers: Map<string, boolean>;
+};
 
 /**
- * Whether `model` reads images: yes when the list says "vision", else as Ollama's details of the model say, asked once
- * per host and model; null when Ollama doesn't say or can't be asked. Ollama 0.30's list leaves "vision" out for some
- * models that read images (gemma3, medgemma1.5), so the list's silence isn't a no.
+ * Whether `model` has the capability: yes when the list says so, else as Ollama's details of the model say, asked once
+ * per host and model; null when Ollama doesn't say or can't be asked. The list's silence isn't a no: Ollama 0.30's
+ * leaves "vision" out for some models that read images (gemma3, medgemma1.5).
  */
-export async function modelReadsImages (model: string): Promise<boolean | null> {
+async function modelHas (model: string, {listedAs, ask, answers}: Capability): Promise<boolean | null> {
     const listed = useOllamaModels.getState().modelDetails.find(details => details.name === model);
 
-    if (listed?.capabilities?.includes(VISION)) return true;
+    if (listed?.capabilities?.includes(listedAs)) return true;
 
     const key = `${savedOllamaHost()}\n${model}`;
-    const known = readsImagesByModel.get(key);
+    const known = answers.get(key);
 
     if (known !== undefined) return known;
 
-    const response = await LlmService.getInstance().fetchModelReadsImages(model);
+    const answer = await ask(model);
 
-    if (!response.success || response.readsImages === null) return null;
+    if (answer !== null) answers.set(key, answer);
 
-    readsImagesByModel.set(key, response.readsImages);
-
-    return response.readsImages;
+    return answer;
 }
+
+const READS_IMAGES: Capability = {
+    listedAs: VISION,
+    ask: async (model) => {
+        const response = await LlmService.getInstance().fetchModelReadsImages(model);
+
+        return response.success ? response.readsImages : null;
+    },
+    answers: new Map(),
+};
+
+const CALLS_TOOLS: Capability = {
+    listedAs: 'tools',
+    ask: async (model) => {
+        const response = await LlmService.getInstance().fetchModelCallsTools(model);
+
+        return response.success ? response.callsTools : null;
+    },
+    answers: new Map(),
+};
+
+/** Whether `model` reads images; null when Ollama doesn't say or can't be asked. */
+export const modelReadsImages = (model: string): Promise<boolean | null> => modelHas(model, READS_IMAGES);
+
+/** Whether `model` calls tools; null when Ollama doesn't say or can't be asked. */
+export const modelCallsTools = (model: string): Promise<boolean | null> => modelHas(model, CALLS_TOOLS);
 
 // A model that writes text and isn't listed as reading images: Ollama's details of it may still say it does.
 const mayReadImages = ({capabilities}: ModelInfo) =>

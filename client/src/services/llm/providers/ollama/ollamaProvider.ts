@@ -103,13 +103,19 @@ export class OllamaProvider implements LlmProvider, ModelManagement {
 
     /**
      * Whether the model reads images, from `ollama.show()`'s capabilities. Not from the model list: Ollama 0.30's list
-     * leaves "vision" out for some models that have it (gemma3, medgemma1.5). Older Ollama versions send no capabilities.
+     * leaves "vision" out for some models that have it (gemma3, medgemma1.5).
      */
-    readsImages = async (model: string): Promise<boolean | null> => {
+    readsImages = (model: string): Promise<boolean | null> => this.hasCapability(model, "vision");
+
+    /** Whether the model calls tools, from `ollama.show()`'s capabilities. */
+    callsTools = (model: string): Promise<boolean | null> => this.hasCapability(model, "tools");
+
+    /** Whether `ollama.show()` lists the capability; null when it lists none, as Ollama before 0.6 doesn't. */
+    private hasCapability = async (model: string, capability: string): Promise<boolean | null> => {
         const ollama = await this.getOllama();
         const capabilities = (await ollama.show({model})).capabilities as string[] | undefined;
 
-        return capabilities ? capabilities.includes("vision") : null;
+        return capabilities ? capabilities.includes(capability) : null;
     };
 
     async *pullModel (model: string): AsyncGenerator<PullProgress, void, unknown> {

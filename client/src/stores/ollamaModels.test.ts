@@ -5,9 +5,9 @@
  ************************************************************************/
 
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import {modelReadsImages, refreshOllamaModels, useOllamaModels} from './ollamaModels';
+import {modelCallsTools, modelReadsImages, refreshOllamaModels, useOllamaModels} from './ollamaModels';
 import {LlmService} from '../services/llm/llmService';
-import {FetchModelReadsImagesResponse, ModelInfo} from '../services/llm/types';
+import {FetchModelCallsToolsResponse, FetchModelReadsImagesResponse, ModelInfo} from '../services/llm/types';
 
 
 const host = vi.hoisted(() => ({current: 'http://localhost:11434'}));
@@ -81,6 +81,60 @@ describe('modelReadsImages', () => {
 
         expect(await modelReadsImages(model)).toBe(true);
         expect(asked).not.toHaveBeenCalled();
+    });
+});
+
+describe('modelCallsTools', () => {
+    const ollamaSaysTools = (response: FetchModelCallsToolsResponse) => {
+        const fetchModelCallsTools = vi.fn<(model: string) => Promise<FetchModelCallsToolsResponse>>(async () => response);
+
+        LlmService.getInstance().fetchModelCallsTools = fetchModelCallsTools;
+
+        return fetchModelCallsTools;
+    };
+
+    it('answers yes, without asking, when the list says the model has tools', async () => {
+        const model = newModel();
+        const asked = ollamaSaysTools({success: true, callsTools: false});
+
+        useOllamaModels.setState({modelDetails: [{name: model, capabilities: ['completion', 'tools']}]});
+
+        expect(await modelCallsTools(model)).toBe(true);
+        expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('else asks Ollama once per model, then remembers', async () => {
+        const asked = ollamaSaysTools({success: true, callsTools: false});
+        const model = newModel();
+
+        useOllamaModels.setState({modelDetails: [{name: model, capabilities: ['completion']}]});
+
+        expect(await modelCallsTools(model)).toBe(false);
+        expect(await modelCallsTools(model)).toBe(false);
+        expect(asked).toHaveBeenCalledTimes(1);
+    });
+
+    it('doesn\'t know, and asks again next time, when Ollama fails or doesn\'t say', async () => {
+        const model = newModel();
+        const failed = ollamaSaysTools({success: false, error: 'unreachable'});
+
+        expect(await modelCallsTools(model)).toBeNull();
+
+        const unsaid = ollamaSaysTools({success: true, callsTools: null});
+
+        expect(await modelCallsTools(model)).toBeNull();
+        expect(failed).toHaveBeenCalledTimes(1);
+        expect(unsaid).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps its answers apart from whether the model reads images', async () => {
+        const model = newModel();
+
+        ollamaSays({success: true, readsImages: true});
+        ollamaSaysTools({success: true, callsTools: false});
+
+        expect(await modelReadsImages(model)).toBe(true);
+        expect(await modelCallsTools(model)).toBe(false);
     });
 });
 

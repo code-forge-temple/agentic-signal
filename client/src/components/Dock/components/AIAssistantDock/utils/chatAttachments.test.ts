@@ -13,6 +13,7 @@ import {
     attachmentsFor,
     formatFileSize,
     commandInput,
+    commandTextWithFiles,
     isImageAttachment,
     latestSentFiles,
     messageWithAttachments,
@@ -157,6 +158,17 @@ describe('withAttachedFilesNamed', () => {
         expect(withAttachedFilesNamed('describe @attached-files', 1)).toBe('describe the attached file');
         expect(withAttachedFilesNamed('compare @attached-files, then @attached-files again', 2))
             .toBe('compare the attached files, then the attached files again');
+    });
+});
+
+describe('commandTextWithFiles', () => {
+    it('reads the keyword out in a question, as withAttachedFilesNamed does', () => {
+        expect(commandTextWithFiles('what is in @attached-files?', 2)).toBe('what is in the attached files?');
+    });
+
+    it('is empty when the text is nothing but the keyword: the files go with no question', () => {
+        expect(commandTextWithFiles('@attached-files', 2)).toBe('');
+        expect(commandTextWithFiles('  @attached-files ', 1)).toBe('');
     });
 });
 

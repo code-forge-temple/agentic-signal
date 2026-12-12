@@ -10,7 +10,7 @@ import {Message, MessageRole} from "../../../../../services/llm/types";
 import {CommandError} from "../../../../../services/commandRouter";
 import type {CommandWorkflow} from "../../../../../workflows";
 import {AI_ASSISTANT_TITLE, ChatAttachment, ChatEntry, ChatMessage, CommandCall, CommandResults, NOTICE_ROLE} from "../constants";
-import {attachmentsFor, CommandRun, messageWithAttachments, SentToCommand, showsContent, withAttachedFilesNamed} from "./chatAttachments";
+import {attachmentsFor, CommandRun, commandTextWithFiles, messageWithAttachments, SentToCommand, showsContent} from "./chatAttachments";
 import {chartElements, resultCharts} from "./chatCharts";
 import {errorMessage, fencedCode} from "@shared/utils";
 
@@ -277,11 +277,11 @@ export function toModelMessages (
 }
 
 /**
- * A /command to run from the chat. With files, @attached-files in its text reads "the attached file(s)", and the
- * files follow the text in the workflow's input.
+ * A /command to run from the chat. With files, @attached-files in its text reads "the attached file(s)" (nothing, when
+ * it is the whole text: commandTextWithFiles), and the files follow the text in the workflow's input.
  */
 const commandCall = (message: string, {workflow, text}: {workflow: CommandWorkflow; text: string}, attachments?: ChatAttachment[]): CommandCall =>
-    ({message, workflow, text: attachments ? withAttachedFilesNamed(text, attachments.length) : text, ...(attachments ? {attachments} : {})});
+    ({message, workflow, text: attachments ? commandTextWithFiles(text, attachments.length) : text, ...(attachments ? {attachments} : {})});
 
 // eslint-disable-next-line max-len
 const unknownCommandText = (command: string) => `Unknown command /${command}. Save a workflow that answers to it to your workflows folder, or type / to see the commands you can run.`;

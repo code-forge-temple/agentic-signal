@@ -120,6 +120,13 @@ export const withAttachedFilesNamed = (text: string, count: number): string =>
     text.split(TAG).join(count === 1 ? "the attached file" : "the attached files");
 
 /**
+ * A command's text, its files following it: read as withAttachedFilesNamed reads it, but empty when it is nothing but
+ * @attached-files, so the workflow gets the files and no question (a RAG workflow then only stores them).
+ */
+export const commandTextWithFiles = (text: string, count: number): string =>
+    (text.trim() === TAG ? "" : withAttachedFilesNamed(text, count));
+
+/**
  * At each entry, the files the latest user message up to it sent: what a command suggested there passes on with
  * @attached-files. References to the messages' own lists, so they stay the same from one render to the next.
  */

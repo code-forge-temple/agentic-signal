@@ -385,6 +385,13 @@ describe('submitAction', () => {
         });
     });
 
+    it('runs a command sent nothing but @attached-files with the files and no text: no question', () => {
+        expect(submitAction('/research @attached-files', [IMAGE], [RESEARCH])).toEqual({
+            kind: 'command',
+            call: {message: '/research @attached-files', workflow: RESEARCH, text: '', attachments: [IMAGE]},
+        });
+    });
+
     it('runs a command without files as before', () => {
         expect(submitAction('/research bees', [IMAGE], [RESEARCH])).toEqual({
             kind: 'command',

@@ -169,7 +169,7 @@ Good to know:
 - What it stores stays in the collection, for later chats too. A file sent again under the same name is skipped when its contents are the same, and its passages are replaced when they changed. Remove the old version from the chat before you attach the new one, or both are stored (the new one as notes-2.md, say).
 - Every file goes into the same collection, so an answer can come from any file you stored before. To start over, delete `ask-files` in the collection list (🔍) of a RAG node on one of your layers.
 - Only text files are stored (Markdown, plain text, code, CSV…), not PDFs, Office documents or images.
-- It reads the 6 passages closest to your question, not whole files, so it isn't made for summaries. To summarize a file, attach it and ask the AI Buddy.
+- It splits your question into tasks, one for each document and item it involves, and each task searches the files for the 6 passages closest to its own query (with a model that can call tools; with any other, it answers in one step from the 6 passages closest to your question). It never reads whole files, so it isn't made for summaries. To summarize a file, attach it and ask the AI Buddy.
 - With files and no question, it only stores them and says so.
 - To use a Weaviate elsewhere, another collection or another embedding model, save the command's workflow from the AI Buddy layer (see [Your Own Commands](#your-own-commands)) and change its [RAG Node](../nodes/ai/rag).
 

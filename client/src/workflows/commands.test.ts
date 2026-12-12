@@ -119,12 +119,12 @@ describe('BUILTIN_COMMAND_WORKFLOWS', () => {
         expect(models).toEqual(['medgemma1.5:4b', 'medgemma1.5:4b', 'medgemma1.5:4b', 'medgemma1.5:4b']);
     });
 
-    it('includes /ask-files, which stores the files in its own collection on a local Weaviate and answers with the chat\'s model', () => {
+    it('includes /ask-files, which stores the files in its own collection on a local Weaviate and answers with the chat\'s model, orchestrated', () => {
         const askFiles = BUILTIN_COMMAND_WORKFLOWS.find(w => w.command === 'ask-files');
         const {nodes} = withDefaultModel(askFiles?.workflow, 'gemma4:31b-cloud') as {nodes: {type: string; data: Record<string, unknown>}[]};
 
         expect(askFiles?.description).toMatch(/files you attach/);
-        expect(nodes.find(node => node.type === 'llm-process')?.data.model).toBe('gemma4:31b-cloud');
+        expect(nodes.find(node => node.type === 'llm-process')?.data).toMatchObject({model: 'gemma4:31b-cloud', orchestrationMode: true, think: false});
         expect(nodes.find(node => node.type === 'rag')?.data).toMatchObject({
             collectionName: 'ask-files', weaviateUrl: 'http://localhost:9090', embeddingModel: 'nomic-embed-text:latest',
         });

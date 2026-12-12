@@ -333,12 +333,24 @@ export const markdownFilePrefix = (fileName: string): string => `### File name "
  * ("connection refused", "no such host") are in its cause.
  */
 export function errorMessage (error: unknown): string {
+    return messageWithCauses(error, new Set());
+}
+
+// `seen` holds the errors met on the chain so far: a cause that loops back to one of them ends it.
+function messageWithCauses (error: unknown, seen: Set<Error>): string {
     if (!(error instanceof Error)) return String(error);
 
-    const cause = "cause" in error ? error.cause : undefined;
-    const causeText = cause instanceof Error ? errorMessage(cause) : typeof cause === "string" ? cause : "";
+    seen.add(error);
+
+    const causeText = causeMessage("cause" in error ? error.cause : undefined, seen);
 
     return causeText && !error.message.includes(causeText) ? `${error.message}: ${causeText}` : error.message;
+}
+
+function causeMessage (cause: unknown, seen: Set<Error>): string {
+    if (cause instanceof Error) return seen.has(cause) ? "" : messageWithCauses(cause, seen);
+
+    return typeof cause === "string" ? cause : "";
 }
 
 /**

@@ -85,6 +85,15 @@ describe('errorMessage', () => {
         expect(errorMessage(withCause(new Error('outer'), withCause(new Error('middle'), 'root')))).toBe('outer: middle: root');
     });
 
+    it('stops at a cause that loops back on the chain, instead of overflowing the stack', () => {
+        const self = new Error('self');
+        const outer = new Error('outer');
+        const inner = withCause(new Error('inner'), outer);
+
+        expect(errorMessage(withCause(self, self))).toBe('self');
+        expect(errorMessage(withCause(outer, inner))).toBe('outer: inner');
+    });
+
     it('leaves out a cause the message holds already, or one that isn\'t an error or text', () => {
         expect(errorMessage(withCause(new Error('RAG failed: timeout'), new Error('timeout')))).toBe('RAG failed: timeout');
         expect(errorMessage(withCause(new Error('boom'), {code: 7}))).toBe('boom');

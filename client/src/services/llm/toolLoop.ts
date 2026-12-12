@@ -28,12 +28,18 @@ type Exchange = {
     signal?: AbortSignal;
 };
 
+// The fewest tool retries an exchange gets: with none, a reply that only calls a tool would never be followed by an
+// answer (a workflow file can hold 0; the node's settings start at 3).
+const MIN_TOOL_RETRIES = 1;
+
 /**
  * The model's answer, after it has called the tools it wanted to and the ones it must (each retried up to
- * `maxToolRetries` times on an error). A required tool that never succeeded fails the call. Works with any provider:
- * only its `chat` is called.
+ * `maxToolRetries` times on an error, at least once). A required tool that never succeeded fails the call. Works with
+ * any provider: only its `chat` is called.
  */
-export async function runToolLoop (provider: LlmProvider, params: FetchAiParams): Promise<FetchAiResponse> {
+export async function runToolLoop (provider: LlmProvider, requested: FetchAiParams): Promise<FetchAiResponse> {
+    const params = {...requested, maxToolRetries: Math.max(MIN_TOOL_RETRIES, requested.maxToolRetries)};
+
     /* #if LOGS */
     console.groupCollapsed("[LlmService] fetchAIResponse");
     console.log("Model:", params.model);

@@ -107,6 +107,24 @@ describe('LlmService.fetchAIResponse', () => {
         expect(result).toEqual({success: true, final: true, reply: 'All done, form submitted successfully.'});
     });
 
+    it('gives a Max Tool Retries of 0 one round, so a reply that only calls a tool still gets its answer', async () => {
+        const handlerLog: any[] = [];
+        const {service} = mockService([
+            {message: {role: 'assistant', content: '', tool_calls: [nativeToolCall()]}},
+            {message: {role: 'assistant', content: 'Searched and answered.'}},
+        ]);
+
+        const result = await service.fetchAIResponse({
+            messages: [{role: MessageRole.USER, content: 'look it up', images: []}],
+            model: 'm',
+            tools: makeTools(handlerLog, false),
+            maxToolRetries: 0,
+        });
+
+        expect(handlerLog).toHaveLength(1);
+        expect(result).toEqual({success: true, final: true, reply: 'Searched and answered.'});
+    });
+
     it('leaves thinking a model wrote into its reply (MedGemma) out of the reply', async () => {
         const {service} = mockService([
             {message: {role: 'assistant', content: '<unused94> thought Check the ranges.<unused95>Haemoglobin is low.'}},

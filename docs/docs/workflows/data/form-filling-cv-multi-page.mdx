@@ -13,8 +13,8 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 This workflow fills out and submits a multi-step job application form — one page at a time — using the [Form Interaction Tool](/docs/nodes/ai/tools/form-interaction), which keeps the same browser session open across calls so progress persists between pages.
 
 > **Note:**  
-> Form filling requires reliable, sustained tool use across multiple pages — discovering each page's fields, filling them, clicking through, and submitting. Smaller local models (≤ 27B parameters) have been observed failing at this: some report success without ever actually completing the form, others never issue a real tool call at all.  
-> This workflow works reliably with larger LLMs (more than 27B parameters).
+> Form filling requires reliable, sustained tool use across multiple pages — discovering each page's fields, filling them, clicking through, and submitting. Smaller local models (under 31B parameters) have been observed failing at this: some report success without ever actually completing the form, others never issue a real tool call at all.  
+> This workflow works reliably with larger LLMs (31B parameters and up, such as `gemma4:31b`).
 
 <Tabs>
     <TabItem value="preview" label="Preview" default>

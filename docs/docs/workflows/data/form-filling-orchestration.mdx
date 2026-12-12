@@ -13,8 +13,8 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 This workflow fills out and submits **multiple** job application forms — a single-page form and a multi-page form — from one applicant profile, using [AI Orchestration Mode](/docs/nodes/ai/llm-process?activeTab=orchestration) to decompose the input into one independent agent task per form.
 
 > **Note:**  
-> Form filling requires reliable, sustained tool use — discovering a form's fields, filling them, and submitting — independently for each orchestrated agent task. Smaller local models (≤ 27B parameters) have been observed failing at this: some report success without ever actually completing the form, others never issue a real tool call at all.  
-> This workflow works reliably with larger LLMs (more than 27B parameters).
+> Form filling requires reliable, sustained tool use — discovering a form's fields, filling them, and submitting — independently for each orchestrated agent task. Smaller local models (under 31B parameters) have been observed failing at this: some report success without ever actually completing the form, others never issue a real tool call at all.  
+> This workflow works reliably with larger LLMs (31B parameters and up, such as `gemma4:31b`).
 
 <Tabs>
     <TabItem value="preview" label="Preview" default>

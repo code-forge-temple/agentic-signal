@@ -52,7 +52,8 @@ export const ChatTip = memo(({minimumContext}: {minimumContext: number}) => {
                     </li>
                     <li><code>{"/<command>"}</code> to run a saved workflow on the assistant&apos;s own layer, e.g. <code>/research &lt;topic&gt;</code></li>
                     <li>
-                        For minimal performance, try models with 27B parameters and up, and a context window of at least {minimumContext / 1024}K tokens.
+                        For minimal performance, try models with 31B parameters and up, e.g. <code>gemma4:31b</code>, and a context window of at
+                        least {minimumContext / 1024}K tokens.
                     </li>
                 </ul>
             </div>

@@ -26,7 +26,7 @@ The workflow keeps its place on the canvas, so docking on the left moves it righ
 
 ## Choosing a Model
 
-Pick a model in the chat's **Model** list. The AI Buddy works best with capable models: 27B parameters and up.
+Pick a model in the chat's **Model** list. The AI Buddy works best with capable models: 31B parameters and up, such as `gemma4:31b`.
 
 - The **⚠** next to the list warns when the chosen model's context window is smaller than the AI Buddy needs. The chat's tip shows the size it needs, which grows with the number of node types. The tip's **×** closes it, and the **ⓘ** left in its place opens it again. It also warns when the model is an Ollama cloud model: your messages, and any workflow or files in them, are then sent to Ollama's servers instead of staying on this machine.
 - The **settings button** next to the list sets **Thinking**, **Temperature** and the **Context Window** for that model.

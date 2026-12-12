@@ -163,9 +163,8 @@ export const ChatPanel = ({anchorRef, onClose, onLoadWorkflow, getWorkflowJson}:
     const handleClose = useCallback(() => {
         if (isLoading) stopReply();
 
-        stopCommand();
         onClose();
-    }, [isLoading, stopReply, stopCommand, onClose]);
+    }, [isLoading, stopReply, onClose]);
 
     // Into whichever layer is shown when the button is pressed; the AI Buddy layer offers a new layer instead.
     const handleImportWorkflow = useCallback((json: string) => {

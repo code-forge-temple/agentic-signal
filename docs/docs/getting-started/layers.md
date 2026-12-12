@@ -53,7 +53,7 @@ Saved files never contain your tokens and API keys. See [Credentials](./configur
 
 ## The AI Buddy Layer
 
-The first layer, **AI Buddy**, is where the AI Buddy runs the commands you call from its chat. It's always there and can't be renamed or deleted.
+The first layer, **AI Buddy**, is where the AI Buddy runs the commands you call from its chat. It's always there and can't be renamed or deleted. It holds the last command's workflow until the next command replaces it or you close the chat, which empties it.
 
 It's read-only:
 

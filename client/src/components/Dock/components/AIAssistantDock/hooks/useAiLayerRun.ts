@@ -20,8 +20,6 @@ export function useAiLayerRun () {
     const {getLayerApi} = useLayers();
     const abortControllerRef = useRef<AbortController | null>(null);
 
-    useEffect(() => () => abortControllerRef.current?.abort(), []);
-
     /** Puts `workflow` on the AI Buddy layer in place of what was there, and calls its `command` with `input`. */
     const run = useCallback((command: string, workflow: unknown, input: NodeEnvelope): Promise<NodeEnvelope> => {
         const layer = getLayerApi(AI_LAYER.id);
@@ -57,6 +55,9 @@ export function useAiLayerRun () {
         abortControllerRef.current?.abort();
         getLayerApi(AI_LAYER.id)?.clear();
     }, [getLayerApi]);
+
+    // Closing the AI Buddy unmounts its chat, which ends the conversation: the AI Buddy layer is reset with it.
+    useEffect(() => stop, [stop]);
 
     return {run, stop};
 }

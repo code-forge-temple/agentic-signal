@@ -89,7 +89,7 @@ The AI Buddy runs the command's workflow on its own [AI Buddy layer](./layers#th
 3. its answer;
 4. a chart, when the result holds data a chart can show (see [Charts](#charts)).
 
-If a node in the workflow fails, the reply says which one. Switch to the AI Buddy layer and open that node's logs to see why.
+If a node in the workflow fails, the reply says which one. Switch to the AI Buddy layer and open that node's logs to see why. Closing the chat ends the conversation and empties the AI Buddy layer, so look before you close it.
 
 ### Built-in Commands
 

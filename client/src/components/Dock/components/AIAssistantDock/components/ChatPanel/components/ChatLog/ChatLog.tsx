@@ -14,6 +14,7 @@ import {ChatTip} from './components/ChatTip';
 import {ROLE} from '../../../../../../../../constants';
 import {AI_ASSISTANT_TITLE, ChatAttachment, ChatEntry, ChatMessage, NOTICE_ROLE} from '../../../../constants';
 import {sentFilesUpTo} from '../../../../utils/chatAttachments';
+import {useShareMessage} from '../../../../hooks/useShareMessage';
 
 type ChatLogProps = {
     messages: ChatEntry[];
@@ -64,6 +65,7 @@ export const ChatLog = ({
     const skipSuggestion = useCallback((index: number) => latest.current.onSkipSuggestion(index), [latest]);
     const answerPlot = useCallback((index: number, plot: boolean) => latest.current.onPlotAnswer(index, plot), [latest]);
     const previewFile = useCallback((file: ChatAttachment) => latest.current.onPreviewFile(file), [latest]);
+    const shareMessage = useShareMessage(messages, isLoading);
 
     // Each message's next one, notices aside.
     const nextMessages = useMemo(() => {
@@ -132,6 +134,7 @@ export const ChatLog = ({
                             suggestionFiles={msg.role === ROLE.ASSISTANT ? sentFiles[idx] : undefined}
                             onLoadWorkflow={loadWorkflow}
                             onDelete={deleteMessage}
+                            onShare={shareMessage}
                             onResend={resendMessage}
                             onRunSuggestion={runSuggestion}
                             onSkipSuggestion={skipSuggestion}

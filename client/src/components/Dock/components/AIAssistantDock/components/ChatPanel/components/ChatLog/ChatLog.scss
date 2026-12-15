@@ -126,13 +126,18 @@
             }
         }
 
+        /* As tall as a one-line message, so the buttons stay beside it. */
         .chat-message-actions {
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 2px;
-            padding-top: 4px;
+            gap: 1px;
             flex-shrink: 0;
+
+            // Rewind & resend's tooltip span: inline, it is taller than its button.
+            > span {
+                display: flex;
+            }
         }
 
         .chat-message-action-btn {
@@ -146,6 +151,7 @@
                 background: rgba(255, 80, 80, 0.12);
             }
 
+            &.share:hover,
             &.resend:hover {
                 color: rgba(120, 180, 255, 0.95);
                 background: rgba(100, 160, 255, 0.12);
@@ -160,7 +166,7 @@
     .chat-log-message {
         min-width: 0;
         max-width: 100%;
-        padding: 8px 12px;
+        padding: 12px;
         border-radius: 8px;
         font-size: 13px;
         line-height: 1.5;

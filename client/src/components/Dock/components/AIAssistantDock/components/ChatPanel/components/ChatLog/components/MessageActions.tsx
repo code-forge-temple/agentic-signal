@@ -6,21 +6,29 @@
 
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
-import {Trash, Undo} from 'iconoir-react';
+import {ShareAndroid, Trash, Undo} from 'iconoir-react';
 
 
 type MessageActionsProps = {
     onDelete: () => void;
     deleteTooltip: string;
+    onShare: () => void;
+    /** Share's tooltip opens away from the message: below, it would cover Rewind & resend and take its clicks. */
+    tooltipSide: 'left' | 'right';
     onResend?: () => void;
     resendDisabled?: boolean;
 };
 
-export const MessageActions = ({onDelete, deleteTooltip, onResend, resendDisabled = false}: MessageActionsProps) => (
+export const MessageActions = ({onDelete, deleteTooltip, onShare, tooltipSide, onResend, resendDisabled = false}: MessageActionsProps) => (
     <div className="chat-message-actions">
         <Tooltip title={deleteTooltip} placement="top" arrow>
             <IconButton size="small" className="chat-message-action-btn" onClick={onDelete}>
                 <Trash width={13} height={13} />
+            </IconButton>
+        </Tooltip>
+        <Tooltip title="Share message history" placement={tooltipSide} arrow>
+            <IconButton size="small" className="chat-message-action-btn share" onClick={onShare}>
+                <ShareAndroid width={13} height={13} />
             </IconButton>
         </Tooltip>
         {onResend && (

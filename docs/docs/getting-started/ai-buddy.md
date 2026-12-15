@@ -230,4 +230,5 @@ Math written in LaTeX, the notation scientists use, shows as formulas in the cha
 Next to each message:
 
 - **Delete** (the bin) removes that message. On a reply that is still coming in, or a command that is still running, it stops it first.
-- **Rewind & resend** (the arrow under the bin, on your own messages) removes everything after the message and sends it again, to the model selected now. Use it to retry an answer, or to ask the same thing of another model. A command message runs its command again. The button is unavailable while a reply or command is still running.
+- **Share** (under the bin) copies the conversation up to and including that message, to paste into a document, an email or another chat. Each message comes under **You** or **AI Buddy**, in Markdown, with a line between messages, and a message that sent files names them. Command results, thinking, model changes and a reply still coming in are left out.
+- **Rewind & resend** (the arrow under Share, on your own messages) removes everything after the message and sends it again, to the model selected now. Use it to retry an answer, or to ask the same thing of another model. A command message runs its command again. The button is unavailable while a reply or command is still running.

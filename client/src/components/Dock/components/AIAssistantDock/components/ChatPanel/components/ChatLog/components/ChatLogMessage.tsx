@@ -34,6 +34,7 @@ type ChatLogMessageProps = {
     suggestionFiles?: ChatAttachment[];
     onLoadWorkflow: (json: string) => void;
     onDelete: (index: number) => void;
+    onShare: (index: number) => void;
     onResend: (index: number) => void;
     onRunSuggestion: (message: string) => void;
     onSkipSuggestion: (index: number) => void;
@@ -60,6 +61,7 @@ export const ChatLogMessage = memo(({
     suggestionFiles,
     onLoadWorkflow,
     onDelete,
+    onShare,
     onResend,
     onRunSuggestion,
     onSkipSuggestion,
@@ -138,6 +140,7 @@ export const ChatLogMessage = memo(({
     }, [isStreaming, onLoadWorkflow]);
 
     const handleDelete = useCallback(() => onDelete(index), [onDelete, index]);
+    const handleShare = useCallback(() => onShare(index), [onShare, index]);
     const handleResend = useCallback(() => onResend(index), [onResend, index]);
     const handlePlotAnswer = useCallback((plot: boolean) => onPlotAnswer(index, plot), [onPlotAnswer, index]);
 
@@ -146,6 +149,8 @@ export const ChatLogMessage = memo(({
             <MessageActions
                 onDelete={handleDelete}
                 deleteTooltip={busy && isLast ? 'Cancel & delete' : 'Delete message'}
+                onShare={handleShare}
+                tooltipSide={isAssistant ? 'right' : 'left'}
                 onResend={isAssistant ? undefined : handleResend}
                 resendDisabled={resendDisabled}
             />

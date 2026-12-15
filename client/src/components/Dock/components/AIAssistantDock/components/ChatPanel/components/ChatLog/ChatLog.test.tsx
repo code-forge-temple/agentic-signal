@@ -25,6 +25,11 @@ vi.mock('../../../../../../../nodes/ToolNode/tools/utils/sanitize', async (impor
 // The running-command line's layer chip reads the layers, which these tests don't provide.
 vi.mock('./components/AiLayerChip', () => ({AiLayerChip: () => <span>AI Buddy layer</span>}));
 
+const mocks = vi.hoisted(() => ({copyText: vi.fn<(text: string) => Promise<void>>(), enqueueSnackbar: vi.fn()}));
+
+vi.mock('../../../../../../../../utils/clipboard', () => ({copyText: mocks.copyText}));
+vi.mock('notistack', () => ({useSnackbar: () => ({enqueueSnackbar: mocks.enqueueSnackbar})}));
+
 // The highlighter loads lazily: loaded once here, so each test waits for React alone.
 beforeAll(async () => {
     await import('react-syntax-highlighter');
@@ -166,6 +171,50 @@ describe('ChatLog', () => {
         rerender(<ChatLog {...props({messages, isLoading: false})} />);
 
         expect(screen.queryByRole('button', {name: 'Load Workflow'})).not.toBeNull();
+    });
+});
+
+describe('ChatLog Share', () => {
+    const chat: ChatEntry[] = [
+        {role: ROLE.USER, content: 'Hi'},
+        {role: ROLE.ASSISTANT, content: 'Hello!'},
+        {role: ROLE.USER, content: 'Bye'},
+    ];
+
+    beforeEach(() => {
+        mocks.copyText.mockReset().mockResolvedValue(undefined);
+        mocks.enqueueSnackbar.mockReset();
+    });
+
+    it('is on every message, and copies the conversation up to the one clicked', async () => {
+        render(<ChatLog {...props({messages: chat})} />);
+
+        expect(screen.getAllByRole('button', {name: 'Share message history'})).toHaveLength(3);
+
+        fireEvent.click(screen.getAllByRole('button', {name: 'Share message history'})[1]);
+
+        expect(mocks.copyText).toHaveBeenCalledExactlyOnceWith('**You:**\nHi\n\n---\n\n**AI Buddy:**\nHello!');
+        await waitFor(() => expect(mocks.enqueueSnackbar).toHaveBeenCalledWith('Conversation copied.', {variant: 'success'}));
+    });
+
+    it('says so when the browser won\'t copy', async () => {
+        mocks.copyText.mockRejectedValue(new Error('denied'));
+        render(<ChatLog {...props({messages: chat})} />);
+        fireEvent.click(screen.getAllByRole('button', {name: 'Share message history'})[0]);
+
+        await waitFor(() => expect(mocks.enqueueSnackbar).toHaveBeenCalledWith('Couldn\'t copy the conversation.', {variant: 'error'}));
+    });
+
+    it('leaves out a reply still coming in, and shares it once it has finished', () => {
+        const streaming: ChatEntry[] = [...chat, {role: ROLE.ASSISTANT, content: 'See you'}];
+        const {rerender} = render(<ChatLog {...props({messages: streaming, isLoading: true})} />);
+
+        fireEvent.click(screen.getAllByRole('button', {name: 'Share message history'})[3]);
+        rerender(<ChatLog {...props({messages: streaming, isLoading: false})} />);
+        fireEvent.click(screen.getAllByRole('button', {name: 'Share message history'})[3]);
+
+        expect(mocks.copyText.mock.calls[0][0]).toMatch(/\*\*You:\*\*\nBye$/);
+        expect(mocks.copyText.mock.calls[1][0]).toMatch(/\*\*AI Buddy:\*\*\nSee you$/);
     });
 });
 

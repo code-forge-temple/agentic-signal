@@ -9,25 +9,27 @@ import TabItem from '@theme/TabItem';
 
 <Tabs>
    <TabItem value="linux" label="Linux" default>
-      1. Edit the systemd service file by running:
+      1. Open an override file for the Ollama service by running:
 
          ```sh
-         sudo nano /etc/systemd/system/ollama.service
+         sudo systemctl edit ollama.service
          ```
-      2. Add the following environment variables in the `[Service]` section:
+      2. In the editor that opens, add these lines. If the editor shows comment lines at the top, put them between `### Anything between here and the comment below…` and `### Lines below this comment will be discarded`:
 
          ```
+         [Service]
          Environment="OLLAMA_HOST=0.0.0.0"
          Environment="OLLAMA_ORIGINS=http://tauri.localhost"
          ```
+         > **Note:** Keep the `[Service]` line: without it, systemd ignores the settings below it. Don't add them to `/etc/systemd/system/ollama.service` itself: Ollama's installer replaces that file at each update, and the settings would be lost. Updates leave the override file alone.
+
          > **Note:** The `OLLAMA_HOST=0.0.0.0` setting is optional if the Ollama server is running on localhost and you do not need the Ollama server to be accessed from LAN.  
          
          > **Note:** The `OLLAMA_ORIGINS=http://tauri.localhost` setting is required only if you use the [Windows app version of Agentic Signal](./windows-app/quick-start) to let Ollama know to accept requests from that origin.  
 
-      3. Save the file, then reload and restart the service:
+      3. Save the file and close the editor, then restart the service:
 
          ```sh
-         sudo systemctl daemon-reload
          sudo systemctl restart ollama.service
          ```
    </TabItem>

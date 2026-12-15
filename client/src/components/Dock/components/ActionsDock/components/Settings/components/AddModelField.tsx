@@ -23,11 +23,14 @@ type AddModelFieldProps = {
     onPulled: (model: string) => Promise<void>;
 };
 
-// The line under the field: why it can't take a model, or what went wrong with the last one.
-function noteFor (enabled: boolean, checking: boolean, error: string | null): {text: string; failed: boolean} {
-    if (enabled) return {text: error ?? "", failed: error !== null};
+// What a name can be: a model from Ollama's library, or a GGUF file from Hugging Face, which Ollama downloads too.
+const NAME_EXAMPLES = "e.g. gemma4:e4b from Ollama's library, or hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M from Hugging Face";
 
-    return checking ? {text: "", failed: false} : {text: "Invalid Ollama host - cannot add models", failed: true};
+// The line under the field: why it can't take a model, or what went wrong with the last one; else what a name can be.
+function noteFor (enabled: boolean, checking: boolean, error: string | null): {text: string; failed: boolean} {
+    if (enabled) return error === null ? {text: NAME_EXAMPLES, failed: false} : {text: error, failed: true};
+
+    return checking ? {text: NAME_EXAMPLES, failed: false} : {text: "Invalid Ollama host - cannot add models", failed: true};
 }
 
 /*

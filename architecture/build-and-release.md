@@ -74,7 +74,9 @@ At start, the app launches that binary from its `bin/` folder (`src-tauri/src/ma
 
 A **release build** opens no console window: on Windows the app is a windowed program (`windows_subsystem = "windows"`) and starts the backend with `CREATE_NO_WINDOW`. The backend's output goes to `backend.log` in Tauri's app log folder (`%LOCALAPPDATA%\com.agentic-signal\logs` on Windows), made anew at each start. Its input is the null device: Playwright can't start Chrome on Windows when a stream has no handle (EBADF). A **debug build** (`dev:<platform>`, `tauri dev`) keeps the console, and the output stays in the terminal it was started from, as with `bun run dev`.
 
-Native features come from Tauri plugins (`shell`, `dialog`, `fs`, `log`) and from `#[tauri::command]` functions under `src-tauri/src/nodes`, `tools` and `utils`. The generator registers those commands in `main.gen.rs`. Examples: the Google and Reddit OAuth windows, the native file dialogs for the workflows folder.
+The window is described in `tauri.conf.json` with `create: false`: `open_main_window` (`utils/window_settings.rs`) opens it at the start of `setup`, maximized when Settings → General → **Start maximized** is on, so it never shows at its smaller size first. That setting can't live in the page's localStorage, which loads after the window opens: it is `window.json` in Tauri's app config folder (`%APPDATA%\com.agentic-signal` on Windows), read and written by the `get_start_maximized` and `set_start_maximized` commands. Clear App Data turns it off.
+
+Native features come from Tauri plugins (`shell`, `dialog`, `fs`, `log`) and from `#[tauri::command]` functions under `src-tauri/src/nodes`, `tools` and `utils`. The generator registers those under `nodes` and `tools` in `main.gen.rs`; those under `utils` are listed in `main.gen.rs.mustache`. Examples: the Google and Reddit OAuth windows, the native file dialogs for the workflows folder.
 
 The npm `@tauri-apps/plugin-*` packages and the Rust `tauri-plugin-*` crates must be on matching minor versions. Pin the npm ones with `~`.
 

@@ -21,7 +21,9 @@ import {AddModelField} from './components/AddModelField';
 import {ModelList} from './components/ModelList';
 import {Credentials} from './components/Credentials';
 import {Vault} from './components/Vault';
+import {StartMaximizedSwitch} from './components/StartMaximizedSwitch';
 import {errorMessage} from '@shared/utils';
+import {isTauri} from '../../../../../../utils';
 
 const WORKFLOW_COMMANDS_HINT = "A saved workflow with a Workflow Input becomes a chat command.";
 
@@ -109,6 +111,7 @@ export const Settings = () => {
                     turns green and links to the release.
                 </Typography>
             </Box>
+            {isTauri() && <StartMaximizedSwitch />}
         </>
     );
 

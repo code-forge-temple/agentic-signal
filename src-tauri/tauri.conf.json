@@ -12,6 +12,7 @@
         "windows": [
             {
                 "title": "Agentic Signal",
+                "create": false,
                 "width": 1920,
                 "height": 1080,
                 "resizable": true,

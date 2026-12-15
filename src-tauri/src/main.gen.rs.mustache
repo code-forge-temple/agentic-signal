@@ -21,6 +21,8 @@ fn main() {
     tauri::Builder::default()
         .manage(crate::utils::manage_process::BackendProcess(Arc::new(Mutex::new(None))))
         .setup(|app| {
+            crate::utils::window_settings::open_main_window(app.handle())?;
+
             let exe_dir = env::current_exe()
                 .ok()
                 .and_then(|p| p.parent().map(|p| p.to_path_buf()))
@@ -47,6 +49,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             crate::utils::manage_process::kill_backend_process,
             crate::utils::google_oauth::start_google_oauth_flow,
+            crate::utils::window_settings::get_start_maximized,
+            crate::utils::window_settings::set_start_maximized,
 {{#nodesAndToolsCommands}}
             {{.}},
 {{/nodesAndToolsCommands}}

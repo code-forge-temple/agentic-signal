@@ -24,6 +24,7 @@ import {openWorkflowFileNatively} from "./nativeWorkflowFile";
 import {VAULT_STORAGE_KEY} from "../../../../services/vault/vault";
 import {UPDATE_NOTIFIED_KEY} from "../../../App/components/VersionTag";
 import {clearSettings} from "../../../../context/settingsStorage";
+import {setStartMaximized} from "../../../../services/windowSettings";
 import {errorMessage} from "@shared/utils";
 
 
@@ -94,12 +95,16 @@ export function ActionsDock ({readOnly, onSave, onSaveToFolder, onLoad, onLoadWo
         }
     };
 
-    const handleClearAppData = () => {
+    const handleClearAppData = async () => {
         clearPersistedGlobalData();
         clearSettings();
         localStorage.removeItem(UPDATE_NOTIFIED_KEY);
         // The vault is an entry of its own, apart from the global store's keys.
         localStorage.removeItem(VAULT_STORAGE_KEY);
+
+        // The desktop app keeps this one outside the page; failing to reset it mustn't stop the reload.
+        if (isTauri()) await setStartMaximized(false).catch(() => {});
+
         sessionStorage.setItem(REOPEN_SETTINGS_FLAG, "1");
         // Reload so every in-memory copy (settings, global store, API keys) starts from empty.
         window.location.reload();
@@ -136,7 +141,7 @@ export function ActionsDock ({readOnly, onSave, onSaveToFolder, onLoad, onLoadWo
                         message="This removes all saved settings (Ollama host, browser path, workflows folder, update check, AI Assistant model and chat settings) and the vault with your saved credentials and outside connections, then reloads the app. Any unsaved workflow on the canvas will be lost. Workflows already saved to the folder stay."
                         confirmLabel="Clear and Reload"
                         maximizable={false}
-                        onConfirm={handleClearAppData}
+                        onConfirm={() => void handleClearAppData()}
                     />
                     {isTauri() && <DockItem title="Close App" icon={<OffTag />} onClick={() => void handleCloseApp()} />}
                     <DockItem title="Open Documentation" icon={<Docs />} onClick={() => void handleOpenDocs()} />

@@ -24,7 +24,7 @@ type AddModelFieldProps = {
 };
 
 // What a name can be: a model from Ollama's library, or a GGUF file from Hugging Face, which Ollama downloads too.
-const NAME_EXAMPLES = "e.g. gemma4:e4b from Ollama's library, or hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M from Hugging Face";
+const NAME_EXAMPLES = "e.g. gemma4:e4b from Ollama's library, or hf.co/unsloth/Qwen3.5-4B-GGUF:Q4_K_M from Hugging Face";
 
 // The line under the field: why it can't take a model, or what went wrong with the last one; else what a name can be.
 function noteFor (enabled: boolean, checking: boolean, error: string | null): {text: string; failed: boolean} {

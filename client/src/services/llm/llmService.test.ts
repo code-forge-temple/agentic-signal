@@ -1398,6 +1398,37 @@ describe('LlmService.pullModel', () => {
 
         expect(chunks).toEqual([{success: false, error: 'disk full'}]);
     });
+
+    describe('a registry\'s refusal, which Ollama passes on with its JSON', () => {
+        // eslint-disable-next-line max-len
+        const SHARDED = 'This repository only contains sharded GGUF files. Ollama does not yet support pulling sharded GGUF via the registry; please download the shards and merge them locally with `ollama create`, or use a repository with single-file quantizations.';
+        const refusal = `pull model manifest: 400: ${JSON.stringify({error: SHARDED})}`;
+
+        const pullError = async (pull: () => Promise<unknown>) => {
+            const {service} = mockOllamaClient({pull});
+            const chunks: any[] = [];
+
+            for await (const chunk of service.pullModel('hf.co/unsloth/Qwen4-35B-A3B-GGUF')) chunks.push(chunk);
+
+            return chunks[chunks.length - 1]?.error;
+        };
+
+        it('shows only the registry\'s own words, when the pull is refused', async () => {
+            expect(await pullError(async () => { throw new Error(refusal); })).toBe(SHARDED);
+        });
+
+        it('and when the download stops with one', async () => {
+            expect(await pullError(async () => (async function* () {
+                yield {total: 100, completed: 10};
+                throw new Error(refusal);
+            })())).toBe(SHARDED);
+        });
+
+        it('keeps a message whose braces aren\'t such JSON', async () => {
+            expect(await pullError(async () => { throw new Error('pull model manifest: {broken'); })).toBe('pull model manifest: {broken');
+            expect(await pullError(async () => { throw new Error('bad: {"status":"x"}'); })).toBe('bad: {"status":"x"}');
+        });
+    });
 });
 
 describe('LlmService singleton', () => {

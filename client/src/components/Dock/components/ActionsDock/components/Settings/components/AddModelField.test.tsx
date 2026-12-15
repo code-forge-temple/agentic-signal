@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 describe('AddModelField', () => {
-    const EXAMPLES = /gemma4:e4b from Ollama's library, or hf\.co\/bartowski\/Llama-3\.2-3B-Instruct-GGUF:Q4_K_M from Hugging Face/;
+    const EXAMPLES = /gemma4:e4b from Ollama's library, or hf\.co\/unsloth\/Qwen3\.5-4B-GGUF:Q4_K_M from Hugging Face/;
 
     it('shows below the field a model from Ollama\'s library and one from Hugging Face', () => {
         render(<AddModelField enabled checking={false} onPulled={vi.fn(async () => {})} />);

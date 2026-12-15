@@ -8,6 +8,7 @@ import {ChatResponse, ModelResponse, Ollama, Tool} from "ollama/browser";
 import {savedOllamaHost} from "../../../../context/settingsStorage";
 import {LlmProvider, ModelManagement} from "../../llmProvider";
 import {ChatReply, ChatRequest, ModelInfo, PullProgress, StreamChatOptions, StreamPart, StreamRequest} from "../../types";
+import {errorMessage} from "@shared/utils";
 
 /** Ollama, through ollama-js, straight from the browser: every call goes to the host saved in Settings. */
 export class OllamaProvider implements LlmProvider, ModelManagement {
@@ -120,9 +121,14 @@ export class OllamaProvider implements LlmProvider, ModelManagement {
 
     async *pullModel (model: string): AsyncGenerator<PullProgress, void, unknown> {
         const ollama = await this.getOllama();
-        const stream = await ollama.pull({model, stream: true});
 
-        for await (const part of stream) yield {completed: part.completed, total: part.total};
+        try {
+            const stream = await ollama.pull({model, stream: true});
+
+            for await (const part of stream) yield {completed: part.completed, total: part.total};
+        } catch (error) {
+            throw new Error(registryRefusal(errorMessage(error)));
+        }
     }
 
     deleteModel = async (model: string): Promise<void> => {
@@ -184,3 +190,22 @@ const streamPart = (part: ChatResponse): StreamPart => ({
     promptEvalCount: part.prompt_eval_count,
     evalCount: part.eval_count,
 });
+
+/**
+ * A registry's refusal in its own words. Ollama passes it on whole, JSON and all: "pull model manifest: 400:
+ * {"error":"This repository only contains sharded GGUF files…"}" (Hugging Face) reads "This repository only contains
+ * sharded GGUF files…". Any other message is kept as it is.
+ */
+function registryRefusal (message: string): string {
+    const json = message.indexOf('{');
+
+    if (json === -1) return message;
+
+    try {
+        const {error} = JSON.parse(message.slice(json)) as {error?: unknown};
+
+        return typeof error === 'string' && error ? error : message;
+    } catch {
+        return message;
+    }
+}

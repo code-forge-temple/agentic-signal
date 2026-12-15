@@ -14,7 +14,13 @@ import {SnackbarProvider} from 'notistack'
 
 createRoot(document.getElementById('root')!).render(
     <StrictMode>
-        <SnackbarProvider maxSnack={3} autoHideDuration={3000} classes={{containerAnchorOriginBottomLeft: 'app-snackbars'}}>
+        {/* Up from the bottom: from the window's left edge, a snackbar would cross an AI Buddy docked there. */}
+        <SnackbarProvider
+            maxSnack={3}
+            autoHideDuration={3000}
+            classes={{containerAnchorOriginBottomLeft: 'app-snackbars'}}
+            TransitionProps={{direction: 'up'}}
+        >
             <SettingsProvider>
                 <App />
             </SettingsProvider>

@@ -15,22 +15,14 @@ import {ConfirmDialog} from "../../../ConfirmDialog";
 import {DockItem} from "../DockItem";
 import {Settings} from "./components/Settings";
 import {isTauri, openExternalUrl} from "../../../../utils";
-import {clearPersistedGlobalData} from "../../../../stores/globalConfig";
 import {AI_LAYER_READ_ONLY_HINT} from "../../../../context/LayersContextBase";
 import {useSnackbar} from "notistack";
 import {useSettings} from "../../../../hooks/useSettings";
 import {workflowsFolderPath} from "../../../../services/workflowsService";
 import {openWorkflowFileNatively} from "./nativeWorkflowFile";
-import {VAULT_STORAGE_KEY} from "../../../../services/vault/vault";
-import {UPDATE_NOTIFIED_KEY} from "../../../App/components/VersionTag";
-import {clearSettings} from "../../../../context/settingsStorage";
-import {setStartMaximized} from "../../../../services/windowSettings";
+import {clearAppData, REOPEN_SETTINGS_FLAG} from "./clearAppData";
 import {errorMessage} from "@shared/utils";
 
-
-// Set just before Clear App Data reloads the page, so the Settings dialog comes back open.
-// sessionStorage survives a reload of the same tab; the flag is consumed on the next mount.
-const REOPEN_SETTINGS_FLAG = "agentic-signal.reopenSettings";
 
 type WorkflowActionsProps = {
     readOnly: boolean;
@@ -95,21 +87,6 @@ export function ActionsDock ({readOnly, onSave, onSaveToFolder, onLoad, onLoadWo
         }
     };
 
-    const handleClearAppData = async () => {
-        clearPersistedGlobalData();
-        clearSettings();
-        localStorage.removeItem(UPDATE_NOTIFIED_KEY);
-        // The vault is an entry of its own, apart from the global store's keys.
-        localStorage.removeItem(VAULT_STORAGE_KEY);
-
-        // The desktop app keeps this one outside the page; failing to reset it mustn't stop the reload.
-        if (isTauri()) await setStartMaximized(false).catch(() => {});
-
-        sessionStorage.setItem(REOPEN_SETTINGS_FLAG, "1");
-        // Reload so every in-memory copy (settings, global store, API keys) starts from empty.
-        window.location.reload();
-    };
-
     return (
         <ThemeProvider theme={darkTheme}>
             <div className="actions-dock">
@@ -138,10 +115,10 @@ export function ActionsDock ({readOnly, onSave, onSaveToFolder, onLoad, onLoadWo
                         onClose={() => setOpenClearAppData(false)}
                         title="Clear App Data"
                         // eslint-disable-next-line max-len
-                        message="This removes all saved settings (Ollama host, browser path, workflows folder, update check, AI Assistant model and chat settings) and the vault with your saved credentials and outside connections, then reloads the app. Any unsaved workflow on the canvas will be lost. Workflows already saved to the folder stay."
+                        message={`This removes all saved settings (Ollama host, browser path, workflows folder, update check, ${isTauri() ? "Start maximized, " : ""}AI Assistant model and chat settings) and the vault with your saved credentials and outside connections, then reloads the app. Any unsaved workflow on the canvas will be lost. Workflows already saved to the folder stay.`}
                         confirmLabel="Clear and Reload"
                         maximizable={false}
-                        onConfirm={() => void handleClearAppData()}
+                        onConfirm={() => void clearAppData()}
                     />
                     {isTauri() && <DockItem title="Close App" icon={<OffTag />} onClick={() => void handleCloseApp()} />}
                     <DockItem title="Open Documentation" icon={<Docs />} onClick={() => void handleOpenDocs()} />

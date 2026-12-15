@@ -12,14 +12,15 @@ import {useFetchModels} from '../../../../../hooks/useFetchModels';
 const NO_MODEL = '';
 
 /**
- * The model the chat talks to: the saved one if Ollama still has it; otherwise none, and the saved choice is cleared.
- * While Ollama can't be reached nothing is known about the model, so the saved choice stays for next time.
+ * The model the chat talks to, one that writes text (an embedding model can't chat): the saved one if Ollama still has
+ * it; otherwise none, and the saved choice is cleared. While Ollama can't be reached nothing is known about the model,
+ * so the saved choice stays for next time.
  */
 export function useChatModel () {
     const {globalData, setGlobalData} = useGlobalConfig();
     const storedModel: string = globalData['selectedModel'] || '';
     const [selectedModel, setSelectedModel] = useState<string>(NO_MODEL);
-    const {models, reachable, isFetchingModels, fetchModels} = useFetchModels();
+    const {models, reachable, isFetchingModels, fetchModels} = useFetchModels({use: 'text'});
 
     useEffect(() => {
         void fetchModels().then((names) => {

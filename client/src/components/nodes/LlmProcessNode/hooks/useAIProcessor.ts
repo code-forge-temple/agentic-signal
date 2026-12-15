@@ -34,7 +34,7 @@ export function useAIProcessor (options: UseAIProcessorOptions = {}) {
 
     // A model list that couldn't be fetched only shows in the logs: no run failed, so the output stays and no feedback
     // goes upstream.
-    const {models, isFetchingModels, fetchModels} = useFetchModels(showError);
+    const {models, isFetchingModels, fetchModels} = useFetchModels({use: 'text', onError: showError});
 
     const processAIRequest = useCallback(async (request: AIRequest) => {
         // A newer request supersedes one still in flight, whose reply would be stale. A cancelled

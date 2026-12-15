@@ -5,7 +5,8 @@
  ************************************************************************/
 
 import {useCallback, useEffect} from 'react';
-import {ensureOllamaModels, refreshOllamaModels, useOllamaModels} from '../stores/ollamaModels';
+import {useShallow} from 'zustand/react/shallow';
+import {ensureOllamaModels, ModelUse, modelNames, refreshOllamaModels, useOllamaModels} from '../stores/ollamaModels';
 import {errorMessage} from '@shared/utils';
 
 
@@ -23,28 +24,38 @@ export const isModelGone = (model: string | undefined, fetchedModels: string[] |
 export const modelOptions = (model: string | undefined, models: string[]): string[] =>
     model && !models.includes(model) ? [model, ...models] : models;
 
+type FetchModelsOptions = {
+    /** Only the models fit for it: no embedding model in the chat or an LLM node, only those in a RAG node. */
+    use?: ModelUse;
+    onError?: (error: string) => void;
+};
+
 /**
- * The models installed on the Ollama host: the app's one list (stores/ollamaModels), so a fetch by any user refreshes
- * it for everyone showing it. `fetchModels` resolves with their names, or with null when the host can't be reached,
- * which also empties the list and reports the error to this caller only, through onError; `reachable` tells which
- * happened last. Null means nothing is known about any model, so a caller must not take it as "the model is gone".
- * Only the newest fetch updates the list, so an answer from a host typed earlier can't replace the current one's.
+ * The models installed on the Ollama host, those fit for `use`: the app's one list (stores/ollamaModels), so a fetch
+ * by any user refreshes it for everyone showing it. `fetchModels` resolves with their names, or with null when the
+ * host can't be reached, which also empties the list and reports the error to this caller only, through onError;
+ * `reachable` tells which happened last. Null means nothing is known about any model, so a caller must not take it as
+ * "the model is gone". Only the newest fetch updates the list, so an answer from a host typed earlier can't replace
+ * the current one's.
  */
-export function useFetchModels (onError?: (error: string) => void) {
-    const models = useOllamaModels(state => state.models);
+export function useFetchModels ({use, onError}: FetchModelsOptions = {}) {
+    // Compared name by name: the vision correction replaces the details, not the names.
+    const models = useOllamaModels(useShallow(state => modelNames(state.modelDetails, use)));
     const reachable = useOllamaModels(state => state.reachable);
     // Loading means nothing to show yet: a known list stays shown, and usable, while anyone's fetch refreshes it.
     const isFetchingModels = useOllamaModels(state => state.isFetching && !state.reachable);
 
     const fetchModels = useCallback(async (): Promise<string[] | null> => {
         try {
-            return await refreshOllamaModels();
+            const listed = await refreshOllamaModels();
+
+            return listed && modelNames(listed, use);
         } catch (error) {
             onError?.(`Failed to fetch models: ${errorMessage(error)}`);
 
             return null;
         }
-    }, [onError]);
+    }, [onError, use]);
 
     return {models, isFetchingModels, reachable, fetchModels};
 }

@@ -37,7 +37,7 @@ beforeEach(() => {
     LlmService.reloadInstance();
     localStorage.clear();
     useGlobalConfig.setState({globalData: {}});
-    useOllamaModels.setState({models: [], reachable: false, isFetching: false});
+    useOllamaModels.setState({models: [], modelDetails: [], reachable: false, isFetching: false});
 });
 
 afterEach(() => {
@@ -64,6 +64,20 @@ describe('useChatModel', () => {
         await waitFor(() => expect(localStorage.getItem(STORAGE_KEY)).toBeNull());
         expect(result.current.selectedModel).toBe('');
         expect(useGlobalConfig.getState().globalData.selectedModel).toBe('');
+    });
+
+    it('offers no embedding model, and lets go of a saved one: it can\'t chat', async () => {
+        saveModel('nomic-embed-text:latest');
+        LlmService.getInstance().fetchModels = async () => ({success: true, models: [
+            {name: 'a:1', capabilities: ['completion']},
+            {name: 'nomic-embed-text:latest', capabilities: ['embedding']},
+        ]});
+
+        const {result} = renderHook(() => useChatModel());
+
+        await waitFor(() => expect(localStorage.getItem(STORAGE_KEY)).toBeNull());
+        expect(result.current.models).toEqual(['a:1']);
+        expect(result.current.selectedModel).toBe('');
     });
 
     it('keeps the saved choice for next time while Ollama cannot be reached', async () => {

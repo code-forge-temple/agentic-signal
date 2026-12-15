@@ -50,6 +50,7 @@ function renderSettings (change: Props["change"], overrides: Partial<Props> = {}
             models={['nomic-embed-text']}
             isFetchingModels={false}
             embeddingModelMissing={false}
+            noEmbeddingModel={false}
             collections={collections}
             onPickCollection={vi.fn()}
             {...overrides}
@@ -220,6 +221,18 @@ describe('RagSettings embedding model', () => {
 
         expect(screen.getByRole('combobox').textContent).toBe('mxbai-embed-large (not installed)');
         expect(screen.getByText('mxbai-embed-large isn\'t installed on your Ollama. Choose another model, or pull it in Settings → Ollama.')).toBeTruthy();
+    });
+
+    it('says to pull an embedding model when Ollama has none, unless the node names one it lacks', () => {
+        const NO_MODEL = 'Your Ollama has no embedding model: pull one, such as nomic-embed-text, in Settings → Ollama.';
+
+        renderSettings(vi.fn(), {data: {...defaultRagNodeData, embeddingModel: ''}, models: [], noEmbeddingModel: true});
+        expect(screen.getByText(NO_MODEL)).toBeTruthy();
+        cleanup();
+
+        renderSettings(vi.fn(), {data: {...defaultRagNodeData, embeddingModel: 'mxbai-embed-large'}, models: [], noEmbeddingModel: true, embeddingModelMissing: true});
+        expect(screen.queryByText(NO_MODEL)).toBeNull();
+        expect(screen.getByText(/mxbai-embed-large isn't installed on your Ollama/)).toBeTruthy();
     });
 
     it('says only to pull it when the collection locks the model', () => {

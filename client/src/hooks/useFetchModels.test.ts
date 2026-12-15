@@ -16,7 +16,7 @@ import {useOllamaModels} from '../stores/ollamaModels';
 describe('useFetchModels', () => {
     beforeEach(() => {
         LlmService.reloadInstance();
-        useOllamaModels.setState({models: [], reachable: false, isFetching: false});
+        useOllamaModels.setState({models: [], modelDetails: [], reachable: false, isFetching: false});
     });
 
     afterEach(() => {
@@ -27,7 +27,7 @@ describe('useFetchModels', () => {
         LlmService.getInstance().fetchModels = async () => ({success: false, error: 'daemon not running'});
 
         const onError = vi.fn();
-        const {result} = renderHook(() => useFetchModels(onError));
+        const {result} = renderHook(() => useFetchModels({onError}));
         let names: string[] | null = [];
 
         await act(async () => {
@@ -57,7 +57,7 @@ describe('useFetchModels', () => {
 describe('useFetchModels: one list for the app', () => {
     beforeEach(() => {
         LlmService.reloadInstance();
-        useOllamaModels.setState({models: [], reachable: false, isFetching: false});
+        useOllamaModels.setState({models: [], modelDetails: [], reachable: false, isFetching: false});
     });
 
     afterEach(() => {
@@ -85,8 +85,8 @@ describe('useFetchModels: one list for the app', () => {
         LlmService.getInstance().fetchModels = async () => ({success: true, models: [{name: 'a'}]});
         const asking = vi.fn();
         const watching = vi.fn();
-        const one = renderHook(() => useFetchModels(asking));
-        const other = renderHook(() => useFetchModels(watching));
+        const one = renderHook(() => useFetchModels({onError: asking}));
+        const other = renderHook(() => useFetchModels({onError: watching}));
 
         await act(async () => {
             await one.result.current.fetchModels();
@@ -172,6 +172,46 @@ describe('useFetchModels: one list for the app', () => {
     });
 });
 
+describe('useFetchModels: the models fit for each use', () => {
+    const LLM = {name: 'llama3.1:8b', capabilities: ['completion', 'tools']};
+    const EMBEDDER = {name: 'nomic-embed-text:latest', capabilities: ['embedding']};
+
+    beforeEach(() => {
+        LlmService.reloadInstance();
+        useOllamaModels.setState({models: [], modelDetails: [], reachable: false, isFetching: false});
+    });
+
+    afterEach(() => {
+        cleanup();
+    });
+
+    it('lists no embedding model for text (the chat, an LLM node), only those for embedding (a RAG node), all without a use (Settings)', async () => {
+        LlmService.getInstance().fetchModels = async () => ({success: true, models: [LLM, EMBEDDER]});
+        const text = renderHook(() => useFetchModels({use: 'text'}));
+        const embedding = renderHook(() => useFetchModels({use: 'embedding'}));
+        const all = renderHook(() => useFetchModels());
+        let names: (string[] | null)[] = [];
+
+        await act(async () => {
+            names = await Promise.all([text, embedding, all].map(({result}) => result.current.fetchModels()));
+        });
+
+        expect(names).toEqual([[LLM.name], [EMBEDDER.name], [LLM.name, EMBEDDER.name]]);
+        expect([text, embedding, all].map(({result}) => result.current.models)).toEqual(names);
+    });
+
+    it('keeps its list while only the models\' details change (vision added after a fetch)', () => {
+        const {result} = renderHook(() => useFetchModels({use: 'text'}));
+
+        act(() => useOllamaModels.setState({modelDetails: [{name: 'gemma3:4b', capabilities: ['completion']}, EMBEDDER]}));
+        const listed = result.current.models;
+
+        act(() => useOllamaModels.setState({modelDetails: [{name: 'gemma3:4b', capabilities: ['completion', 'vision']}, EMBEDDER]}));
+
+        expect(result.current.models).toBe(listed);
+    });
+});
+
 describe('isModelGone', () => {
     it('is true only when a list came back without the model', () => {
         expect(isModelGone('llama3', ['qwen3'])).toBe(true);
@@ -217,7 +257,7 @@ describe('useModelMissing', () => {
 
     beforeEach(() => {
         LlmService.reloadInstance();
-        useOllamaModels.setState({models: [], reachable: false, isFetching: false});
+        useOllamaModels.setState({models: [], modelDetails: [], reachable: false, isFetching: false});
     });
 
     afterEach(() => {

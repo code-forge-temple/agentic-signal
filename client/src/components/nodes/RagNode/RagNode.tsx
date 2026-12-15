@@ -30,7 +30,7 @@ export function RagNode ({data, id}: NodeProps<AppNode>) {
     const [error, setError] = useState<string[]>([]);
     const showError = useCallback((message: string) => setError(prev => [...prev, message]), []);
     const {title, embeddingModel, collectionName, weaviateUrl, onConfigChange} = data;
-    const {models, isFetchingModels, fetchModels} = useFetchModels(showError);
+    const {models, isFetchingModels, reachable, fetchModels} = useFetchModels({use: 'embedding', onError: showError});
     const embeddingModelMissing = useModelMissing(embeddingModel);
     const [weaviateApiKey, setWeaviateApiKey] = useRagSecret(GLOBAL_SECRETS.API_KEY, data.weaviateApiKey);
     const [ownerKey, setOwnerKey] = useRagSecret(GLOBAL_SECRETS.OWNER_KEY, data.ownerKey);
@@ -78,6 +78,7 @@ export function RagNode ({data, id}: NodeProps<AppNode>) {
                 models={models}
                 isFetchingModels={isFetchingModels}
                 embeddingModelMissing={embeddingModelMissing}
+                noEmbeddingModel={reachable && models.length === 0}
                 collections={collections}
                 onPickCollection={pickCollection}
             />

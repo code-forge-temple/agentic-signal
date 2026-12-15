@@ -33,6 +33,22 @@ let newestRequest = 0;
 let listedHost: string | null = null;
 
 const VISION = 'vision';
+const EMBEDDING = 'embedding';
+
+/** What a model field is for: writing text (the AI Buddy chat, LLM Process) or turning text into vectors (RAG). */
+export type ModelUse = 'text' | 'embedding';
+
+/**
+ * Whether the model fits `use`. Ollama lists "embedding" for a model that only turns text into vectors, and its list
+ * says so as its details of the model do, unlike "vision". A model listed without capabilities, or with none, fits
+ * either: nothing is known about it.
+ */
+const fitsUse = ({capabilities}: ModelInfo, use: ModelUse): boolean =>
+    !capabilities?.length || capabilities.includes(EMBEDDING) === (use === EMBEDDING);
+
+/** The models' names: those that fit `use`, or all of them without one (Settings). */
+export const modelNames = (models: ModelInfo[], use?: ModelUse): string[] =>
+    models.filter(model => !use || fitsUse(model, use)).map(model => model.name);
 
 /** A capability Ollama's list names, and how to ask Ollama's details of a model about it (null: no answer). */
 type Capability = {
@@ -123,11 +139,11 @@ export function ensureOllamaModels (): void {
 }
 
 /**
- * Asks Ollama for its models. The newest request's answer is the one the list keeps. Resolves to the names; rejects
- * with why Ollama couldn't be asked, or resolves to null when a newer request has taken over from a failed one.
- * A host that changed since the last fetch shows nothing until it answers: it may be a wrong one.
+ * Asks Ollama for its models. The newest request's answer is the one the list keeps. Resolves to the models as Ollama
+ * lists them; rejects with why Ollama couldn't be asked, or resolves to null when a newer request has taken over from a
+ * failed one. A host that changed since the last fetch shows nothing until it answers: it may be a wrong one.
  */
-export async function refreshOllamaModels (): Promise<string[] | null> {
+export async function refreshOllamaModels (): Promise<ModelInfo[] | null> {
     const request = ++newestRequest;
     const isNewest = () => request === newestRequest;
     const host = savedOllamaHost();
@@ -144,14 +160,12 @@ export async function refreshOllamaModels (): Promise<string[] | null> {
 
         if (!response.success) throw new Error(response.error);
 
-        const names = response.models.map(model => model.name);
-
         if (isNewest()) {
-            useOllamaModels.setState({models: names, modelDetails: response.models, reachable: true});
+            useOllamaModels.setState({models: modelNames(response.models), modelDetails: response.models, reachable: true});
             void correctVision(response.models, isNewest);
         }
 
-        return names;
+        return response.models;
     } catch (error) {
         if (!isNewest()) return null;
 

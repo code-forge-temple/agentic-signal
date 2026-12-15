@@ -25,6 +25,8 @@ type ModelSelectProps = {
     missing: boolean;
     /** What to do about a missing model, after "<model> isn't installed on your Ollama." */
     missingHelp?: string;
+    /** A line below the field while the model isn't missing, such as why the list is empty. */
+    help?: string;
     disabled?: boolean;
     /** Text after an option's name, such as " (locked by collection)". */
     optionSuffix?: (model: string) => string;
@@ -41,12 +43,14 @@ export function ModelSelect ({
     isFetchingModels,
     missing,
     missingHelp = DEFAULT_MISSING_HELP,
+    help,
     disabled = false,
     optionSuffix,
     onChange,
     sx,
 }: ModelSelectProps) {
     const labelId = `${id}-label`;
+    const helperText = missing ? `${value} isn't installed on your Ollama. ${missingHelp}` : help;
 
     return (
         <FormControl fullWidth size="small" required error={missing} sx={sx}>
@@ -67,7 +71,7 @@ export function ModelSelect ({
                     </MenuItem>
                 ))}
             </Select>
-            {missing && <FormHelperText>{`${value} isn't installed on your Ollama. ${missingHelp}`}</FormHelperText>}
+            {helperText && <FormHelperText>{helperText}</FormHelperText>}
         </FormControl>
     );
 }

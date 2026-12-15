@@ -25,12 +25,10 @@ It connects exclusively to the **AI Data Processing Node** via a dedicated RAG p
 
 <UrlDefaultTabs defaultTab="embedding-model">
     <TabItem value="embedding-model" label="Embedding Model" default>
-        Ollama model used to generate embeddings. Must be a dedicated embedding model (e.g. `nomic-embed-text:latest`). Locked to the model of the collection a run would write into, whether you pick it or type its name (`my-docs` and `my_docs` are the same collection; see [Weaviate Schema](#weaviate-schema)). If Weaviate can't be reached, the lock stays as it was.
+        Ollama model used to generate embeddings. The list offers only embedding models, those Ollama lists as `embedding` (e.g. `nomic-embed-text:latest`): a general LLM makes poor embeddings. Locked to the model of the collection a run would write into, whether you pick it or type its name (`my-docs` and `my_docs` are the same collection; see [Weaviate Schema](#weaviate-schema)). If Weaviate can't be reached, the lock stays as it was.
 
-        It's required. When a workflow you load names an embedding model your Ollama doesn't have, the node's settings button turns red, and its settings show the model as **not installed**. Choose another model, or pull that one in **Settings → Ollama**. A model locked by its collection can't be swapped: pull it, or use another collection name.
+        It's required. When a workflow you load names an embedding model your Ollama doesn't have, the node's settings button turns red, and its settings show the model as **not installed**. Choose another model, or pull that one in **Settings → Ollama**. A model locked by its collection can't be swapped: pull it, or use another collection name. When your Ollama has no embedding model at all, the field says so: pull one, such as `nomic-embed-text`, in **Settings → Ollama**.
 
-        > **Embedding model tip:** Use a dedicated embedding model like `nomic-embed-text:latest` rather than a general LLM. General LLMs produce lower-quality embeddings and may have dimension mismatches.
-        
         ![RAG Node Parameters](/img/nodes/rag-node-params.webp)
     </TabItem>
     <TabItem value="collection-name" label="Collection Name">

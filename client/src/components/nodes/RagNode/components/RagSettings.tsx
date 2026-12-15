@@ -29,10 +29,20 @@ type Collections = ReturnType<typeof useWeaviateCollections>;
 
 // A collection keeps the model it was made with, so a locked model can't be swapped for another here.
 const LOCKED_MISSING_HELP = "The collection was made with it: pull it in Settings → Ollama, or use another collection name.";
+const NO_MODEL_HELP = "Your Ollama has no embedding model: pull one, such as nomic-embed-text, in Settings → Ollama.";
 
-function ModelField ({embeddingModel, models, isFetchingModels, locked, missing, change}: {
-    embeddingModel: string; models: string[]; isFetchingModels: boolean; locked: boolean; missing: boolean; change: ChangeData;
-}) {
+type ModelFieldProps = {
+    embeddingModel: string;
+    models: string[];
+    isFetchingModels: boolean;
+    locked: boolean;
+    missing: boolean;
+    /** Ollama answered, and has no embedding model. */
+    noModel: boolean;
+    change: ChangeData;
+};
+
+function ModelField ({embeddingModel, models, isFetchingModels, locked, missing, noModel, change}: ModelFieldProps) {
     return (
         <>
             <ModelSelect
@@ -43,6 +53,7 @@ function ModelField ({embeddingModel, models, isFetchingModels, locked, missing,
                 isFetchingModels={isFetchingModels}
                 missing={missing}
                 missingHelp={locked ? LOCKED_MISSING_HELP : undefined}
+                help={noModel ? NO_MODEL_HELP : undefined}
                 disabled={locked}
                 optionSuffix={model => (locked && embeddingModel === model ? " (locked by collection)" : "")}
                 onChange={model => change({embeddingModel: model})}
@@ -207,6 +218,8 @@ type RagSettingsProps = {
     isFetchingModels: boolean;
     /** Ollama doesn't have the node's embedding model. */
     embeddingModelMissing: boolean;
+    /** Ollama answered, and has no embedding model. */
+    noEmbeddingModel: boolean;
     collections: Collections;
     /** A collection picked from the list; the dialog clears an old "couldn't fetch collections" error first. */
     onPickCollection: (item: DropdownMenuItem) => void;
@@ -214,7 +227,8 @@ type RagSettingsProps = {
 
 /** The RAG node's settings dialog. */
 export function RagSettings (props: RagSettingsProps) {
-    const {open, onClose, title, data, change, apiKey, setApiKey, ownerKey, setOwnerKey, models, isFetchingModels, embeddingModelMissing, collections, onPickCollection} = props;
+    const {open, onClose, title, data, change, apiKey, setApiKey, ownerKey, setOwnerKey} = props;
+    const {models, isFetchingModels, embeddingModelMissing, noEmbeddingModel, collections, onPickCollection} = props;
 
     return (
         <BaseDialog open={open} onClose={onClose} title={title}>
@@ -242,6 +256,7 @@ export function RagSettings (props: RagSettingsProps) {
                     isFetchingModels={isFetchingModels}
                     locked={collections.isEmbeddingModelLocked}
                     missing={embeddingModelMissing}
+                    noModel={noEmbeddingModel}
                     change={change}
                 />
                 <CollectionField collectionName={data.collectionName} weaviateUrl={data.weaviateUrl} change={change} collections={collections} onPick={onPickCollection} />

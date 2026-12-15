@@ -5,7 +5,7 @@
  ************************************************************************/
 
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import {modelCallsTools, modelReadsImages, refreshOllamaModels, useOllamaModels} from './ollamaModels';
+import {modelCallsTools, modelNames, modelReadsImages, refreshOllamaModels, useOllamaModels} from './ollamaModels';
 import {LlmService} from '../services/llm/llmService';
 import {FetchModelCallsToolsResponse, FetchModelReadsImagesResponse, ModelInfo} from '../services/llm/types';
 
@@ -135,6 +135,24 @@ describe('modelCallsTools', () => {
 
         expect(await modelReadsImages(model)).toBe(true);
         expect(await modelCallsTools(model)).toBe(false);
+    });
+});
+
+describe('modelNames', () => {
+    const models: ModelInfo[] = [
+        {name: 'llama3.1:8b', capabilities: ['completion', 'tools']},
+        {name: 'nomic-embed-text:latest', capabilities: ['embedding']},
+        {name: 'unlisted'},
+        {name: 'none', capabilities: []},
+    ];
+
+    it('leaves embedding models out for text, and keeps only them for embedding', () => {
+        expect(modelNames(models, 'text')).toEqual(['llama3.1:8b', 'unlisted', 'none']);
+        expect(modelNames(models, 'embedding')).toEqual(['nomic-embed-text:latest', 'unlisted', 'none']);
+    });
+
+    it('keeps a model listed without capabilities, or with none, for either use, and every model without a use', () => {
+        expect(modelNames(models)).toEqual(['llama3.1:8b', 'nomic-embed-text:latest', 'unlisted', 'none']);
     });
 });
 

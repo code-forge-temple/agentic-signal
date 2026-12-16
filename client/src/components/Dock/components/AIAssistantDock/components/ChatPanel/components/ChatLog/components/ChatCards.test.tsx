@@ -12,7 +12,7 @@ import {ComponentProps} from 'react';
 import {ChatLog} from '../ChatLog';
 import {ROLE} from '../../../../../../../../../constants';
 import {ChatEntry, CommandResults} from '../../../../../constants';
-import {resultCharts} from '../../../../../utils/chatCharts';
+import {resultCards} from '../../../../../cards/cards';
 
 
 // jsdom has no canvas: the chart shows its lines as text.
@@ -28,9 +28,11 @@ afterEach(() => {
 });
 
 const OHLC = {labels: ['Mon', 'Tue'], datasets: [{label: 'Close', data: [230.5, 228.1]}]};
+const chart = (data: unknown) => ({card: 'chart', data});
 const results = (payload: unknown, extra: Partial<CommandResults> = {}): CommandResults =>
-    ({label: 'Results of /stock', content: 'Results of /stock', charts: resultCharts(payload, 'stock'), ...extra});
+    ({label: 'Results of /stock', content: 'Results of /stock', cards: resultCards(payload, 'stock'), ...extra});
 const conversation = (reply: ChatEntry): ChatEntry[] => [{role: ROLE.USER, content: '/stock IBM'}, reply];
+const drawsCard = (container: HTMLElement) => container.querySelector('.chat-log-row.assistant')?.classList.contains('draws-card');
 
 const props = (messages: ChatEntry[], overrides: Partial<ComponentProps<typeof ChatLog>> = {}): ComponentProps<typeof ChatLog> => ({
     messages,
@@ -42,83 +44,62 @@ const props = (messages: ChatEntry[], overrides: Partial<ComponentProps<typeof C
     commands: [],
     onRunSuggestion: vi.fn(),
     onSkipSuggestion: vi.fn(),
-    onPlotAnswer: vi.fn(),
     onPreviewFile: vi.fn(),
     ...overrides,
 });
 
-describe('a command result\'s charts', () => {
+describe('a command result\'s cards', () => {
     it('are drawn under the reply, which takes the chat\'s width', async () => {
-        const {container} = render(<ChatLog {...props(conversation({role: ROLE.ASSISTANT, content: 'IBM rose.', commandResults: results(OHLC)}))} />);
-        const chart = await screen.findByTestId('line-chart');
+        const {container} = render(<ChatLog {...props(conversation({role: ROLE.ASSISTANT, content: 'IBM rose.', commandResults: results(chart(OHLC))}))} />);
+        const drawn = await screen.findByTestId('line-chart');
 
-        expect(chart.textContent).toBe('Close: 230.5,228.1');
-        expect(screen.getByText('IBM rose.').compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(container.querySelector('.chat-log-row.assistant')?.classList.contains('draws-chart')).toBe(true);
-        expect(screen.queryByText('Plot the command output?')).toBeNull();
+        expect(drawn.textContent).toBe('Close: 230.5,228.1');
+        expect(screen.getByText('IBM rose.').compareDocumentPosition(drawn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(drawsCard(container)).toBe(true);
     });
 
-    it('name a line the data doesn\'t name after the command', async () => {
-        render(<ChatLog {...props(conversation({role: ROLE.ASSISTANT, content: 'Up.', commandResults: results({labels: ['a', 'b'], data: [1, 2]})}))} />);
+    it('name a chart\'s line the data doesn\'t name after the command', async () => {
+        render(<ChatLog {...props(conversation({role: ROLE.ASSISTANT, content: 'Up.', commandResults: results(chart({labels: ['a', 'b'], data: [1, 2]}))}))} />);
 
         expect((await screen.findByTestId('line-chart')).textContent).toBe('/stock: 1,2');
     });
 
-    it('ask "Plot the command output?" about a number array, and pass on the answer', async () => {
-        const onPlotAnswer = vi.fn();
+    it('are each drawn, in the order the result holds them', async () => {
+        render(<ChatLog {...props(conversation({role: ROLE.ASSISTANT, content: 'Up.', commandResults: results(['text', chart([1, 2, 3]), chart(OHLC)])}))} />);
 
-        render(<ChatLog {...props(conversation({role: ROLE.ASSISTANT, content: 'Up.', commandResults: results([1, 2, 3])}), {onPlotAnswer})} />);
+        expect((await screen.findAllByTestId('line-chart')).map(drawn => drawn.textContent)).toEqual(['/stock: 1,2,3', 'Close: 230.5,228.1']);
+    });
 
-        await screen.findByText('Plot the command output?');
+    it('are only what the result marks as cards: chart data alone draws nothing', async () => {
+        const {container} = render(<ChatLog {...props(conversation({role: ROLE.ASSISTANT, content: 'Up.', commandResults: results(['text', OHLC, [1, 2, 3]])}))} />);
+
+        await screen.findByText('Up.');
         expect(screen.queryByTestId('line-chart')).toBeNull();
-
-        fireEvent.click(screen.getByRole('button', {name: 'Plot'}));
-        fireEvent.click(screen.getByRole('button', {name: 'Skip'}));
-
-        expect(onPlotAnswer.mock.calls).toEqual([[1, true], [1, false]]);
+        expect(drawsCard(container)).toBe(false);
     });
 
-    it('draw the asked charts once the answer is Plot, and ask no more', async () => {
-        render(<ChatLog {...props(conversation({role: ROLE.ASSISTANT, content: 'Up.', commandResults: results([1, 2, 3], {plot: true})}))} />);
+    it('that can\'t be drawn leave a muted line saying why, in a reply as wide as its text', async () => {
+        const reply: ChatEntry = {role: ROLE.ASSISTANT, content: 'Up.', commandResults: results([{card: 'visa', data: {}}, chart({findings: ['a']})])};
+        const {container} = render(<ChatLog {...props(conversation(reply))} />);
 
-        expect((await screen.findByTestId('line-chart')).textContent).toBe('/stock: 1,2,3');
-        expect(screen.queryByText('Plot the command output?')).toBeNull();
-    });
-
-    it('stay undrawn once the answer is Skip, and ask no more, in a reply as wide as its text', async () => {
-        const {container} = render(<ChatLog {...props(conversation({role: ROLE.ASSISTANT, content: 'Up.', commandResults: results([1, 2, 3], {plot: false})}))} />);
-
-        await screen.findByText('Skipped plotting the command output');
+        expect(await screen.findByText('The result\'s chart card couldn\'t be drawn: its data isn\'t in a form it reads.')).not.toBeNull();
+        expect(screen.queryByText(/visa/)).toBeNull();
         expect(screen.queryByTestId('line-chart')).toBeNull();
-        expect(screen.queryByText('Plot the command output?')).toBeNull();
-        expect(container.querySelector('.chat-log-row.assistant')?.classList.contains('draws-chart')).toBe(false);
-    });
-
-    it('keep a chart already drawn as it is when Plot adds the asked ones', async () => {
-        const reply = (plot?: boolean): ChatEntry => ({role: ROLE.ASSISTANT, content: 'Up.', commandResults: results([[1, 2, 3, 4], OHLC], {plot})});
-        const {rerender} = render(<ChatLog {...props(conversation(reply()))} />);
-        const drawn = await screen.findByTestId('line-chart');
-
-        rerender(<ChatLog {...props(conversation(reply(true)))} />);
-
-        const charts = await screen.findAllByTestId('line-chart');
-
-        expect(charts.map(chart => chart.textContent)).toEqual(['/stock: 1,2,3,4', 'Close: 230.5,228.1']);
-        expect(charts[1]).toBe(drawn);
+        expect(drawsCard(container)).toBe(false);
     });
 
     it('wait for the reply to finish', async () => {
-        const reply: ChatEntry = {role: ROLE.ASSISTANT, content: 'IBM ro', commandResults: results(['text', OHLC, [1, 2, 3]])};
+        const reply: ChatEntry = {role: ROLE.ASSISTANT, content: 'IBM ro', commandResults: results(['text', chart(OHLC), chart({findings: ['a']})])};
 
         render(<ChatLog {...props(conversation(reply), {isLoading: true})} />);
 
         await screen.findByText('IBM ro');
         expect(screen.queryByTestId('line-chart')).toBeNull();
-        expect(screen.queryByText('Plot the command output?')).toBeNull();
+        expect(screen.queryByText(/couldn't be drawn/)).toBeNull();
     });
 
-    it('show a JSON result in the fold as the fold\'s own text', async () => {
-        const reply: ChatEntry = {role: ROLE.ASSISTANT, content: 'Up.', commandResults: results(OHLC, {shown: 'Shown in the fold'})};
+    it('leave the fold showing a JSON result as its own text', async () => {
+        const reply: ChatEntry = {role: ROLE.ASSISTANT, content: 'Up.', commandResults: results(chart(OHLC), {shown: 'Shown in the fold'})};
 
         render(<ChatLog {...props(conversation(reply))} />);
         fireEvent.click(await screen.findByRole('button', {name: /Results of \/stock/}));
@@ -137,14 +118,20 @@ describe('a chart the AI Buddy draws in its reply', () => {
         expect(screen.getByText('All up.').compareDocumentPosition(screen.getByTestId('line-chart')) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
         expect(container.querySelector('pre')).toBeNull();
         expect(screen.queryByRole('button', {name: 'Load Workflow'})).toBeNull();
-        expect(container.querySelector('.chat-log-row')?.classList.contains('draws-chart')).toBe(true);
+        expect(drawsCard(container)).toBe(true);
     });
 
     it('is drawn from a tilde fence too, in a reply as wide as the chat', async () => {
         const {container} = render(<ChatLog {...props([{role: ROLE.ASSISTANT, content: `Closes:\n\n~~~chart\n${JSON.stringify(OHLC)}\n~~~`}])} />);
 
         expect((await screen.findByTestId('line-chart')).textContent).toBe('Close: 230.5,228.1');
-        expect(container.querySelector('.chat-log-row')?.classList.contains('draws-chart')).toBe(true);
+        expect(drawsCard(container)).toBe(true);
+    });
+
+    it('is drawn from a chart card it copied from a command\'s result', async () => {
+        render(<ChatLog {...props([{role: ROLE.ASSISTANT, content: chartReply(JSON.stringify(chart(OHLC)))}])} />);
+
+        expect((await screen.findByTestId('line-chart')).textContent).toBe('Close: 230.5,228.1');
     });
 
     it('shows a placeholder while its block streams in', async () => {
@@ -180,6 +167,6 @@ describe('a chart the AI Buddy draws in its reply', () => {
 
         await screen.findByText('All up.');
         expect(screen.queryByTestId('line-chart')).toBeNull();
-        expect(container.querySelector('.chat-log-row')?.classList.contains('draws-chart')).toBe(false);
+        expect(container.querySelector('.chat-log-row')?.classList.contains('draws-card')).toBe(false);
     });
 });

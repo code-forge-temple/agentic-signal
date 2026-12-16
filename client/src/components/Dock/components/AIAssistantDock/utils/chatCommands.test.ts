@@ -104,22 +104,29 @@ describe('commandResultsMessage', () => {
         expect(commandResultsMessage('x', '', {payload: {findings: ['a']}}, 4096)).toMatch(/\{"findings":\["a"\]\}$/);
     });
 
-    it('puts chart data after the rest of an Aggregator\'s output, whatever the edge order', () => {
-        const chart = {labels: ['Mon', 'Tue'], datasets: [{label: 'Close', data: [230.5, 228.1]}]};
+    it('puts cards after the rest of an Aggregator\'s output, whatever the edge order', () => {
+        const chart = {card: 'chart', data: {labels: ['Mon', 'Tue'], datasets: [{label: 'Close', data: [230.5, 228.1]}]}};
         const message = commandResultsMessage('stock', 'TSLA', {payload: [chart, [1, 2, 3], 'Bearish below 230.']}, 4096);
 
-        expect(message).toMatch(/\["Bearish below 230\.",\{"labels".*\},\[1,2,3\]\]$/);
+        expect(message).toMatch(/\[\[1,2,3\],"Bearish below 230\.",\{"card":"chart","data":\{"labels".*\}\}\]$/);
     });
 
-    it('keeps an Aggregator\'s text when chart data that came first is too long for the window', () => {
+    it('keeps an Aggregator\'s text when a chart card that came first is too long for the window', () => {
         const closes = Array.from({length: 300}, (_, day) => 200 + day);
-        const message = commandResultsMessage('stock', '', {payload: [{labels: closes, data: closes}, 'Bearish below 230.']}, 1000);
+        const message = commandResultsMessage('stock', '', {payload: [{card: 'chart', data: {labels: closes, data: closes}}, 'Bearish below 230.']}, 1000);
 
         expect(message).toContain('Bearish below 230.');
         expect(message).toMatch(/cut to fit the model's context window\]$/);
     });
 
-    it('leaves a result that is only chart data as it is, compact', () => {
+    it('leaves a part naming a card the chat doesn\'t know where it is: it\'s data', () => {
+        const message = commandResultsMessage('x', '', {payload: [{card: 'visa', data: {last4: '4242'}}, 'Paid.']}, 4096);
+
+        expect(message).toMatch(/\[\{"card":"visa","data":\{"last4":"4242"\}\},"Paid\."\]$/);
+    });
+
+    it('leaves a result that is one card, or a list, as it is, compact', () => {
+        expect(commandResultsMessage('x', '', {payload: {card: 'chart', data: [3, 1, 2]}}, 4096)).toMatch(/\{"card":"chart","data":\[3,1,2\]\}$/);
         expect(commandResultsMessage('x', '', {payload: [3, 1, 2]}, 4096)).toMatch(/\[3,1,2\]$/);
     });
 
@@ -135,8 +142,9 @@ describe('commandResultsMessage', () => {
 
 describe('commandResults', () => {
     const CHART = {labels: ['Mon', 'Tue'], datasets: [{label: 'Close', data: [230.5, 228.1]}]};
+    const chartCard = (data: unknown) => ({card: 'chart', data});
 
-    it('keeps a text result as the model reads it, for the fold too, with no charts', () => {
+    it('keeps a text result as the model reads it, for the fold too, with no cards', () => {
         expect(commandResults('research', 'bees', {payload: '# Bees'}, 4096)).toEqual({
             label: commandResultsLabel('research'),
             content: commandResultsMessage('research', 'bees', {payload: '# Bees'}, 4096),
@@ -144,11 +152,11 @@ describe('commandResults', () => {
     });
 
     it('shows a structured result in the fold as indented JSON, in the order the model reads it', () => {
-        const {shown, content} = commandResults('stock', 'TSLA', {payload: [CHART, 'Bearish below 230.']}, 4096);
+        const {shown, content} = commandResults('stock', 'TSLA', {payload: [chartCard(CHART), 'Bearish below 230.']}, 4096);
 
-        expect(content).toContain('["Bearish below 230.",{"labels"');
+        expect(content).toContain('["Bearish below 230.",{"card":"chart","data":{"labels"');
         expect(shown).toContain('/stock for "TSLA"');
-        expect(shown).toMatch(/```json\n\[\n {4}"Bearish below 230\.",\n {4}\{\n {8}"labels": \[/);
+        expect(shown).toMatch(/```json\n\[\n {4}"Bearish below 230\.",\n {4}\{\n {8}"card": "chart",\n {8}"data": \{/);
         expect(shown).toMatch(/\]\n```$/);
     });
 
@@ -170,15 +178,13 @@ describe('commandResults', () => {
         expect(shown).toMatch(/\*Shown here: the first 100,000 of its [\d,]+ characters, indented\.\*\n\n\*The model read it cut/);
     });
 
-    it('keeps the order of a table\'s rows, and of lists too short to chart', () => {
+    it('keeps the order of everything not marked as a card: a table\'s rows, lists, chart data', () => {
         const table = Array.from({length: 5}, (_, day) => [day, 230 + day, 229 + day]);
         const withHeader = [['day', 'high', 'low'], ...table];
 
-        const gappy = [[230, 231, 229], [228, null, 227], [226, 227, 225]];
-
         expect(commandResultsMessage('x', '', {payload: withHeader}, 4096)).toContain(JSON.stringify(withHeader));
-        expect(commandResultsMessage('x', '', {payload: gappy}, 4096)).toContain(JSON.stringify(gappy));
-        expect(commandResultsMessage('x', '', {payload: [[], [1, 2], 'Nothing found.']}, 4096)).toMatch(/\[\[\],\[1,2\],"Nothing found\."\]$/);
+        expect(commandResultsMessage('x', '', {payload: [[1, 2, 3], 'Nothing found.']}, 4096)).toMatch(/\[\[1,2,3\],"Nothing found\."\]$/);
+        expect(commandResultsMessage('x', '', {payload: [CHART, 'Up.']}, 4096)).toContain(JSON.stringify([CHART, 'Up.']));
     });
 
     it('fences the fold\'s JSON past any backticks the result holds', () => {
@@ -187,19 +193,19 @@ describe('commandResults', () => {
         expect(shown).toMatch(/````json\n[\s\S]*\n````$/);
     });
 
-    it('keeps the charts whole when the model\'s copy of the result was cut', () => {
+    it('keeps the cards whole when the model\'s copy of the result was cut', () => {
         const closes = Array.from({length: 300}, (_, day) => 200 + day);
         const chart = {labels: closes, data: closes};
-        const {content, charts} = commandResults('stock', '', {payload: ['Bearish below 230.', chart]}, 1000);
+        const {content, cards} = commandResults('stock', '', {payload: ['Bearish below 230.', chartCard(chart)]}, 1000);
 
         expect(content).toMatch(/cut to fit the model's context window\]$/);
-        expect(charts).toEqual([{data: chart, ask: false, lineLabel: '/stock'}]);
+        expect(cards).toEqual([{type: 'chart', data: chart, command: 'stock'}]);
     });
 
-    it('holds the charts an Aggregator\'s outputs carry, drawn or asked about', () => {
-        const {charts} = commandResults('stock', '', {payload: ['text', CHART, [1, 2, 3]]}, 4096);
+    it('holds only the cards an Aggregator\'s outputs mark as cards', () => {
+        const {cards} = commandResults('stock', '', {payload: ['text', chartCard(CHART), CHART, [1, 2, 3]]}, 4096);
 
-        expect(charts?.map(chart => chart.ask)).toEqual([false, true]);
+        expect(cards).toEqual([{type: 'chart', data: CHART, command: 'stock'}]);
     });
 });
 

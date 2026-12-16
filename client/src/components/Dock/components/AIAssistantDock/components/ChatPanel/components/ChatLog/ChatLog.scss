@@ -117,8 +117,8 @@
             flex-direction: row-reverse;
         }
 
-        /* A chart sizes itself to its box: the row takes the chat's width, and the message the row's. */
-        &.draws-chart {
+        /* A card (a chart) sizes itself to its box: the row takes the chat's width, and the message the row's. */
+        &.draws-card {
             width: 92%;
 
             .chat-log-message {
@@ -280,14 +280,14 @@
             }
         }
 
-        /* A chart in a reply (drawn under it from a command's result, or where the AI Buddy wrote a `chart` block). */
+        /* A chart card in a reply (drawn under it from a command's result, or where the AI Buddy wrote a `chart` block). */
         .chat-log-chart {
             height: 240px;
             margin: 6px 0;
         }
 
-        /* A muted line in a reply: a chart drawing or not drawn, a reply that gave no answer (or only its thinking). */
-        .chat-log-chart-note,
+        /* A muted line in a reply: a card drawing or not drawn, a reply that gave no answer (or only its thinking). */
+        .chat-log-card-note,
         .chat-log-reply-note {
             margin: 0;
             padding: 5px;
@@ -300,7 +300,7 @@
             }
         }
 
-        .chat-log-chart-failed pre {
+        .chat-log-card-failed pre {
             margin: 0 0 4px;
             padding: 8px;
             border-radius: 4px;

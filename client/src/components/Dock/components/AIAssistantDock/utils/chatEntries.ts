@@ -32,13 +32,6 @@ export const withSuggestionSkipped = (entries: ChatEntry[], index: number): Chat
     (i === index && entry.role === ROLE.ASSISTANT ? {...entry, suggestionSkipped: true} : entry));
 
 /**
- * The reply at `index` with "Plot the command output?" answered: Plot (`plot` true) or Skip, so it isn't asked again.
- * Nothing changes when that entry isn't a reply with command results.
- */
-export const withPlotAnswer = (entries: ChatEntry[], index: number, plot: boolean): ChatEntry[] => entries.map((entry, i) =>
-    (i === index && entry.role === ROLE.ASSISTANT && entry.commandResults ? {...entry, commandResults: {...entry.commandResults, plot}} : entry));
-
-/**
  * What a finished reply used of the context window. Empty when Ollama reported neither count: an Ollama build that
  * doesn't report them would otherwise leave the previous reading in place, looking freshly measured.
  */

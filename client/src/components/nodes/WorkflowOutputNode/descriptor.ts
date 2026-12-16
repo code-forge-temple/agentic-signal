@@ -20,7 +20,8 @@ export const WorkflowOutputNodeDescriptor: NodeDescriptor<typeof NODE_TYPE, Work
     title: TITLE,
     assertion: assertIsWorkflowOutputNodeData,
     metadata: {
-        description: "Hands its input back, as the result, to whoever called the command of the workflow's Workflow Input.",
+        // eslint-disable-next-line max-len
+        description: "Hands its input back, as the result, to whoever called the command of the workflow's Workflow Input. For the AI Buddy's chat to draw a chart under its reply, wrap the chart data on its way into the Workflow Output, as the result or as an item of the Async Data Aggregator's list that feeds it: {\"card\": \"chart\", \"data\": <chart data as a Display Chart node takes it>}. Chart data without that wrapper isn't drawn. Other nodes, such as a Display Chart node or an LLM node, take the chart data unwrapped.",
         ports: {
             [NODE_PORT_IDS.FLOW]: {
                 inputSchema: NodeEnvelopeSchema.describe("The result, handed back to the caller."),

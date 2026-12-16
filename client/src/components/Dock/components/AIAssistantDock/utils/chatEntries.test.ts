@@ -11,12 +11,12 @@ import {
     importFailureMessage,
     usedTokens,
     withCurrentWorkflow,
-    withPlotAnswer,
     withReplyReplaced,
     withReplyText,
     withSuggestionSkipped,
 } from './chatEntries';
 import {ChatEntry, EMPTY_CONTEXT_USAGE} from '../constants';
+import {resultCards} from '../cards/cards';
 
 
 const user = (content: string): ChatEntry => ({role: 'user', content});
@@ -28,8 +28,8 @@ describe('the streamed reply', () => {
         expect(withReplyText([user('hi'), reply('')], {reply: 'Hel', thinking: 'hmm'})).toEqual([user('hi'), reply('Hel', {thinking: 'hmm'})]);
     });
 
-    it('is replaced by an error, which keeps the command results it answered from, charts included', () => {
-        const results = {label: 'Results of /weather', content: '...', charts: [{data: [1, 2, 3], ask: true, lineLabel: '/weather'}], plot: true};
+    it('is replaced by an error, which keeps the command results it answered from, cards included', () => {
+        const results = {label: 'Results of /weather', content: '...', cards: resultCards({card: 'chart', data: [1, 2, 3]}, 'weather')};
 
         expect(withReplyReplaced([reply('half', {commandResults: results, thinking: 't'})], 'Error: down'))
             .toEqual([reply('Error: down', {commandResults: results})]);
@@ -44,22 +44,6 @@ describe('the streamed reply', () => {
 });
 
 describe('answers given on a reply', () => {
-    const results = {label: 'Results of /stock', content: '[1,2,3]', charts: [{data: [1, 2, 3], ask: true, lineLabel: '/stock'}]};
-
-    it('remember "Plot the command output?" answered on that reply, Plot or Skip', () => {
-        const entries = [user('/stock'), reply('Up.', {commandResults: results}), reply('Later.', {commandResults: results})];
-
-        expect(withPlotAnswer(entries, 1, true)).toEqual([entries[0], reply('Up.', {commandResults: {...results, plot: true}}), entries[2]]);
-        expect(withPlotAnswer(entries, 2, false)[2]).toEqual(reply('Later.', {commandResults: {...results, plot: false}}));
-    });
-
-    it('leave an entry without command results as it is', () => {
-        const entries = [user('/stock'), reply('Up.')];
-
-        expect(withPlotAnswer(entries, 0, true)).toEqual(entries);
-        expect(withPlotAnswer(entries, 1, true)).toEqual(entries);
-    });
-
     it('remember a skipped suggestion on that reply only', () => {
         const entries = [reply('a'), user('b'), reply('c')];
 

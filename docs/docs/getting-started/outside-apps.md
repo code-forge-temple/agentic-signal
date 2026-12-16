@@ -54,7 +54,7 @@ The answer, once the workflow is done:
 {"result": {"payload": "…"}}
 ```
 
-`result` is what reached the Workflow Output.
+`result` is what reached the Workflow Output. It's unchanged, so it may hold cards the AI Buddy draws in its chat, such as `{"card": "chart", "data": ...}` ([Charts from Commands](./ai-buddy#charts-from-commands)).
 
 ### Long Runs
 

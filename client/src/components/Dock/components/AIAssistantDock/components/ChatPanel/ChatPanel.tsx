@@ -22,8 +22,8 @@ import {useSnackbar} from 'notistack';
 import {useCommandWorkflows} from '../../../../../../hooks/useCommandWorkflows';
 import {chatCommandsPrompt, MESSAGE_TIME_NOTE, NO_SENT_FILES_TEXT, submitAction, SubmitAction} from '../../utils/chatCommands';
 import {latestSentFiles} from '../../utils/chatAttachments';
-import {historyBefore, importFailureMessage, usedTokens, withCurrentWorkflow, withPlotAnswer, withSuggestionSkipped} from '../../utils/chatEntries';
-import {chatChartsPrompt} from '../../utils/chatCharts';
+import {historyBefore, importFailureMessage, usedTokens, withCurrentWorkflow, withSuggestionSkipped} from '../../utils/chatEntries';
+import {chatCardsPrompt} from '../../cards/cards';
 import {chatModelsPrompt} from '../../utils/chatModels';
 import {useOllamaModels} from '../../../../../../stores/ollamaModels';
 import {useChatModel} from '../../hooks/useChatModel';
@@ -68,8 +68,8 @@ export const ChatPanel = ({anchorRef, onClose, onLoadWorkflow, getWorkflowJson}:
     const commandWorkflows = useCommandWorkflows();
     const files = useChatAttachments(selectedModel, expand);
     // What the instructions and a reply need, measured on the instructions themselves (they grow with every
-    // node and tool), charts section included: shown in the tip, and checked against the selected model's window.
-    const minimumContext = useMemo(() => minimumContextWindow(buildSystemPrompt() + chatChartsPrompt()), []);
+    // node and tool), cards' sections included: shown in the tip, and checked against the selected model's window.
+    const minimumContext = useMemo(() => minimumContextWindow(buildSystemPrompt() + chatCardsPrompt()), []);
     const chatCommands = useMemo(() => commandWorkflows.map(w => ({value: `/${w.command}`, description: w.description})), [commandWorkflows]);
 
     const warn = useCallback((warning: string) => enqueueSnackbar(warning, {variant: 'warning'}), [enqueueSnackbar]);
@@ -81,7 +81,7 @@ export const ChatPanel = ({anchorRef, onClose, onLoadWorkflow, getWorkflowJson}:
         // Read as the message goes, so a model pulled or deleted, or a vision correction, counts from the next one.
         const modelsSection = chatModelsPrompt(useOllamaModels.getState().modelDetails);
 
-        await streamReply(entries, buildSystemPrompt() + commandsSection + modelsSection + chatChartsPrompt() + MESSAGE_TIME_NOTE);
+        await streamReply(entries, buildSystemPrompt() + commandsSection + modelsSection + chatCardsPrompt() + MESSAGE_TIME_NOTE);
     }, [commandWorkflows, streamReply, setMessages]);
 
     const handleSend = useCallback(async (text: string, files?: ChatAttachment[]) => {
@@ -135,7 +135,6 @@ export const ChatPanel = ({anchorRef, onClose, onLoadWorkflow, getWorkflowJson}:
     }, [messages, selectedModel, isLoading, commandWorkflows, warn, setContextUsage, handleCommand, respond]);
 
     const handleSkipSuggestion = useCallback((index: number) => setMessages(prev => withSuggestionSkipped(prev, index)), [setMessages]);
-    const handlePlotAnswer = useCallback((index: number, plot: boolean) => setMessages(prev => withPlotAnswer(prev, index, plot)), [setMessages]);
 
     const handleDeleteMessage = useCallback((index: number) => {
         // The reply still streaming stops, and so does the run of a command whose status line it is.
@@ -215,7 +214,6 @@ export const ChatPanel = ({anchorRef, onClose, onLoadWorkflow, getWorkflowJson}:
                             commands={commandWorkflows}
                             onRunSuggestion={handleRunSuggestion}
                             onSkipSuggestion={handleSkipSuggestion}
-                            onPlotAnswer={handlePlotAnswer}
                             onPreviewFile={files.preview.show}
                         />
                     )}

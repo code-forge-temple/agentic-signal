@@ -12,12 +12,13 @@ import {ROLE} from '../../../../../../../../../constants';
 import {ChatAttachment, ChatMessage, CommandResults} from '../../../../../constants';
 import {parseCommandSuggestion} from '../../../../../utils/chatCommands';
 import {attachmentsFor} from '../../../../../utils/chatAttachments';
-import {CHART_BLOCK_LANGUAGE, hasChartBlock, isChartShown} from '../../../../../utils/chatCharts';
+import {blockCardFor, hasCardBlock} from '../../../../../cards/cards';
+import {isDrawnCard} from '../../../../../cards/chatCard';
 import {findWorkflowJson} from '../../../../../utils/workflowJson';
 import {MessageActions} from './MessageActions';
 import {MessageBody} from './MessageBody';
 import {SuggestionCard} from './SuggestionCard';
-import {ChartBlock} from './ChatCharts';
+import {CardBlock} from './ChatCards';
 
 
 type ChatLogMessageProps = {
@@ -38,13 +39,12 @@ type ChatLogMessageProps = {
     onResend: (index: number) => void;
     onRunSuggestion: (message: string) => void;
     onSkipSuggestion: (index: number) => void;
-    onPlotAnswer: (index: number, plot: boolean) => void;
     onPreviewFile: (file: ChatAttachment) => void;
 };
 
-const showsResultChart = (results: CommandResults | undefined) => Boolean(results?.charts?.some(chart => isChartShown(chart, results.plot)));
+const showsResultCard = (results: CommandResults | undefined) => Boolean(results?.cards?.some(isDrawnCard));
 
-const drawsChart = (message: ChatMessage) => showsResultChart(message.commandResults) || (message.role === ROLE.ASSISTANT && hasChartBlock(message.content));
+const drawsCard = (message: ChatMessage) => showsResultCard(message.commandResults) || (message.role === ROLE.ASSISTANT && hasCardBlock(message.content));
 
 /**
  * One message in the chat. Memoized, and its props stay the same while the message does: the chat redraws for
@@ -65,7 +65,6 @@ export const ChatLogMessage = memo(({
     onResend,
     onRunSuggestion,
     onSkipSuggestion,
-    onPlotAnswer,
     onPreviewFile,
 }: ChatLogMessageProps) => {
     const isAssistant = message.role === ROLE.ASSISTANT;
@@ -102,9 +101,11 @@ export const ChatLogMessage = memo(({
         );
     }, [commandNames, suggestionFiles, suggestionSkipped, nextMessage, busy, index, onRunSuggestion, onSkipSuggestion, onPreviewFile]);
 
-    const renderCodeBlock = useCallback((code: string, language: string | undefined): ReactNode | undefined =>
-        (language?.toLowerCase() === CHART_BLOCK_LANGUAGE ? <ChartBlock code={code} finished={!isStreaming} /> : renderSuggestion(code, language)),
-    [isStreaming, renderSuggestion]);
+    const renderCodeBlock = useCallback((code: string, language: string | undefined): ReactNode | undefined => {
+        const card = blockCardFor(language);
+
+        return card ? <CardBlock card={card} code={code} finished={!isStreaming} /> : renderSuggestion(code, language);
+    }, [isStreaming, renderSuggestion]);
 
     const renderImportButton = useCallback((codeBlock: string): ReactNode => {
         if (isStreaming) {
@@ -142,10 +143,9 @@ export const ChatLogMessage = memo(({
     const handleDelete = useCallback(() => onDelete(index), [onDelete, index]);
     const handleShare = useCallback(() => onShare(index), [onShare, index]);
     const handleResend = useCallback(() => onResend(index), [onResend, index]);
-    const handlePlotAnswer = useCallback((plot: boolean) => onPlotAnswer(index, plot), [onPlotAnswer, index]);
 
     return (
-        <div className={`chat-log-row ${message.role}${drawsChart(message) ? ' draws-chart' : ''}`}>
+        <div className={`chat-log-row ${message.role}${drawsCard(message) ? ' draws-card' : ''}`}>
             <MessageActions
                 onDelete={handleDelete}
                 deleteTooltip={busy && isLast ? 'Cancel & delete' : 'Delete message'}
@@ -160,7 +160,6 @@ export const ChatLogMessage = memo(({
                 isStreaming={isStreaming}
                 renderImportButton={renderImportButton}
                 renderCodeBlock={renderCodeBlock}
-                onPlotAnswer={handlePlotAnswer}
                 onPreviewFile={onPreviewFile}
             />
         </div>

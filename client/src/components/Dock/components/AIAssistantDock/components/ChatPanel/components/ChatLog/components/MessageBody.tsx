@@ -11,7 +11,7 @@ import {ChatAttachment, ChatMessage, CommandResults} from '../../../../../consta
 import {AttachmentChips} from '../../AttachmentChips/AttachmentChips';
 import {ThinkingAccordion} from './ThinkingAccordion';
 import {AiLayerChip} from './AiLayerChip';
-import {ResultCharts} from './ChatCharts';
+import {ResultCards} from './ChatCards';
 
 
 type MessageBodyProps = {
@@ -20,10 +20,8 @@ type MessageBodyProps = {
     isStreaming: boolean;
     /** What follows a reply's code block: its Load Workflow button. */
     renderImportButton: (codeBlock: string) => ReactNode;
-    /** What a reply draws in place of a code block (a chart, a command suggestion); undefined keeps the block. */
+    /** What a reply draws in place of a code block (a card, a command suggestion); undefined keeps the block. */
     renderCodeBlock: (code: string, language: string | undefined) => ReactNode | undefined;
-    /** "Plot the command output?" answered: Plot (`plot` true) or Skip. */
-    onPlotAnswer: (plot: boolean) => void;
     onPreviewFile: (file: ChatAttachment) => void;
 };
 
@@ -53,8 +51,8 @@ function MessageText ({message, isAssistant, renderImportButton, renderCodeBlock
     );
 }
 
-// A reply's command results whose charts it draws under it: once it's finished, since the text above is still growing.
-const withChartsToDraw = (results: CommandResults | undefined, isStreaming: boolean) => (results?.charts && !isStreaming ? results : undefined);
+// A reply's command results whose cards it draws under it: once it's finished, since the text above is still growing.
+const withCardsToDraw = (results: CommandResults | undefined, isStreaming: boolean) => (results?.cards && !isStreaming ? results : undefined);
 
 const isStarting = (message: ChatMessage, isStreaming: boolean) => isStreaming && !message.content && !message.thinking;
 
@@ -72,12 +70,12 @@ function noAnswerNote (message: ChatMessage, isAssistant: boolean, isStreaming: 
 }
 
 /**
- * A message's content: its command results and thinking, its text (or the command it's running), the charts of its
+ * A message's content: its command results and thinking, its text (or the command it's running), the cards of its
  * command's result once it's finished, the files it sent, and a spinner while it starts.
  */
-export function MessageBody ({message, isAssistant, isStreaming, renderImportButton, renderCodeBlock, onPlotAnswer, onPreviewFile}: MessageBodyProps) {
+export function MessageBody ({message, isAssistant, isStreaming, renderImportButton, renderCodeBlock, onPreviewFile}: MessageBodyProps) {
     const results = message.commandResults;
-    const chartResults = withChartsToDraw(results, isStreaming);
+    const cardResults = withCardsToDraw(results, isStreaming);
     const note = noAnswerNote(message, isAssistant, isStreaming);
 
     return (
@@ -86,7 +84,7 @@ export function MessageBody ({message, isAssistant, isStreaming, renderImportBut
             {message.thinking && <ThinkingAccordion thinking={message.thinking} isStreaming={isStreaming && !message.content} />}
             <MessageText message={message} isAssistant={isAssistant} renderImportButton={renderImportButton} renderCodeBlock={renderCodeBlock} />
             {note && <p className="chat-log-reply-note">{note}</p>}
-            {chartResults && <ResultCharts results={chartResults} onPlotAnswer={onPlotAnswer} />}
+            {cardResults && <ResultCards results={cardResults} />}
             {message.attachments && <AttachmentChips attachments={message.attachments} onPreview={onPreviewFile} />}
             {isStarting(message, isStreaming) && <CircularProgress size={14} />}
         </div>

@@ -14,7 +14,7 @@ import {commandInput} from '../utils/chatAttachments';
 import {DEFAULT_CONTEXT_WINDOW, getModelSettings, LlmSettingsMap} from '../utils/llmSettings';
 import {ModelContextMap, resolveContextLimit} from '../utils/modelContext';
 import {commandFailureText, commandReplySystemPrompt, commandResults, MESSAGE_TIME_NOTE} from '../utils/chatCommands';
-import {chatChartsPrompt} from '../utils/chatCharts';
+import {chatCardsPrompt} from '../cards/cards';
 import {useAiLayerRun} from './useAiLayerRun';
 import {ChatConversation} from './useChatConversation';
 
@@ -58,7 +58,7 @@ export function useChatCommand ({model, settingsMap, contextMap, conversation}: 
 
         const {limit} = resolveContextLimit(model, getModelSettings(settingsMap, model), contextMap[model]);
         const results = commandResults(command, text, result, limit ?? DEFAULT_CONTEXT_WINDOW);
-        const systemPrompt = commandReplySystemPrompt(command, description, text) + chatChartsPrompt(results.charts) + MESSAGE_TIME_NOTE;
+        const systemPrompt = commandReplySystemPrompt(command, description, text) + chatCardsPrompt(results.cards) + MESSAGE_TIME_NOTE;
 
         // The reply takes the status message's place (still the last: nothing can be sent while it runs, and deleting
         // it stops the run), opening with the results folded away.

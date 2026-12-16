@@ -11,7 +11,7 @@ import {CommandError} from "../../../../../services/commandRouter";
 import type {CommandWorkflow} from "../../../../../workflows";
 import {AI_ASSISTANT_TITLE, ChatAttachment, ChatEntry, ChatMessage, CommandCall, CommandResults, NOTICE_ROLE} from "../constants";
 import {attachmentsFor, CommandRun, commandTextWithFiles, messageWithAttachments, SentToCommand, showsContent} from "./chatAttachments";
-import {chartElements, resultCharts} from "./chatCharts";
+import {cardForModel, isMarkedCard, MarkedCard, resultCards} from "../cards/cards";
 import {errorMessage, fencedCode} from "@shared/utils";
 
 
@@ -110,21 +110,25 @@ export function commandReplySystemPrompt (command: string, description: string, 
 }
 
 /**
- * A structured result in the order the model reads it: in an array, as an Async Data Aggregator puts out, its charts
- * (those the chat draws or offers) go last, whatever order the edges were made in. A result cut to fit then loses numbers
- * rather than the text around them. A table's rows keep their order.
+ * A structured result in the order the model reads it: in an array, as an Async Data Aggregator puts out, its cards go
+ * last, whatever order the edges were made in. A result cut to fit then loses a chart's numbers rather than the text
+ * around them. `showCard` gives each card as it's shown: by default, as the result has it.
  */
-function modelOrder (payload: unknown): unknown {
+function modelOrder (payload: unknown, showCard: (card: MarkedCard) => unknown = card => card): unknown {
+    if (isMarkedCard(payload)) return showCard(payload);
+
     if (!Array.isArray(payload)) return payload;
 
     const parts: unknown[] = payload;
-    const charts = chartElements(parts);
 
-    return [...parts.filter((_, index) => !charts.has(index)), ...parts.filter((_, index) => charts.has(index))];
+    return [...parts.filter(part => !isMarkedCard(part)), ...parts.filter(isMarkedCard).map(showCard)];
 }
 
-/** A result's payload as the model reads it: text as it is, anything else as compact JSON, since indenting only doubles its length. */
-const resultText = (payload: unknown): string => (typeof payload === "string" ? payload : JSON.stringify(modelOrder(payload)) ?? "");
+/**
+ * A result's payload as the model reads it: text as it is, anything else as compact JSON, since indenting only doubles
+ * its length. A card is what its card gives the model in place of its data, if it gives anything.
+ */
+const resultText = (payload: unknown): string => (typeof payload === "string" ? payload : JSON.stringify(modelOrder(payload, cardForModel)) ?? "");
 
 const maxResultChars = (contextLimit: number) => Math.floor(contextLimit * RESULTS_SHARE_OF_CONTEXT * CHARS_PER_TOKEN);
 
@@ -167,16 +171,16 @@ function resultsFoldText (command: string, text: string, payload: unknown, conte
     return `${resultsHeading(command, text)}\n\n${fencedCode(indented.slice(0, MAX_FOLD_CHARS), "json")}${notes}`;
 }
 
-/** A command's results as its reply keeps them: the text the model reads, what the fold shows, and the charts to draw. */
+/** A command's results as its reply keeps them: the text the model reads, what the fold shows, and the cards to draw. */
 export function commandResults (command: string, text: string, result: NodeEnvelope, contextLimit: number): CommandResults {
     const shown = resultsFoldText(command, text, result.payload, contextLimit);
-    const charts = resultCharts(result.payload, command);
+    const cards = resultCards(result.payload, command);
 
     return {
         label: commandResultsLabel(command),
         content: commandResultsMessage(command, text, result, contextLimit),
         ...(shown === undefined ? {} : {shown}),
-        ...(charts.length > 0 ? {charts} : {}),
+        ...(cards.length > 0 ? {cards} : {}),
     };
 }
 

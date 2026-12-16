@@ -87,7 +87,7 @@ The AI Buddy runs the command's workflow on its own [AI Buddy layer](./layers#th
 1. the workflow's result, folded away, which you can open to see exactly what the workflow returned. A result that isn't plain text shows as indented JSON, up to its first 100,000 characters. A line under it says when it was cut there, and when it was too long for the model's context window, how much of it the model read;
 2. its thinking, if the model thinks (if no answer comes after it, when the model stops at its token limit say, the reply says so);
 3. its answer;
-4. a chart, when the result holds data a chart can show (see [Charts](#charts)).
+4. a chart, when the result marks data as a chart card (see [Charts from Commands](#charts-from-commands)).
 
 If a node in the workflow fails, the reply says which one. Switch to the AI Buddy layer and open that node's logs to see why. Closing the chat ends the conversation and empties the AI Buddy layer, so look before you close it.
 
@@ -197,23 +197,19 @@ The AI Buddy draws line charts in the chat, the same way a [Display Chart Node](
 
 ### Charts from Commands
 
-When a command's result is chart data, the chart shows under the AI Buddy's answer, once the answer is complete. The chat checks the whole result and, when the result is a list (such as an [Async Data Aggregator](../nodes/data/async-data-aggregator)'s output), each item in it. It doesn't look inside items any deeper than that.
+A command's result draws a chart under the AI Buddy's answer, once the answer is complete, when its workflow marks the chart data as a **chart card**:
 
-<div className="fullWidthTable">
+```json
+{"card": "chart", "data": {"labels": ["Mon", "Tue", "Wed"], "datasets": [{"label": "Close", "data": [230.5, 228.1, 231.9]}]}}
+```
 
-    | The result (or an item) is | What happens |
-    |----------------------------|--------------|
-    | Chart.js data, `{"labels": [...], "datasets": [...]}` | Drawn straight away. |
-    | Labels with one data list, `{"labels": [...], "data": [...]}` | Drawn straight away. |
-    | A list of numbers, `[10, 20, 30]`, or of points, `[{"x": "Mon", "y": 10}, ...]` | It might just be a list, so the reply asks **Plot the command output?** with **Plot** and **Skip**. The reply remembers your answer. |
-    | One or two values | Nothing. |
-    | A table: a list whose items are all lists (rows), or a list with more than four charts in it | Nothing: it's a table, not charts. |
+`data` takes any format a [Display Chart Node](../nodes/output/chart) reads: Chart.js data, labels with one data list (`{"labels": [...], "data": [...]}`), a list of numbers, or a list of points. A line the data doesn't name is named after the command, such as "/stock".
 
-</div>
+The chat checks the whole result and, when the result is a list (such as an [Async Data Aggregator](../nodes/data/async-data-aggregator)'s output), each item in it. It doesn't look inside items any deeper than that. Only a marked card is drawn: chart data without the `card` wrapper stays data, and so does a `card` the chat doesn't know, such as another API's `{"card": "visa", ...}`. A chart card whose data isn't in a form the chart reads leaves a muted line under the answer saying so.
 
-To make your own command draw a chart, have its workflow return chart data. To return it with text, such as an analysis, join the two with an Async Data Aggregator before the [Workflow Output](../nodes/output/workflow-output). For example, a JSON Reformatter can turn a price series into Chart.js data, while an LLM node writes the analysis. [Outside apps](./outside-apps) get the result unchanged: the chart is only how the chat shows it.
+To make your own command draw a chart, have the JSON Reformatter that builds the chart data put it in a card, `{"card": "chart", "data": ...}`. To return it with text, such as an analysis an LLM node writes, join the two with an Async Data Aggregator before the [Workflow Output](../nodes/output/workflow-output). [Outside apps](./outside-apps) get the result unchanged, card included: the chart is only how the chat shows it.
 
-The AI Buddy still reads the chart data, so you can ask about its values afterwards. Chart data goes after the rest of the result, so if the result is too long for the model's context window, the cut drops numbers rather than the text. The chart itself always shows all the data. The AI Buddy is told the chart is already drawn, so it doesn't list every value.
+The AI Buddy still reads the chart data, so you can ask about its values afterwards. Cards go after the rest of the result, so if the result is too long for the model's context window, the cut drops numbers rather than the text. The chart itself always shows all the data. The AI Buddy is told the chart is already drawn, so it doesn't list every value.
 
 ### Asking for a Chart
 

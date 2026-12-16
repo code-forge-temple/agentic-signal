@@ -21,7 +21,7 @@ import {commandInput} from '../utils/chatAttachments';
 import {LlmSettingsMap} from '../utils/llmSettings';
 import {ModelContextMap} from '../utils/modelContext';
 import {commandFailureText, commandReplySystemPrompt, commandResultsLabel, MESSAGE_TIME_NOTE} from '../utils/chatCommands';
-import {chatChartsPrompt} from '../utils/chatCharts';
+import {chatCardsPrompt} from '../cards/cards';
 
 
 const layer = vi.hoisted(() => ({
@@ -115,15 +115,15 @@ describe('useChatCommand', () => {
         expect(reply.content).toBe('Cats are great.');
         expect(reply.commandResults?.label).toBe(commandResultsLabel('research'));
         expect(reply.commandResults?.content).toContain('cats purr');
-        expect(asked[0][0].content).toBe(commandReplySystemPrompt('research', RESEARCH.description, 'cats') + chatChartsPrompt() + MESSAGE_TIME_NOTE);
+        expect(asked[0][0].content).toBe(commandReplySystemPrompt('research', RESEARCH.description, 'cats') + chatCardsPrompt() + MESSAGE_TIME_NOTE);
         expect(asked[0][0].content).not.toContain('already drawn');
         expect(result.current.isLoading).toBe(false);
     });
 
-    it('keeps the charts of the result on the reply, and tells the model one is already drawn', async () => {
+    it('keeps the cards of the result on the reply, and tells the model one is already drawn', async () => {
         const chart = {labels: ['Mon', 'Tue'], datasets: [{label: 'Close', data: [230.5, 228.1]}]};
 
-        layer.run.mockResolvedValue({payload: ['Bearish below 230.', chart]});
+        layer.run.mockResolvedValue({payload: ['Bearish below 230.', {card: 'chart', data: chart}]});
 
         const asked = ollamaReplies('IBM fell.');
         const {result} = renderChat();
@@ -132,9 +132,9 @@ describe('useChatCommand', () => {
 
         const reply = lastEntry(result) as ChatMessage;
 
-        expect(reply.commandResults?.charts).toEqual([{data: chart, ask: false, lineLabel: '/research'}]);
+        expect(reply.commandResults?.cards).toEqual([{type: 'chart', data: chart, command: 'research'}]);
         expect(reply.commandResults?.shown).toContain('```json\n[\n    "Bearish below 230."');
-        expect(asked[0][0].content).toBe(commandReplySystemPrompt('research', RESEARCH.description, 'cats') + chatChartsPrompt(reply.commandResults?.charts) + MESSAGE_TIME_NOTE);
+        expect(asked[0][0].content).toBe(commandReplySystemPrompt('research', RESEARCH.description, 'cats') + chatCardsPrompt(reply.commandResults?.cards) + MESSAGE_TIME_NOTE);
         expect(asked[0][0].content).toContain('already drawn under your reply');
     });
 

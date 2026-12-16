@@ -50,7 +50,7 @@ The Chart Node accepts multiple data formats:
 [10, 20, 30, 25, 35]
 ```
 
-The [AI Buddy](../../getting-started/ai-buddy#charts) draws the same chart in its chat, from a command's result in one of these formats, or when you ask it for one.
+The [AI Buddy](../../getting-started/ai-buddy#charts) draws the same chart in its chat: from a command's result that marks data in one of these formats as a chart card, `{"card": "chart", "data": ...}`, or when you ask it for one.
 
 ## Example Usage
 

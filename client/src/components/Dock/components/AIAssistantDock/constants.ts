@@ -1,21 +1,12 @@
 import {ROLE} from "../../../../constants";
 import type {CommandWorkflow} from "../../../../workflows";
-import type {ChartData} from "../../../nodes/ChartNode/types/input.types";
+import type {ResultCard} from "./cards/chatCard";
 
 /** A file attached in the chat, shaped as an outside app sends one to a command. */
 export type ChatAttachment = {
     name: string;
     base64: string;
     mimeType: string;
-};
-
-/** A chart a command's result holds, drawn under the reply that answers from it. */
-export type ResultChart = {
-    data: ChartData;
-    /** A plain number array or list of points, which may be just a list: drawn only once the user says Plot. */
-    ask: boolean;
-    /** The legend's name for a line the data doesn't name: the command, "/stock". */
-    lineLabel: string;
 };
 
 /** A command's results, which a reply answers from. */
@@ -26,10 +17,8 @@ export type CommandResults = {
     content: string;
     /** What the fold shows instead of `content`: a structured result, whole, as indented JSON. */
     shown?: string;
-    /** The result's charts, kept whole whatever `content` lost to the cut. */
-    charts?: ResultChart[];
-    /** "Plot the command output?" answered, for the charts that wait for it: Plot (true) or Skip. It isn't asked again. */
-    plot?: boolean;
+    /** The result's cards, kept whole whatever `content` lost to the cut. */
+    cards?: ResultCard[];
 };
 
 export type ChatMessage = {

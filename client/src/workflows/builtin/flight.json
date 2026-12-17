@@ -1,0 +1,332 @@
+{
+    "nodes": [
+        {
+            "id": "flight-request",
+            "type": "workflow-input",
+            "position": {
+                "x": 0,
+                "y": 220
+            },
+            "data": {
+                "command": "flight",
+                "description": "Where a flight is now and when it should land, on a map, from its flight number or callsign, e.g. \"where is BA117?\". Data: adsbdb, adsb.fi, OpenSky, Open-Meteo and a DuckDuckGo search for its usual times."
+            }
+        },
+        {
+            "id": "route-url",
+            "type": "json-reformatter",
+            "position": {
+                "x": 178,
+                "y": 132
+            },
+            "data": {
+                "jsonataExpression": "/* The flight number or callsign asked about (BA117, BA 117, BAW117), and adsbdb's route for it: no key needed.\n   An airline code holds a letter, so \"777\" or \"16\" never counts. Of the codes in the text, one made of letters comes first,\n   written next to its number before written apart; then one with a digit in it (\"W6 1234\"): \"is my flight at 10 BA117\n   late\" asks for BA117, \"is BA 117 a 777?\" for BA117 and \"the A380 flight EK1\" for EK1. */\n(\n    $codes := $match($uppercase($string($)), /\\b([A-Z]{3}|[A-Z0-9]{2})(\\s?)(\\d{1,4}[A-Z]{0,2})\\b/)[$contains(groups[0], /[A-Z]/)];\n    $lettered := $codes[$contains(groups[0], /^[A-Z]+$/)];\n    $found := $lettered[groups[1] = \"\"] ? $lettered[groups[1] = \"\"][0] : $lettered ? $lettered[0] : $codes[0];\n    $found\n        ? {\"url\": \"https://api.adsbdb.com/v0/callsign/\" & $found.groups[0] & $found.groups[2], \"dataType\": \"json\"}\n        : $error(\"Give a flight number or callsign, such as BA117 or BAW117.\")\n)"
+            }
+        },
+        {
+            "id": "route",
+            "type": "api-request",
+            "position": {
+                "x": 331,
+                "y": 294
+            },
+            "data": {
+                "url": "",
+                "method": "GET",
+                "headers": {},
+                "body": "",
+                "dataType": "json",
+                "dataProvidedByUpstream": true,
+                "notFoundIsEmpty": true
+            }
+        },
+        {
+            "id": "route-found",
+            "type": "json-reformatter",
+            "position": {
+                "x": 580,
+                "y": 220
+            },
+            "data": {
+                "jsonataExpression": "/* adsbdb's route: a flight it doesn't know comes back empty (\"not found\"). */\nresponse.flightroute\n    ? response.flightroute\n    : $error(\"adsbdb has no route for that flight. Check the flight number, or try its callsign (BAW117 for BA117).\")"
+            }
+        },
+        {
+            "id": "live-url",
+            "type": "json-reformatter",
+            "position": {
+                "x": 682,
+                "y": 0
+            },
+            "data": {
+                "jsonataExpression": "/* Where it is now, from adsb.fi's open data by callsign: no key needed, personal non-commercial use, about one request a second. */\n{\n    \"url\": \"https://opendata.adsb.fi/api/v2/callsign/\" & $encodeUrlComponent(callsign_icao ? callsign_icao : callsign),\n    \"dataType\": \"json\"\n}"
+            }
+        },
+        {
+            "id": "live",
+            "type": "api-request",
+            "position": {
+                "x": 901,
+                "y": 59
+            },
+            "data": {
+                "url": "",
+                "method": "GET",
+                "headers": {},
+                "body": "",
+                "dataType": "json",
+                "dataProvidedByUpstream": true
+            }
+        },
+        {
+            "id": "track-url",
+            "type": "json-reformatter",
+            "position": {
+                "x": 1095,
+                "y": -34
+            },
+            "data": {
+                "jsonataExpression": "/* OpenSky's track of the flight it's on now: no key needed. Without an aircraft code (it isn't flying), OpenSky answers\n   \"not found\", which the next node reads as empty, so the card still gets all its inputs. */\n(\n    $code := $lowercase($string(ac[0].hex));\n    {\n        \"url\": \"https://opensky-network.org/api/tracks/all?time=0&icao24=\" & ($contains($code, /^[0-9a-f]{6}$/) ? $code : \"\"),\n        \"dataType\": \"json\"\n    }\n)"
+            }
+        },
+        {
+            "id": "track",
+            "type": "api-request",
+            "position": {
+                "x": 1293,
+                "y": -60
+            },
+            "data": {
+                "url": "",
+                "method": "GET",
+                "headers": {},
+                "body": "",
+                "dataType": "json",
+                "dataProvidedByUpstream": true,
+                "notFoundIsEmpty": true
+            }
+        },
+        {
+            "id": "search-question",
+            "type": "json-reformatter",
+            "position": {
+                "x": 819,
+                "y": 314
+            },
+            "data": {
+                "jsonataExpression": "/* The flight to search for, as the AI node reads it: its number, airline and airports. */\n(\n    $flight := callsign_iata ? callsign_iata : callsign;\n    $airline := airline.name ? \" (\" & airline.name & \")\" : \"\";\n    $flight & $airline & \", \" & origin.municipality & \" (\" & origin.iata_code & \") to \" & destination.municipality & \" (\" & destination.iata_code & \")\"\n)"
+            }
+        },
+        {
+            "id": "usual-times",
+            "type": "llm-process",
+            "position": {
+                "x": 987,
+                "y": 233
+            },
+            "data": {
+                "model": "",
+                "prompt": "Search the web with duckDuckGoSearch for the flight in the input.\nReply with its usual (scheduled) departure time from its departure airport, and its usual arrival time at its arrival airport.\nGive each as a 24-hour local time, like 20:45 (8:45 PM is 20:45), as the search results state it for that flight number.\nA result about another flight number doesn't count.\nWhen the first search states neither time, search once more with other words, such as the flight number and \"flight schedule\".\nIf the results still don't state one of the times, reply with an empty string for it.\nNever guess a time, and never work one out from the other and the length of the flight.",
+                "format": {
+                    "onSuccess": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"departs\": {\n      \"type\": \"string\"\n    },\n    \"arrives\": {\n      \"type\": \"string\"\n    }\n  },\n  \"required\": [\n    \"departs\",\n    \"arrives\"\n  ],\n  \"additionalProperties\": false\n}"
+                },
+                "maxFeedbackLoops": 0,
+                "maxToolRetries": 3,
+                "think": false
+            }
+        },
+        {
+            "id": "usual-times-search",
+            "type": "ai-tool",
+            "position": {
+                "x": 1000,
+                "y": 380
+            },
+            "data": {
+                "toolSubtype": "duckduckgo-search",
+                "userConfig": {
+                    "maxResults": 8,
+                    "requireToolUse": true
+                }
+            }
+        },
+        {
+            "id": "zones-url",
+            "type": "json-reformatter",
+            "position": {
+                "x": 680,
+                "y": 419
+            },
+            "data": {
+                "jsonataExpression": "/* Both airports' time zones in one call to Open-Meteo: no key needed. */\n{\n    \"url\": \"https://api.open-meteo.com/v1/forecast?forecast_days=1&current=temperature_2m&timezone=auto&latitude=\"\n        & $string(origin.latitude) & \",\" & $string(destination.latitude)\n        & \"&longitude=\" & $string(origin.longitude) & \",\" & $string(destination.longitude),\n    \"dataType\": \"json\"\n}"
+            }
+        },
+        {
+            "id": "zones",
+            "type": "api-request",
+            "position": {
+                "x": 1072,
+                "y": 479
+            },
+            "data": {
+                "url": "",
+                "method": "GET",
+                "headers": {},
+                "body": "",
+                "dataType": "json",
+                "dataProvidedByUpstream": true
+            }
+        },
+        {
+            "id": "flight-data",
+            "type": "async-data-aggregator",
+            "position": {
+                "x": 1560,
+                "y": 220
+            },
+            "data": {}
+        },
+        {
+            "id": "flight-card",
+            "type": "json-reformatter",
+            "position": {
+                "x": 1740,
+                "y": 220
+            },
+            "data": {
+                "jsonataExpression": "/* The flight card, from the route, where it is now, its track, its usual times and both airports' time zones, each\n   found by its shape: the chat draws it under the AI Buddy's answer, and the model reads a few lines about it. */\n(\n    $text := function($value) {$type($value) = \"string\" and $value != \"\" ? $value};\n    $numeric := function($value) {$type($value) = \"number\" ? $value};\n    /* A time as \"20:45\", whatever the model wrote around it: \"08:35 GMT\" is 08:35, \"8:45 PM\" is 20:45, \"12:10 AM\" is 00:10. */\n    $clock := function($value) {(\n        $found := $match($string($value), /\\b(\\d{1,2}):(\\d{2})\\s*(?:([AaPp])\\.?[Mm]\\.?)?/)[0];\n        $hours := $number($found.groups[0]);\n        $half := $uppercase($found.groups[2]);\n        $hours24 := $half = \"P\" ? $hours % 12 + 12 : $half = \"A\" ? $hours % 12 : $hours;\n        $found ? $pad($string($hours24), -2, \"0\") & \":\" & $found.groups[1]\n    )};\n    $route := $[$exists(origin) and $exists(destination)][0];\n    $callsign := $text($route.callsign_icao) ? $route.callsign_icao : $route.callsign;\n    $live := $[$exists(ac)][0];\n    /* OpenSky's track, only when it's this flight's: for a while after landing, it still has the aircraft's last flight. */\n    $track := $[$exists(path) and $exists(startTime) and $type(callsign) = \"string\" and $trim(callsign) = $callsign][0];\n    $usual := $[$exists(departs) or $exists(arrives)][0];\n    $zones := $[$exists(utc_offset_seconds)];\n    $plane := $live.ac[0];\n    $checkedAt := $numeric($live.now) ? $live.now : $millis();\n    /* A single point comes back as the point itself, not a list holding it: a track needs two. */\n    $points := $track.path[$numeric($[1]) and $numeric($[2])];\n    $tracked := $type($points[0]) = \"array\" and $count($points) > 1;\n    /* Where it is: out of the receivers' range, adsb.fi moves its last position to lastPosition; with neither, the\n       track's last point. The time it was there, in ms. */\n    $position := $numeric($plane.lat)\n        ? {\"lat\": $plane.lat, \"lng\": $plane.lon, \"at\": $checkedAt - ($numeric($plane.seen_pos) ? $plane.seen_pos : 0) * 1000}\n        : $numeric($plane.lastPosition.lat)\n            ? {\"lat\": $plane.lastPosition.lat, \"lng\": $plane.lastPosition.lon, \"at\": $checkedAt - ($numeric($plane.lastPosition.seen_pos) ? $plane.lastPosition.seen_pos : 0) * 1000}\n            : $plane and $tracked\n                ? ($last := $points[-1]; {\"lat\": $last[1], \"lng\": $last[2], \"at\": $last[0] * 1000});\n    $airport := function($place, $zone) {{\n        \"iata\": $text($place.iata_code),\n        \"icao\": $place.icao_code,\n        \"city\": $text($place.municipality),\n        \"name\": $place.name,\n        \"lat\": $place.latitude,\n        \"lng\": $place.longitude,\n        \"utcOffsetMinutes\": $numeric($zone.utc_offset_seconds) / 60\n    }};\n    {\n        \"card\": \"flight\",\n        \"data\": {\n            \"flight\": $text($route.callsign_iata) ? $route.callsign_iata : $route.callsign,\n            \"callsign\": $callsign,\n            \"airline\": $text($route.airline.name),\n            \"from\": $airport($route.origin, $zones[0]),\n            \"to\": $airport($route.destination, $zones[1]),\n            \"checkedAt\": $checkedAt,\n            \"aircraft\": $text($plane.desc) or $text($plane.r) ? {\"type\": $text($plane.desc), \"registration\": $text($plane.r)},\n            \"live\": $position ? {\n                \"lat\": $position.lat,\n                \"lng\": $position.lng,\n                \"altitudeFt\": $numeric($plane.alt_baro),\n                \"groundSpeedKt\": $numeric($plane.gs),\n                \"headingDeg\": $numeric($plane.track),\n                \"onGround\": $plane.alt_baro = \"ground\",\n                \"seenAt\": $position.at\n            },\n            \"track\": $tracked ? {\"takeoffAt\": $track.startTime * 1000, \"path\": $map($points, function($point) {[$point[1], $point[2]]})},\n            \"usual\": $clock($usual.departs) or $clock($usual.arrives) ? {\"departs\": $clock($usual.departs), \"arrives\": $clock($usual.arrives)}\n        }\n    }\n)"
+            }
+        },
+        {
+            "id": "reply",
+            "type": "workflow-output",
+            "position": {
+                "x": 1920,
+                "y": 220
+            },
+            "data": {}
+        }
+    ],
+    "edges": [
+        {
+            "source": "flight-request",
+            "target": "route-url",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "route-url",
+            "target": "route",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "route",
+            "target": "route-found",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "route-found",
+            "target": "live-url",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "live-url",
+            "target": "live",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "live",
+            "target": "track-url",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "track-url",
+            "target": "track",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "route-found",
+            "target": "search-question",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "search-question",
+            "target": "usual-times",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "usual-times-search",
+            "target": "usual-times",
+            "sourceHandle": "tool",
+            "targetHandle": "tool"
+        },
+        {
+            "source": "route-found",
+            "target": "zones-url",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "zones-url",
+            "target": "zones",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "route-found",
+            "target": "flight-data",
+            "sourceHandle": "flow",
+            "targetHandle": "flow",
+            "data": {
+                "bend": {
+                    "x": 916,
+                    "y": 131
+                }
+            }
+        },
+        {
+            "source": "live",
+            "target": "flight-data",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "track",
+            "target": "flight-data",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "usual-times",
+            "target": "flight-data",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "zones",
+            "target": "flight-data",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "flight-data",
+            "target": "flight-card",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "flight-card",
+            "target": "reply",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        }
+    ]
+}

@@ -63,7 +63,7 @@ const savedFile = (name: string, command: string, description = '') => ({
 
 describe('commandWorkflowsFrom', () => {
     const WITH_ECHO = [
-        'ask-files', 'biomedical-papers', 'compound', 'convert', 'crypto', 'drug', 'echo', 'holidays',
+        'ask-files', 'biomedical-papers', 'compound', 'convert', 'crypto', 'drug', 'echo', 'flight', 'holidays',
         'medical-analysis', 'papers', 'protein', 'research', 'summarize', 'trials', 'weather',
     ];
 

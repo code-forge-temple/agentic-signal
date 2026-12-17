@@ -102,6 +102,7 @@ These come with `Agentic Signal` and need no API keys:
     | `/research` | Research a topic on the web and report back, with sources. |
     | `/summarize` | Summarize a web page: give its URL, optionally with a question about it. |
     | `/weather` | Weather now and for the next 7 days anywhere, e.g. "will it rain in New York tomorrow?". Data: Open-Meteo. |
+    | `/flight` | Where a flight is now and when it should land, on a map, e.g. "where is BA117?": its route, takeoff time, altitude, speed and distance left, and its usual times. Data: adsbdb, adsb.fi, OpenSky, Open-Meteo, a DuckDuckGo search. |
     | `/crypto` | Analyse a cryptocurrency (e.g. bitcoin or SOL): its last 100 days on Coinbase plus the news, ending in BUY / SELL / HOLD with a confidence. Not financial advice. |
     | `/convert` | Convert money between currencies, e.g. "100 USD to EUR", at the European Central Bank's daily reference rates. |
     | `/holidays` | Public holidays of a country, e.g. "holidays in the United States 2026". Data: Nager.Date. |
@@ -172,6 +173,17 @@ Good to know:
 - It splits your question into tasks, one for each document and item it involves, and each task searches the files for the 6 passages closest to its own query (with a model that can call tools; with any other, it answers in one step from the 6 passages closest to your question). It never reads whole files, so it isn't made for summaries. To summarize a file, attach it and ask the AI Buddy.
 - With files and no question, it only stores them and says so.
 - To use a Weaviate elsewhere, another collection or another embedding model, save the command's workflow from the AI Buddy layer (see [Your Own Commands](#your-own-commands)) and change its [RAG Node](../nodes/ai/rag).
+
+#### About `/flight`
+
+`/flight` takes a flight number or a callsign (`BA117`, `BA 117` or `BAW117`) and shows a flight card under the answer: a map with the shortest route between the two airports (dashed) and, for a flight in the air, the path it has flown so far and the plane where it is now; then its status, route, times and figures.
+
+- **Where the data comes from:** adsbdb gives the route and the airports; adsb.fi's open data, where the plane is now and which aircraft it is; OpenSky, its track since takeoff; Open-Meteo, the airports' time zones; a DuckDuckGo search, its usual times. None needs a key. adsb.fi's data is for personal, non-commercial use, and the card credits it with a link, as its terms ask.
+- **Usual times:** an [AI Data Processing Node](../nodes/ai/llm-process) searches DuckDuckGo with its tool, as `/research` does, and keeps only times the results state for that flight number. So `/flight` needs a chat model that can use tools, and a browser window opens for a moment while it searches. The card marks these times "from a web search": search results can be weeks old, and timetables change.
+- **Times** are local at each airport, or in your own time zone when an airport's isn't known; the card's footer says which. The landing time is an estimate, the distance left divided by the ground speed now, so it's often a few minutes early: planes slow down to land.
+- **A flight that isn't in the air:** with its usual times and the airports' time zones, the card says whether it hasn't taken off yet, has probably landed, or is usually flying by now but no receiver sees it (it may be late, or out of range). Without usual times it says only that it isn't in the air: free flight data has no timetable.
+- **Coverage:** adsb.fi sees only planes within reach of its volunteers' receivers, so one over an ocean or a remote area may not show for a while. The card then shows where and when it was last seen; if at its speed then it would have landed by now, it says the flight has probably landed.
+- **Limits:** without an account, OpenSky allows 400 requests a day, and adsb.fi about one a second. When one of the services is down or turns a request away, `/flight` fails and names the step.
 
 ### Your Own Commands
 

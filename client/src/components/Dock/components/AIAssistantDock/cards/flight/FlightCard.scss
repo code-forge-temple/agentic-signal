@@ -1,0 +1,194 @@
+/* The flight card, as design B of the flight card designs: a map over the flight's status, route and figures. */
+.flight-card {
+    margin: 6px 0;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    overflow: hidden;
+    background: #0f2c42;
+    color: #fff;
+
+    .flight-map {
+        display: block;
+        width: 100%;
+        height: auto;
+    }
+
+    .flight-map-sea {
+        fill: #0b2436;
+    }
+
+    .flight-map-land {
+        fill: #1d4561;
+        stroke: #2c5f80;
+        stroke-width: 0.6;
+        stroke-linejoin: round;
+    }
+
+    .flight-map-route {
+        fill: none;
+        stroke: #90caf9;
+        stroke-width: 1.6;
+        stroke-dasharray: 5 5;
+        stroke-linecap: round;
+    }
+
+    .flight-map-flown {
+        fill: none;
+        stroke: #ffb74d;
+        stroke-width: 3;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .flight-map-airport {
+        circle {
+            fill: #fff;
+            stroke: rgba(255, 255, 255, 0.25);
+            stroke-width: 6;
+        }
+
+        text {
+            fill: #fff;
+            font: 600 12px Inter, system-ui, sans-serif;
+            paint-order: stroke;
+            stroke: #0b2436;
+            stroke-width: 3;
+        }
+    }
+
+    .flight-map-plane {
+        fill: #ffb74d;
+        stroke: #0b2436;
+        stroke-width: 1;
+
+        &.stale {
+            opacity: 0.5;
+        }
+    }
+
+    .flight-map-caption {
+        fill: rgba(255, 255, 255, 0.7);
+        font: 11px Inter, system-ui, sans-serif;
+        paint-order: stroke;
+        stroke: #0b2436;
+        stroke-width: 3;
+    }
+
+    .flight-card-body {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 14px 16px;
+    }
+
+    .flight-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .flight-card-title {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        min-width: 0;
+
+        .flight-card-muted {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+    .flight-card-flight {
+        font-size: 20px;
+        font-weight: 700;
+    }
+
+    .flight-card-muted {
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.65);
+    }
+
+    .flight-card-status {
+        flex: none;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.1);
+        color: rgba(255, 255, 255, 0.8);
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+
+        &.in-air {
+            background: rgba(144, 202, 249, 0.16);
+            color: #90caf9;
+        }
+    }
+
+    .flight-card-route {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 14px;
+        white-space: nowrap;
+    }
+
+    .flight-card-progress {
+        flex: 1;
+        height: 4px;
+        border-radius: 2px;
+        background: rgba(255, 255, 255, 0.15);
+        overflow: hidden;
+
+        div {
+            height: 100%;
+            background: #ffb74d;
+        }
+
+        &.unknown {
+            height: 0;
+            border-top: 2px dashed rgba(255, 255, 255, 0.25);
+            background: none;
+        }
+    }
+
+    .flight-card-figures {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        margin: 0;
+
+        dt {
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.6);
+        }
+
+        dd {
+            margin: 2px 0 0;
+            font-size: 15px;
+            font-weight: 600;
+        }
+    }
+
+    .flight-card-detail {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.5;
+        color: rgba(255, 255, 255, 0.8);
+    }
+
+    .flight-card-footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 4px 10px;
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.55);
+
+        a {
+            color: #90caf9;
+        }
+    }
+}

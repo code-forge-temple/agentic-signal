@@ -1,0 +1,104 @@
+/************************************************************************
+ *    Copyright (C) 2026 Code Forge Temple                              *
+ *    This file is part of agentic-signal project                       *
+ *    See the LICENSE file in the project root for license details.     *
+ ************************************************************************/
+
+import {describe, expect, it} from 'vitest';
+import {greatCircle, landPath, mapFrame, MAP_WIDTH, project, screenAngle, unwrapLng} from './mapProjection';
+
+
+const LHR = {lat: 51.4706, lng: -0.46194};
+const JFK = {lat: 40.6398, lng: -73.7789};
+const NRT = {lat: 35.7647, lng: 140.3864};
+const LAX = {lat: 33.9425, lng: -118.4081};
+
+const inside = (frame: ReturnType<typeof mapFrame>, point: {lat: number; lng: number}) => {
+    const [px, py] = project(frame, point);
+
+    return px > 0 && px < frame.width && py > 0 && py < frame.height;
+};
+
+describe('the map', () => {
+    it('shows both airports with room around them, in a reply\'s shape', () => {
+        const frame = mapFrame([LHR, JFK]);
+        const aspect = frame.width / frame.height;
+
+        expect(frame.width).toBe(MAP_WIDTH);
+        expect(inside(frame, LHR) && inside(frame, JFK)).toBe(true);
+        expect(aspect).toBeGreaterThanOrEqual(1.19);
+        expect(aspect).toBeLessThanOrEqual(1.81);
+    });
+
+    it('keeps a route across the 180° line in one piece', () => {
+        const frame = mapFrame([NRT, LAX]);
+        const [nrtX] = project(frame, NRT);
+        const [laxX] = project(frame, LAX);
+
+        expect(inside(frame, NRT) && inside(frame, LAX)).toBe(true);
+        expect(laxX).toBeGreaterThan(nrtX);
+        expect(unwrapLng(-118.4081, 140.3864)).toBeCloseTo(241.5919, 4);
+    });
+
+    it('shows a few degrees around two airports close together', () => {
+        const frame = mapFrame([{lat: 51.47, lng: -0.45}, {lat: 51.15, lng: -0.19}]);
+
+        expect(frame.east - frame.west).toBeGreaterThanOrEqual(6);
+    });
+});
+
+describe('the land', () => {
+    // A square of land around London, and one far away in the Pacific.
+    const near = [-3, 50, 2, 50, 2, 54, -3, 54, -3, 50];
+    const far = [-160, 20, -155, 20, -155, 22, -160, 22, -160, 20];
+
+    it('draws only the rings on the map', () => {
+        const frame = mapFrame([LHR, JFK]);
+        const path = landPath(frame, [near, far]);
+
+        expect(path.match(/M/g)).toHaveLength(1);
+        expect(path.endsWith('Z')).toBe(true);
+    });
+
+    it('draws a ring as wide as a continent on a long-haul map, from whichever side reaches it', () => {
+        // As wide as Natural Earth's Afro-Eurasia (-17.54° to 180°) and the Americas (-168° to -35°).
+        const afroEurasia = [-17.5, 5, 180, 5, 180, 70, -17.5, 70, -17.5, 5];
+        const americas = [-168, 10, -35, 10, -35, 70, -168, 70, -168, 10];
+        const london = mapFrame([LAX, {lat: 51.47, lng: -0.4543}]);
+        const newark = mapFrame([{lat: 1.3644, lng: 103.9915}, {lat: 40.6895, lng: -74.1745}]);
+
+        expect(landPath(london, [afroEurasia])).toMatch(/^M/);
+        expect(landPath(newark, [americas])).toMatch(/^M/);
+    });
+
+    it('moves a ring whole to the map\'s side of the 180° line', () => {
+        const frame = mapFrame([NRT, LAX]);
+        const hawaii = [-160, 19, -155, 19, -155, 22, -160, 22, -160, 19];
+
+        expect(landPath(frame, [hawaii])).toMatch(/^M[\d.]+ [\d.]+/);
+    });
+});
+
+describe('the shortest route', () => {
+    it('runs from one airport to the other through the points between', () => {
+        const route = greatCircle(LHR, JFK, 10);
+
+        expect(route).toHaveLength(11);
+        expect(route[0].lat).toBeCloseTo(LHR.lat, 6);
+        expect(route[10].lng).toBeCloseTo(JFK.lng, 6);
+    });
+
+    it('is the two points themselves when they are the same', () => {
+        expect(greatCircle(LHR, LHR)).toEqual([LHR, LHR]);
+    });
+});
+
+describe('the plane\'s heading on the map', () => {
+    it('points as it flies where the map isn\'t stretched', () => {
+        const frame = {...mapFrame([{lat: -3, lng: 0}, {lat: 3, lng: 6}]), k: 1};
+
+        expect(screenAngle(90, 0, frame)).toBeCloseTo(90, 6);
+        expect(screenAngle(0, 0, frame)).toBeCloseTo(0, 6);
+        expect(screenAngle(180, 0, frame)).toBeCloseTo(180, 6);
+    });
+});

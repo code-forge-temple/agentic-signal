@@ -54,6 +54,7 @@ export const DRAG_CANCEL_SELECTOR = [
     "[role='combobox']",
     '.markdown-renderer',
     '.line-chart',
+    '.flight-card',
     '.ace_editor',
     '.ace_text-input',
 ].join(', ');

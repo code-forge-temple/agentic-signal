@@ -22,6 +22,9 @@ vi.mock('react-chartjs-2', () => ({
     ),
 }));
 
+// A square of land in place of the world's outline, which a flight card's map loads.
+vi.mock('../../../../../cards/flight/useLandOutline', () => ({useLandOutline: () => ({rings: [[-3, 50, 2, 50, 2, 54, -3, 54, -3, 50]]})}));
+
 // vitest runs without `globals`, so testing-library's automatic cleanup is never registered.
 afterEach(() => {
     cleanup();
@@ -96,6 +99,22 @@ describe('a command result\'s cards', () => {
         await screen.findByText('IBM ro');
         expect(screen.queryByTestId('line-chart')).toBeNull();
         expect(screen.queryByText(/couldn't be drawn/)).toBeNull();
+    });
+
+    it('draw a flight card from /flight\'s result, in a reply as wide as the chat', async () => {
+        const flight = {
+            flight: 'BA117',
+            callsign: 'BAW117',
+            from: {icao: 'EGLL', iata: 'LHR', city: 'London', name: 'London Heathrow Airport', lat: 51.4706, lng: -0.46194},
+            to: {icao: 'KJFK', iata: 'JFK', city: 'New York', name: 'John F Kennedy International Airport', lat: 40.6398, lng: -73.7789},
+            checkedAt: Date.UTC(2026, 11, 16, 10),
+        };
+        const reply: ChatEntry = {role: ROLE.ASSISTANT, content: 'BA117 isn\'t flying.', commandResults: results({card: 'flight', data: flight})};
+        const {container} = render(<ChatLog {...props(conversation(reply))} />);
+
+        expect(await screen.findByRole('img', {name: 'Map of BA117, London to New York'})).not.toBeNull();
+        expect(screen.getByText('Not in the air')).not.toBeNull();
+        expect(drawsCard(container)).toBe(true);
     });
 
     it('leave the fold showing a JSON result as its own text', async () => {

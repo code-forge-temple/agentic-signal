@@ -7,10 +7,20 @@
 import {describe, expect, it} from 'vitest';
 import {blockCardFor, cardForModel, cardProblemNote, chatCardsPrompt, hasCardBlock, isMarkedCard, readCardBlock, resultCards} from './cards';
 import {CHART_CARD} from './chart/chartCardType';
+import {FLIGHT_CARD} from './flight/flightCardType';
 
 
 const OHLC = {labels: ['Mon', 'Tue'], datasets: [{label: 'Close', data: [230.5, 228.1]}], title: 'TSLA'};
 const chart = (data: unknown) => ({card: 'chart', data});
+
+const FLIGHT = {
+    flight: 'BA117',
+    callsign: 'BAW117',
+    airline: 'British Airways',
+    from: {icao: 'EGLL', iata: 'LHR', city: 'London', name: 'London Heathrow Airport', lat: 51.4706, lng: -0.46194, utcOffsetMinutes: 0},
+    to: {icao: 'KJFK', iata: 'JFK', city: 'New York', name: 'John F Kennedy International Airport', lat: 40.6398, lng: -73.7789, utcOffsetMinutes: -300},
+    checkedAt: Date.UTC(2026, 11, 16, 10),
+};
 
 describe('resultCards', () => {
     it('draws a result marked as a chart card, from the command that gave it', () => {
@@ -44,6 +54,10 @@ describe('resultCards', () => {
         expect(resultCards({card: 'visa', data: {last4: '4242'}}, 'x')).toEqual([]);
     });
 
+    it('draws a flight card from the /flight result', () => {
+        expect(resultCards({card: 'flight', data: FLIGHT}, 'flight')).toEqual([{type: 'flight', data: FLIGHT, command: 'flight'}]);
+    });
+
     it('reads a card\'s type whatever its case', () => {
         expect(resultCards({card: 'Chart', data: [1, 2]}, 'x')).toEqual([{type: 'Chart', data: [1, 2], command: 'x'}]);
     });
@@ -67,6 +81,19 @@ describe('cardProblemNote', () => {
 });
 
 describe('cardForModel', () => {
+    it('gives the model what a card gives it in place of its data: a flight\'s few lines', () => {
+        const marked = {card: 'flight', data: FLIGHT};
+
+        expect(cardForModel(marked)).toEqual({card: 'flight', data: FLIGHT_CARD.forModel?.(FLIGHT_CARD.read(FLIGHT)!)});
+        expect(JSON.stringify(cardForModel(marked))).toContain('BA117 (British Airways, callsign BAW117), London LHR to New York JFK');
+    });
+
+    it('leaves a flight card it can\'t read as the result has it', () => {
+        const broken = {card: 'flight', data: {flight: 'BA117'}};
+
+        expect(cardForModel(broken)).toBe(broken);
+    });
+
     it('leaves a card as the result has it when its card gives the model nothing else, or there is no such card', () => {
         const marked = chart({...OHLC, note: 'Closes this week'});
 
@@ -78,6 +105,8 @@ describe('cardForModel', () => {
 describe('card blocks', () => {
     it('are drawn only for a card the AI Buddy may write, whatever the language\'s case', () => {
         expect(blockCardFor('chart')).toBe(CHART_CARD);
+        expect(blockCardFor('flight')).toBeUndefined();
+        expect(hasCardBlock('```flight\n{}\n```')).toBe(false);
         expect(blockCardFor('Chart')).toBe(CHART_CARD);
         expect(blockCardFor('json')).toBeUndefined();
         expect(blockCardFor(undefined)).toBeUndefined();
@@ -131,6 +160,10 @@ describe('chatCardsPrompt', () => {
 
         expect(prompt).toContain('## Under your reply\n\n- A chart of the result\'s data is already drawn under your reply');
         expect(prompt.match(/already drawn/g)).toHaveLength(1);
+    });
+
+    it('names a flight card drawn under the reply', () => {
+        expect(chatCardsPrompt(resultCards({card: 'flight', data: FLIGHT}, 'flight'))).toContain('- A flight card is already drawn under your reply');
     });
 
     it('names no card that can\'t be drawn', () => {

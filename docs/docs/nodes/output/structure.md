@@ -34,7 +34,7 @@ Input in another form shows as the node's error in its logs, and goes back upstr
 
 ![The Display 3D Structure Node's view of insulin, AlphaFold DB's model](/img/nodes/display-3d-structure-view.webp)
 
-- **the molecule:** AlphaFold DB's models are coloured by how confident the prediction is (pLDDT, in AlphaFold DB's four bands, with a legend under the view); PDB entries show each chain in its own colour, with the molecules bound to it as sticks; PubChem's models are balls and sticks coloured by element;
+- **the molecule:** AlphaFold DB's models are coloured by how confident the prediction is (pLDDT, in AlphaFold DB's four bands, with a legend under the view); PDB entries show each chain in its own colour, with the molecules bound to it as sticks and its lone ions, such as zinc or calcium, as balls in their element's colour; PubChem's models are balls and sticks coloured by element;
 - **under it:** the structure's name as its source gives it (and the species, for AlphaFold DB), and a link to its page at the source. AlphaFold DB's models come under CC BY 4.0, which asks for that credit.
 
 **Turn it:** drag on it. **Zoom:** the mouse wheel over it (or pinch on a touchpad), or the **+** and **−** buttons.

@@ -18,10 +18,10 @@ type Lib = Parameters<typeof createStructureView>[0];
 
 const CIF: StructureFile = {title: 'Insulin', text: 'data_AF-P01308-F1', format: 'cif'};
 
-type Drawing = {source?: 'alphafold' | 'pdb' | 'pubchem'; view?: number[]; ownsContext?: boolean};
+type Drawing = {source?: 'alphafold' | 'pdb' | 'pubchem'; view?: number[]; ownsContext?: boolean; bound?: AtomSpec[]};
 
-function draw ({source = 'alphafold', view, ownsContext = false}: Drawing = {}) {
-    const {lib, viewers} = fake3Dmol({ownsContext});
+function draw ({source = 'alphafold', view, ownsContext = false, bound}: Drawing = {}) {
+    const {lib, viewers} = fake3Dmol({ownsContext, bound});
     const container = document.createElement('div');
     const shown = createStructureView(lib as unknown as Lib, container, {file: CIF, source, view});
 
@@ -31,6 +31,15 @@ function draw ({source = 'alphafold', view, ownsContext = false}: Drawing = {}) 
 const wheelOn = (element: HTMLElement, ctrlKey = false) => element.dispatchEvent(new WheelEvent('wheel', {bubbles: true, deltaY: 100, ctrlKey}));
 
 describe('a structure view', () => {
+    it('draws a PDB entry\'s lone ions as balls, each a bound molecule of one atom, though 3Dmol bonds it to a water', () => {
+        const zinc = {chain: 'B', resi: 101, resn: 'ZN', index: 5, bonds: [9]};
+        const glycerol = [0, 1, 2].map(atom => ({chain: 'A', resi: 200, resn: 'GOL', index: 6 + atom}));
+        const pdb = draw({source: 'pdb', bound: [zinc, ...glycerol]}).viewer;
+
+        expect(pdb.setStyle).toHaveBeenLastCalledWith({index: [5]}, {sphere: {radius: 1, colorscheme: 'Jmol'}});
+        expect(draw({source: 'pdb', bound: glycerol}).viewer.setStyle).toHaveBeenCalledTimes(1);
+    });
+
     it('draws the file in its container on the stage\'s colour, the whole structure in view', () => {
         const {viewer, container} = draw();
 

@@ -233,7 +233,7 @@ The AI Buddy writes the chart as a `chart` block of JSON, which the chat draws i
 
 `/protein` and `/compound` show the molecule they found in 3D, under the answer:
 
-- **a protein:** AlphaFold DB's predicted model when it has one, coloured by how confident the prediction is (pLDDT, in AlphaFold DB's four bands, with a legend under the view); otherwise the measured structure in the PDB with the best resolution, each chain in its own colour, with the molecules bound to it as sticks;
+- **a protein:** AlphaFold DB's predicted model when it has one, coloured by how confident the prediction is (pLDDT, in AlphaFold DB's four bands, with a legend under the view); otherwise the measured structure in the PDB with the best resolution, each chain in its own colour, with the molecules bound to it as sticks and its lone ions, such as insulin's zinc or calmodulin's calcium, as balls in their element's colour;
 - **a compound:** PubChem's 3D model, as balls and sticks coloured by element. PubChem has none for large or very flexible molecules, such as semaglutide: `/compound` then shows none, and a card the AI Buddy writes for one says so.
 
 The card is laid out like the flight card: the 3D view on top, then the structure's name as its source gives it, not as the command or the AI Buddy wrote it, so a wrong ID shows at once. At the bottom, a reminder of how to move it and a link to its page at the source: AlphaFold DB's models come under CC BY 4.0, which asks for that credit.

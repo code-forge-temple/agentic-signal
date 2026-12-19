@@ -5,14 +5,15 @@
  ************************************************************************/
 
 import {vi} from "vitest";
+import type {AtomSpec} from "3dmol";
 
 
 /**
  * A stand-in for 3Dmol.js, which needs WebGL: each viewer it creates puts a canvas in its container, with a wheel
  * listener where 3Dmol zooms, and records what it was asked. Its context is shared, as in Chrome, unless `ownsContext`;
- * its model has `atoms` atoms.
+ * its model has `atoms` atoms, and `bound` the atoms of its bound molecules.
  */
-export function fake3Dmol ({ownsContext = false, atoms = 3} = {}) {
+export function fake3Dmol ({ownsContext = false, atoms = 3, bound = [] as AtomSpec[]} = {}) {
     const viewers: ReturnType<typeof fakeViewer>[] = [];
     let made = 0;
 
@@ -31,6 +32,7 @@ export function fake3Dmol ({ownsContext = false, atoms = 3} = {}) {
             addModel: vi.fn(() => ({selectedAtoms: () => Array.from({length: atoms})})),
             setStyle: vi.fn(),
             addStyle: vi.fn(),
+            selectedAtoms: vi.fn(() => bound),
             zoomTo: vi.fn(),
             render: vi.fn(),
             zoom: vi.fn(),

@@ -4,10 +4,10 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {LineData} from "../../../../../LineChart";
+import {LineData} from "./lineData";
 
 
-/** A line's chip in the card's legend, which hides or shows the line, as a click on Chart.js's own legend does. */
+/** A line's chip in a chart frame's legend, which hides or shows the line, as a click on Chart.js's own legend does. */
 export type LineChip = {index: number; name: string; color: string; hidden: boolean};
 
 /** A chip for each line, in the data's order: one the data doesn't name is "Line 1", "Line 2"…, by its place. */
@@ -36,6 +36,3 @@ export function chartKey (data: object): number {
 
     return lastChartKey;
 }
-
-/** What the card's footer says the chart is. */
-export const chartAbout = (command?: string): string => (command ? `Line chart · from /${command}` : "Line chart · drawn from the conversation");

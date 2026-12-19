@@ -5,7 +5,7 @@
  ************************************************************************/
 
 import {describe, expect, it} from 'vitest';
-import {chartAbout, lineChips, toggleLine, withHiddenLines} from './chartLines';
+import {lineChips, toggleLine, withHiddenLines} from './chartLines';
 
 
 const LINES = {
@@ -17,7 +17,7 @@ const LINES = {
     ],
 };
 
-describe('a chart card\'s lines', () => {
+describe('a chart\'s lines', () => {
     it('get a chip each, in its colour, marked when hidden, and named by its place when the data names it not', () => {
         expect(lineChips(LINES, [2])).toEqual([
             {index: 0, name: 'Open', color: 'hsl(210, 75%, 65%)', hidden: false},
@@ -34,12 +34,5 @@ describe('a chart card\'s lines', () => {
     it('hide when shown and show when hidden', () => {
         expect(toggleLine([], 1)).toEqual([1]);
         expect(toggleLine([0, 1], 1)).toEqual([0]);
-    });
-});
-
-describe('a chart card\'s footer', () => {
-    it('says it is a line chart, and whose: a command\'s, or the conversation\'s', () => {
-        expect(chartAbout('stock')).toBe('Line chart · from /stock');
-        expect(chartAbout()).toBe('Line chart · drawn from the conversation');
     });
 });

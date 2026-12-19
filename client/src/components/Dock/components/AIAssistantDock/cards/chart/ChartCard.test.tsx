@@ -39,6 +39,12 @@ describe('a chart card', () => {
         expect(screen.getByText('Line chart · from /stock')).not.toBeNull();
     });
 
+    it('says it was drawn from the conversation when no command gave it', () => {
+        render(<ChartCard data={OHLC} />);
+
+        expect(screen.getByText('Line chart · drawn from the conversation')).not.toBeNull();
+    });
+
     it('hides a line when its chip is clicked, and shows it again on a second click', () => {
         render(<ChartCard data={OHLC} />);
 

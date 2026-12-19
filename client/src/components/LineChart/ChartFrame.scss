@@ -1,4 +1,4 @@
-/* The chart in a chart card (CardFrame.scss). Chart.js sizes its canvas from its own box, so the room around it is the
+/* The chart in a chart frame (CardFrame.scss): an AI Buddy chart card, or a chart opened large. Chart.js sizes its canvas from its own box, so the room around it is the
    picture area's. */
 .chart-card {
     /* The chart starts under the Open large button, which would cover the end of a rising line. */

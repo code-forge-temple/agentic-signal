@@ -8,7 +8,7 @@ import {BaseDialog} from "../../../BaseDialog";
 import {CodeEditor} from "../../../CodeEditor";
 import {FieldsetGroup} from "../../../FieldsetGroup";
 import {CHART_INPUT_JSON_SCHEMA} from "../types/input.types";
-import {LineChart, LineData} from "../../../LineChart";
+import {ChartLargeView, LineData} from "../../../LineChart";
 import "ace-builds/src-noconflict/mode-json";
 
 
@@ -25,12 +25,12 @@ export function ChartSettings ({open, onClose, title}: DialogProps) {
     );
 }
 
-/** The chart itself, or "No data". */
+/** The chart large, as the AI Buddy's chart cards open it, with a chip for each line; or "No data". */
 export function ChartOutput ({open, onClose, title, lineData}: DialogProps & {lineData: LineData | undefined}) {
     return (
-        <BaseDialog open={open} onClose={onClose} title={title}>
+        <BaseDialog open={open} onClose={onClose} title={title} maxWidth="lg">
             {lineData ? (
-                <LineChart lineData={lineData} />
+                <ChartLargeView lineData={lineData} />
             ) : (
                 <div style={{color: "#888", fontSize: 12}}>No data</div>
             )}

@@ -8,6 +8,8 @@ The **Chart Node** visualizes data as interactive line charts. It accepts variou
 
 ![Display Chart Node](/img/nodes/display-chart-preview.webp)
 
+**Output** opens the chart in a dialog you can maximize, laid out like the [AI Buddy's charts](../../getting-started/ai-buddy#charts): the chart, then its title and a chip for each line. Click a chip to hide its line, and again to show it.
+
 ## Supported Data Formats
 
 The Chart Node accepts multiple data formats:

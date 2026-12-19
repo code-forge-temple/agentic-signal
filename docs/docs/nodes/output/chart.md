@@ -27,6 +27,8 @@ The Chart Node accepts multiple data formats:
 }
 ```
 
+A `null` in a line's `data` leaves a gap there, so a line can start or end partway: past values in one line and a projection in another, each with `null` where it has no value.
+
 **2. Simple Format**
 ```json
 {

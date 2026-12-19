@@ -12,7 +12,7 @@ import {ChartData, ChartDataset} from '../nodes/ChartNode/types/input.types';
 const hueOf = (color: unknown) => Number(/^hsl\((\d+), 75%, 65%\)$/.exec(String(color))?.[1]);
 
 // One line: the data, the label, one color for the line and its points, and a curve.
-function expectLine (dataset: ChartDataset | undefined, data: number[], label = 'Sales') {
+function expectLine (dataset: ChartDataset | undefined, data: (number | null)[], label = 'Sales') {
     expect(dataset).toMatchObject({label, data, tension: 0.4, borderColor: lineColor(0, 1), backgroundColor: lineColor(0, 1)});
 }
 
@@ -42,6 +42,13 @@ describe('toLineData', () => {
         expect(result?.title).toBe('T');
         expectLine(result?.datasets[0], [5, 6]);
         expect(toLineData({labels: ['a'], data: [5]}, 'Sales')).not.toHaveProperty('title');
+    });
+
+    it('keeps a null in a line\'s values, where Chart.js leaves a gap', () => {
+        const lines = toLineData({labels: ['2025', '2026', '2027'], datasets: [{label: 'Past', data: [1, 2, null]}, {label: 'Projection', data: [null, 2, 3]}]}, 'Sales');
+
+        expect(lines?.datasets.map(dataset => dataset.data)).toEqual([[1, 2, null], [null, 2, 3]]);
+        expectLine(toLineData({labels: ['a', 'b', 'c'], data: [5, null, 7]}, 'Sales')?.datasets[0], [5, null, 7]);
     });
 
     it('draws points by x, and numbers by position', () => {

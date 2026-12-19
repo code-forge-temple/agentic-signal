@@ -30,6 +30,12 @@ describe('the chart card', () => {
         }
     });
 
+    it('reads nothing from lines that are all gaps, and a chart from one value among them', () => {
+        expect(CHART_CARD.read({labels: ['2027', '2028'], datasets: [{label: 'Projection', data: [null, null]}]})).toBeUndefined();
+        expect(CHART_CARD.read({labels: ['2027', '2028'], data: [null, null]})).toBeUndefined();
+        expect(CHART_CARD.read({labels: ['2027', '2028'], datasets: [{data: [null, null]}, {data: [null, 311.7]}]})).toBeDefined();
+    });
+
     it('reads nothing from text or other shapes', () => {
         for (const data of ['Bearish below 230.', {findings: ['a']}, null, 42, [[1, 2], [3, 4]]]) {
             expect(CHART_CARD.read(data)).toBeUndefined();

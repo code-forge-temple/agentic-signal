@@ -9,11 +9,14 @@ import {asChatCard} from "../chatCard";
 import {ChartCard} from "./ChartCard";
 
 
+// A null in a line is a gap, not a value to draw.
+const valueCount = (values: (number | null)[]) => values.filter(value => value !== null).length;
+
 /** Whether a chart has nothing to draw: no values, or (in the labelled formats) no label to put them at. */
 function isEmptyChart (data: ChartData): boolean {
     if (Array.isArray(data)) return data.length === 0;
 
-    const values = "datasets" in data ? data.datasets.reduce((sum, dataset) => sum + dataset.data.length, 0) : data.data.length;
+    const values = "datasets" in data ? data.datasets.reduce((sum, dataset) => sum + valueCount(dataset.data), 0) : valueCount(data.data);
 
     return data.labels.length === 0 || values === 0;
 }

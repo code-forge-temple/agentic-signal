@@ -14,10 +14,14 @@ export const ChartPointSchema = z.object({
     y: z.number()
 });
 
+// A line's values, one for each label. A null leaves a gap, as in Chart.js, so a line can start or end partway: past
+// values in one line, a projection in another.
+const LineValuesSchema = z.array(z.number().nullable());
+
 // Dataset structure for Chart.js format
 export const ChartDatasetSchema = z.object({
     label: z.string().optional(),
-    data: z.array(z.number()),
+    data: LineValuesSchema,
     borderColor: z.string().optional(),
     backgroundColor: z.string().optional(),
     tension: z.number().optional()
@@ -33,7 +37,7 @@ export const ChartJsFormatSchema = z.object({
 // Simple format with labels and single data array
 export const SimpleChartFormatSchema = z.object({
     labels: z.array(z.union([z.string(), z.number()])),
-    data: z.array(z.number()),
+    data: LineValuesSchema,
     title: z.string().optional()
 });
 

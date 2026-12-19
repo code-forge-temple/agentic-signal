@@ -25,7 +25,7 @@ export function lineColor (index: number, count: number): string {
     return `hsl(${Math.round(FIRST_HUE + index * 360 / count) % 360}, 75%, 65%)`;
 }
 
-const singleLine = (data: number[], label: string | undefined): ChartDataset => ({
+const singleLine = (data: (number | null)[], label: string | undefined): ChartDataset => ({
     label: label || DEFAULT_LINE_LABEL,
     data,
     borderColor: lineColor(0, 1),
@@ -50,7 +50,7 @@ const fromDatasets = (input: {labels: (string | number)[]; datasets: ChartDatase
 });
 
 // {labels, data}: one line.
-const fromLabeledData = (input: {labels: (string | number)[]; data: number[]; title?: string}, label: string | undefined): LineData => ({
+const fromLabeledData = (input: {labels: (string | number)[]; data: (number | null)[]; title?: string}, label: string | undefined): LineData => ({
     labels: input.labels,
     datasets: [singleLine(input.data, label)],
     ...withTitle(input.title),

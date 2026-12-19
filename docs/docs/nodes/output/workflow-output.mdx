@@ -32,7 +32,7 @@ import { NodeSchemaTab } from '@site/src/components/NodeSchemaTab';
 
 ## What the Caller Receives
 
-- **The AI Buddy chat** reads the result and writes its answer from it. The result itself stays in the chat, folded away, so you can open it or ask follow-up questions about it. A chart card in the result, `{"card": "chart", "data": ...}`, is drawn as a chart under the answer ([Charts from Commands](../../getting-started/ai-buddy#charts-from-commands)).
+- **The AI Buddy chat** reads the result and writes its answer from it. The result itself stays in the chat, folded away, so you can open it or ask follow-up questions about it. A chart card in the result, `{"card": "chart", "data": ...}`, is drawn as a chart under the answer ([Charts from Commands](../../getting-started/ai-buddy#charts-from-commands)), and a structure card, `{"card": "structure", "data": ...}`, as a 3D view ([3D Structures](../../getting-started/ai-buddy#3d-structures)).
 - **An outside app** receives it as `{"result": …}` in the answer to its call. See [Calling from Outside Apps](../input/workflow-input#calling-from-outside-apps).
 
 If the workflow isn't serving a command, for example when you run it by hand, the result only shows in the node.

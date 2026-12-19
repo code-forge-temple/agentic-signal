@@ -84,10 +84,10 @@ A **command** is a workflow the AI Buddy can run for you. Type `/` followed by i
 
 The AI Buddy runs the command's workflow on its own [AI Buddy layer](./layers#the-ai-buddy-layer). Then it answers from the result. Its reply holds:
 
-1. the workflow's result, folded away, which you can open to see exactly what the workflow returned. A result that isn't plain text shows as indented JSON, up to its first 100,000 characters. A line under it says when it was cut there, and when it was too long for the model's context window, how much of it the model read;
+1. the workflow's result, folded away, which you can open to see exactly what the workflow returned. A result that isn't plain text shows as indented JSON, up to its first 100,000 characters; a list of text and cards (an analysis with its chart, a report with its 3D structure) shows its text, then a line for each card in a small JSON block, as the model read them. A line under it says when it was cut there, and when it was too long for the model's context window, how much of it the model read;
 2. its thinking, if the model thinks (if no answer comes after it, when the model stops at its token limit say, the reply says so);
 3. its answer;
-4. a chart, when the result marks data as a chart card (see [Charts from Commands](#charts-from-commands)).
+4. a chart or a 3D structure, when the result marks data as a card (see [Charts from Commands](#charts-from-commands) and [3D Structures](#3d-structures)).
 
 If a node in the workflow fails, the reply says which one. Switch to the AI Buddy layer and open that node's logs to see why. Closing the chat ends the conversation and empties the AI Buddy layer, so look before you close it.
 
@@ -110,8 +110,8 @@ These come with `Agentic Signal` and need no API keys:
     | `/biomedical-papers` | Papers in biology and medicine on a topic, e.g. "latest evidence on semaglutide and heart failure": the 8 most relevant (or the newest, if you ask), each with its abstract and a link. Data: Europe PMC, which includes PubMed and life-science preprints. |
     | `/trials` | Clinical trials for a condition, e.g. "recruiting asthma trials in Germany" or "phase 3 Alzheimer's": the first 10, with their phase, status, countries and sponsor, each linked to its page. Data: ClinicalTrials.gov. |
     | `/drug` | What a medicine's US label says (uses, warnings, dosage, interactions) and its most reported side effects, e.g. "warnings for ibuprofen". For a medicine without a US label, only the side effects reported with it, if any. Data: openFDA. Not medical advice. |
-    | `/protein` | What a gene or protein does, e.g. "what does TP53 do?": its function, where it works in the cell, the diseases linked to it, and links to its 3D structure in AlphaFold DB and the PDB. Human unless you name another species. Data: UniProt. |
-    | `/compound` | A chemical compound, e.g. "caffeine" or "what is the formula of aspirin?": a short description, its formula, weight, structure (SMILES), chemical name and other properties. Data: PubChem. |
+    | `/protein` | What a gene or protein does, e.g. "what does TP53 do?": its function, where it works in the cell, the diseases linked to it, and links to its 3D structure in AlphaFold DB and the PDB, with a [3D view](#3d-structures) of it under the answer. Human unless you name another species. Data: UniProt, AlphaFold DB, the PDB. |
+    | `/compound` | A chemical compound, e.g. "caffeine" or "what is the formula of aspirin?": a short description, its formula, weight, structure (SMILES), chemical name and other properties, with a [3D view](#3d-structures) of the molecule under the answer when PubChem has one. Data: PubChem. |
     | `/medical-analysis` | Read a medical image (an X-ray, say) or a lab report you attach, e.g. "/medical-analysis does @attached-files show any issues?", with MedGemma. It runs on `medgemma1.5:4b`: pull it in **Settings → Ollama** first. For education only, not medical advice. See [About /medical-analysis](#about-medical-analysis). |
     | `/ask-files` | Store text or Markdown files you attach, then ask about them, e.g. "/ask-files @attached-files when do I land?": it answers from the passages that match, naming each one's file. Later questions need no files. It needs Weaviate and `nomic-embed-text`: see [About /ask-files](#about-ask-files). |
 
@@ -205,7 +205,7 @@ A suggestion can pass on files you sent with `@attached-files`, to a command who
 
 ## Charts
 
-The AI Buddy draws line charts in the chat, the same way a [Display Chart Node](../nodes/output/chart) does. In the chat's smaller charts, the points of a long series have no dots, so the lines stay readable; all the data is still drawn, and hovering shows the nearest point's value. Lines without colours of their own get colours spread evenly round the colour wheel.
+The AI Buddy draws line charts in the chat, the same way a [Display Chart Node](../nodes/output/chart) does. Each is a card, laid out like the [flight](#about-flight) and [3D structure](#3d-structures) cards: the chart on top, then its title, a chip for each line (one the data doesn't name is "Line 1", "Line 2"…; click a chip to hide or show its line), and whether a command or the conversation gave it. **Open large** (the arrows at its top right) shows it in a dialog you can maximize. In the chat's smaller charts, the points of a long series have no dots, so the lines stay readable; all the data is still drawn, and hovering shows the nearest point's value. Lines without colours of their own get colours spread evenly round the colour wheel.
 
 ### Charts from Commands
 
@@ -228,6 +228,32 @@ The AI Buddy still reads the chart data, so you can ask about its values afterwa
 Ask the AI Buddy for a chart or a plot of numbers from the conversation, such as values you gave it or a command's results, and it draws one in its reply. It may also draw one unasked, when a series of numbers reads better as a chart. It's told to use only numbers from the conversation, never invented ones.
 
 The AI Buddy writes the chart as a `chart` block of JSON, which the chat draws in its place. While the reply is still coming in, the block shows **Drawing chart…**. A block the chat can't read as a chart shows as code, under **Couldn't draw this chart**. Smaller models make this mistake more often.
+
+## 3D Structures
+
+`/protein` and `/compound` show the molecule they found in 3D, under the answer:
+
+- **a protein:** AlphaFold DB's predicted model when it has one, coloured by how confident the prediction is (pLDDT, in AlphaFold DB's four bands, with a legend under the view); otherwise the measured structure in the PDB with the best resolution, each chain in its own colour, with the molecules bound to it as sticks;
+- **a compound:** PubChem's 3D model, as balls and sticks coloured by element. PubChem has none for large or very flexible molecules, such as semaglutide: `/compound` then shows none, and a card the AI Buddy writes for one says so.
+
+The card is laid out like the flight card: the 3D view on top, then the structure's name as its source gives it, not as the command or the AI Buddy wrote it, so a wrong ID shows at once. At the bottom, a reminder of how to move it and a link to its page at the source: AlphaFold DB's models come under CC BY 4.0, which asks for that credit.
+
+- **Turn it:** drag on it. **Zoom:** the mouse wheel over it, with or without Ctrl (or pinch on a touchpad), or its **+** and **−** buttons. With the pointer over a card, the wheel zooms the molecule rather than scrolling the chat.
+- **Open large** (the arrows at its top right) opens it in a dialog you can maximize, starting from the card's angle. There it zooms the same way.
+- The card downloads its file from AlphaFold DB, RCSB PDB or PubChem the first time it's shown, and keeps it while the app is open: a rewound command or a card scrolled back into view doesn't download it again. The model never reads the file, only a line saying the view is drawn.
+- A view draws only while it's on screen. Scrolled away, it keeps a still picture of how you left it and frees the graphics card; back on screen, it carries on from the same angle. A minimised AI Buddy keeps the pictures too. At most 8 views draw at once.
+- A structure file over 15 MB, as a large complex's (a ribosome) can be, is too large to draw here: the card says so, with the link to its page at the source.
+- It needs WebGL, which the app's window and current browsers have.
+
+You can also ask the AI Buddy to show a structure whose ID is in the conversation, such as a PDB entry a command's result names or an ID you type: "show me PDB entry 4INS". It writes a `structure` block, which the chat draws in its place:
+
+```structure
+{"source": "pdb", "id": "4INS"}
+```
+
+`source` is `alphafold` with a UniProt accession (`P01308`), `pdb` with a 4-character PDB ID, or `pubchem` with a compound's CID (`2519`). The AI Buddy is told never to write an ID from memory: without one in the conversation, it suggests `/protein` or `/compound`. While the reply is still coming in, the block shows **Drawing 3D structure…**; one the chat can't read shows as code, under **Couldn't draw this 3D structure**.
+
+To make your own command show a structure, have its workflow return `{"card": "structure", "data": {"source": "pdb", "id": "4INS", "name": "Insulin"}}`, alone or in a list with text, as for [a chart](#charts-from-commands). `name` is what the model reads; the card shows the source's own.
 
 ## Math
 

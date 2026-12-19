@@ -7,13 +7,14 @@
 import {useCallback, useEffect, useMemo, useRef} from 'react';
 import CircularProgress from '@mui/material/CircularProgress';
 import './ChatLog.scss';
-import {useAutoScroll} from '../../../../../../../../hooks/useAutoScroll';
+import {useAutoScroll, useScrollOnEvent} from '../../../../../../../../hooks/useAutoScroll';
 import {useLatestValue} from '../../../../../../../../hooks/useLatestValue';
 import {ChatLogMessage} from './components/ChatLogMessage';
 import {ChatTip} from './components/ChatTip';
 import {ROLE} from '../../../../../../../../constants';
 import {AI_ASSISTANT_TITLE, ChatAttachment, ChatEntry, ChatMessage, NOTICE_ROLE} from '../../../../constants';
 import {sentFilesUpTo} from '../../../../utils/chatAttachments';
+import {CARD_RESIZED_EVENT} from '../../../../cards/chatCard';
 import {useShareMessage} from '../../../../hooks/useShareMessage';
 
 type ChatLogProps = {
@@ -84,6 +85,8 @@ export const ChatLog = ({
             updateScroll(chatLogRef.current);
         }
     }, [messages, updateScroll]);
+
+    useScrollOnEvent(chatLogRef, CARD_RESIZED_EVENT, updateScroll);
 
     useEffect(() => {
         const currentDiv = chatLogRef.current;

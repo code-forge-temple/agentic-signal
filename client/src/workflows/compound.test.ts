@@ -19,6 +19,7 @@ const urlOf = async (urlExpression: string, name: string) => ((await jsonata(url
 const CAFFEINE = {
     CID: 2519, MolecularFormula: 'C8H10N4O2', MolecularWeight: '194.19', IUPACName: '1,3,7-trimethylpurine-2,6-dione',
     SMILES: 'CN1C=NC2=C1C(=O)N(C(=O)N2C)C', InChIKey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', XLogP: -0.1, TPSA: 58.4, HBondDonorCount: 0, HBondAcceptorCount: 3,
+    ConformerCount3D: 1,
 };
 const properties = (...matches: unknown[]) => ({PropertyTable: {Properties: matches}});
 const descriptions = (...information: unknown[]) => ({InformationList: {Information: information}});
@@ -30,8 +31,13 @@ const DESCRIBED = descriptions(
 );
 
 // The Aggregator passes on the model's answer and both replies, in the order they arrived: both replies are null when
-// PubChem knows no compound by the name (a 404).
-const reportOf = (...inputs: unknown[]) => jsonata(REPORT).evaluate(inputs) as Promise<string>;
+// PubChem knows no compound by the name (a 404). The result is the report and a structure card, or a line alone.
+const resultOf = (...inputs: unknown[]) => jsonata(REPORT).evaluate(inputs) as Promise<unknown>;
+const reportOf = async (...inputs: unknown[]) => {
+    const result = await resultOf(...inputs);
+
+    return (Array.isArray(result) ? result[0] : result) as string;
+};
 const ASKED = {name: 'caffeine'};
 
 const DATA = 'Data: PubChem (US National Library of Medicine), pubchem.ncbi.nlm.nih.gov.';
@@ -40,7 +46,7 @@ describe('/compound lookups', () => {
     it('asks PubChem for the properties and the descriptions of the compound with this name', async () => {
         expect(await urlOf(PROPERTIES_URL, ' sodium chloride ')).toBe(
             // eslint-disable-next-line max-len
-            'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/sodium%20chloride/property/MolecularFormula,MolecularWeight,IUPACName,SMILES,InChIKey,XLogP,HBondDonorCount,HBondAcceptorCount,TPSA/JSON',
+            'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/sodium%20chloride/property/MolecularFormula,MolecularWeight,IUPACName,SMILES,InChIKey,XLogP,HBondDonorCount,HBondAcceptorCount,TPSA,ConformerCount3D/JSON',
         );
         expect(await urlOf(DESCRIPTION_URL, 'caffeine')).toBe('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/caffeine/description/JSON');
     });
@@ -102,6 +108,32 @@ describe('/compound report', () => {
         const description = (await reportOf(ASKED, properties(CAFFEINE), long)).split('\n\n')[2];
 
         expect(description).toBe(`${'word '.repeat(140)}… (ChEBI)`);
+    });
+
+    it('follows the report with a structure card for PubChem\'s 3D model, named as PubChem names the compound', async () => {
+        expect(await resultOf(ASKED, properties(CAFFEINE), DESCRIBED)).toEqual([
+            await reportOf(ASKED, properties(CAFFEINE), DESCRIBED),
+            {card: 'structure', data: {source: 'pubchem', id: '2519', name: 'Caffeine'}},
+        ]);
+    });
+
+    it('names the card by the compound\'s chemical name when PubChem gives it no title', async () => {
+        const salt = {CID: 5234, MolecularFormula: 'ClNa', MolecularWeight: '58.44', IUPACName: 'sodium chloride', ConformerCount3D: 1};
+        const result = await resultOf({name: 'salt'}, properties(salt), descriptions());
+
+        expect(Array.isArray(result) && result[1]).toEqual({card: 'structure', data: {source: 'pubchem', id: '5234', name: 'sodium chloride'}});
+    });
+
+    it.each([0, undefined])('returns the report alone when PubChem has no 3D model of the compound, as of a large molecule (%j conformers)', async (conformers) => {
+        const peptide = {CID: 56843331, MolecularFormula: 'C187H291N45O59', IUPACName: 'semaglutide', ConformerCount3D: conformers};
+        const result = await resultOf({name: 'semaglutide'}, properties(peptide), descriptions());
+
+        expect(typeof result).toBe('string');
+        expect(result).toContain('PubChem CID 56843331');
+    });
+
+    it('returns only the line saying so, with no card, when PubChem knows no compound by the name', async () => {
+        expect(await resultOf({name: 'caffiene'}, null, null)).toBe('PubChem knows no compound named `caffiene`: check the spelling, or try another name or its CAS number.');
     });
 
     it.each([' caffiene ', '"caffiene"'])('names what was searched, without quotes, when PubChem knows no compound by that name (%j)', async (name) => {

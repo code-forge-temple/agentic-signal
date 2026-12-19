@@ -124,11 +124,38 @@ function modelOrder (payload: unknown, showCard: (card: MarkedCard) => unknown =
     return [...parts.filter(part => !isMarkedCard(part)), ...parts.filter(isMarkedCard).map(showCard)];
 }
 
+/** A result that is a list of text and cards, a card among them (an LLM's analysis and a chart): its text and its cards. */
+type TextAndCards = {text: string; cards: MarkedCard[]};
+
+function textAndCards (payload: unknown): TextAndCards | undefined {
+    if (!Array.isArray(payload)) return undefined;
+
+    const parts: unknown[] = payload;
+    const cards = parts.filter(isMarkedCard);
+    const onlyTextAndCards = parts.every(part => typeof part === "string" || isMarkedCard(part));
+
+    if (cards.length === 0 || !onlyTextAndCards) return undefined;
+
+    return {text: parts.filter(part => typeof part === "string").join("\n\n"), cards};
+}
+
+/** A card after a result's text: one line of compact JSON, holding what its card gives the model in place of its data. */
+const cardLines = (cards: MarkedCard[]) => cards.map(card => JSON.stringify(cardForModel(card))).join("\n");
+
 /**
- * A result's payload as the model reads it: text as it is, anything else as compact JSON, since indenting only doubles
- * its length. A card is what its card gives the model in place of its data, if it gives anything.
+ * A result's payload as the model reads it: text as it is, and so is a list of text and cards, then a line for each
+ * card. Anything else is compact JSON, since indenting only doubles its length. A card is what its card gives the model
+ * in place of its data, if it gives anything.
  */
-const resultText = (payload: unknown): string => (typeof payload === "string" ? payload : JSON.stringify(modelOrder(payload, cardForModel)) ?? "");
+function resultText (payload: unknown): string {
+    if (typeof payload === "string") return payload;
+
+    const mixed = textAndCards(payload);
+
+    if (mixed) return [mixed.text, cardLines(mixed.cards)].filter(Boolean).join("\n\n");
+
+    return JSON.stringify(modelOrder(payload, cardForModel)) ?? "";
+}
 
 const maxResultChars = (contextLimit: number) => Math.floor(contextLimit * RESULTS_SHARE_OF_CONTEXT * CHARS_PER_TOKEN);
 
@@ -151,24 +178,95 @@ const MAX_FOLD_CHARS = 100_000;
 
 const formatChars = (chars: number) => chars.toLocaleString("en-US");
 
-const foldCutNote = (length: number) =>
-    (length > MAX_FOLD_CHARS ? `\n\n*Shown here: the first ${formatChars(MAX_FOLD_CHARS)} of its ${formatChars(length)} characters, indented.*` : "");
+// How the fold and the model's copy lay a result out, as their cut notes say: JSON indented and compact, or text.
+type Layout = {fold: string; model: string};
 
-const modelCutNote = (length: number, readChars: number) =>
-    (length > readChars ? `\n\n*The model read it cut to fit its context window: the first ${formatChars(readChars)} of its ${formatChars(length)} characters, compact.*` : "");
+const JSON_LAYOUT: Layout = {fold: ", indented", model: ", compact"};
+const TEXT_LAYOUT: Layout = {fold: "", model: ""};
+
+const foldCutNote = (length: number, {fold}: Layout) =>
+    (length > MAX_FOLD_CHARS ? `\n\n*Shown here: the first ${formatChars(MAX_FOLD_CHARS)} of its ${formatChars(length)} characters${fold}.*` : "");
+
+const modelCutNote = (length: number, readChars: number, {model}: Layout) =>
+    (length > readChars ? `\n\n*The model read it cut to fit its context window: the first ${formatChars(readChars)} of its ${formatChars(length)} characters${model}.*` : "");
+
+/** What the fold shows of a result: `length` characters in all, of which `body` lays out the first `max`. */
+type Fold = {length: number; body: (max: number) => string; layout: Layout};
+
+// A fence line: its indentation (a list item's code block is indented further), three or more backticks or tildes,
+// then the rest of the line: an opening fence's language.
+const FENCE_LINE = /^([ \t]*)(`{3,}|~{3,})(.*)$/;
+
+// A backtick fence's language can't hold a backtick: "```npm i``` first" is inline code.
+const isFence = (fence: string | undefined, rest: string) => fence !== undefined && !(fence[0] === "`" && rest.includes("`"));
+
+/** A code block's opening fence, with the indentation its closing fence needs to stay in the same list item. */
+type OpenFence = {indent: string; fence: string};
+
+/** The opening fence of a code block left open at the end of `markdown`, if any. */
+function openFence (markdown: string): OpenFence | undefined {
+    let open: OpenFence | undefined;
+
+    for (const line of markdown.split(/\r?\n/)) {
+        const [, indent = "", fence, rest = ""] = FENCE_LINE.exec(line) ?? [];
+
+        if (!isFence(fence, rest)) continue;
+
+        if (open === undefined) open = {indent, fence};
+        else if (fence[0] === open.fence[0] && fence.length >= open.fence.length && rest.trim() === "") open = undefined;
+    }
+
+    return open;
+}
+
+/** Markdown cut short, with a code block the cut left open closed: it would take in all that follows. */
+function closeCutFence (markdown: string): string {
+    const open = openFence(markdown);
+
+    return open ? `${markdown}\n${open.indent}${open.fence}` : markdown;
+}
+
+/** A list of text and cards: its text in Markdown, then the cards' lines in a small JSON block, cut as one. */
+function mixedFold ({text, cards}: TextAndCards): Fold {
+    const lines = cardLines(cards);
+
+    return {
+        length: text.length + lines.length,
+        body: (max) => {
+            const shownText = text.length > max ? closeCutFence(text.slice(0, max)) : text;
+            const shownLines = lines.slice(0, Math.max(0, max - shownText.length));
+
+            return [shownText, shownLines && fencedCode(shownLines, "json")].filter(Boolean).join("\n\n");
+        },
+        layout: TEXT_LAYOUT,
+    };
+}
 
 /**
- * What the fold shows for a structured result: indented JSON in the order the model read it, up to `MAX_FOLD_CHARS`,
- * with a line for each cut, the fold's and the model's. Undefined for text, which the fold shows as the model read it.
+ * A list of text and cards shows as its text, then its cards' lines; anything else structured, as indented JSON in the
+ * order the model read it. Undefined for text, which the fold shows as the model read it.
  */
+function foldOf (payload: unknown): Fold | undefined {
+    if (typeof payload === "string") return undefined;
+
+    const mixed = textAndCards(payload);
+
+    if (mixed) return mixedFold(mixed);
+
+    const indented: string | undefined = JSON.stringify(modelOrder(payload), null, 4);
+
+    return indented === undefined ? undefined : {length: indented.length, body: max => fencedCode(indented.slice(0, max), "json"), layout: JSON_LAYOUT};
+}
+
+/** What the fold shows for a result that isn't text, up to `MAX_FOLD_CHARS`, with a line for each cut, the fold's and the model's. */
 function resultsFoldText (command: string, text: string, payload: unknown, contextLimit: number): string | undefined {
-    const indented = typeof payload === "string" ? undefined : JSON.stringify(modelOrder(payload), null, 4);
+    const fold = foldOf(payload);
 
-    if (indented === undefined) return undefined;
+    if (!fold) return undefined;
 
-    const notes = foldCutNote(indented.length) + modelCutNote(resultText(payload).length, maxResultChars(contextLimit));
+    const notes = foldCutNote(fold.length, fold.layout) + modelCutNote(resultText(payload).length, maxResultChars(contextLimit), fold.layout);
 
-    return `${resultsHeading(command, text)}\n\n${fencedCode(indented.slice(0, MAX_FOLD_CHARS), "json")}${notes}`;
+    return `${resultsHeading(command, text)}\n\n${fold.body(MAX_FOLD_CHARS)}${notes}`;
 }
 
 /** A command's results as its reply keeps them: the text the model reads, what the fold shows, and the cards to draw. */

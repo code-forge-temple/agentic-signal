@@ -4,7 +4,7 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {useCallback, useRef, useState} from "react";
+import {RefObject, useCallback, useEffect, useRef, useState} from "react";
 
 export function useAutoScroll () {
     const [autoScroll, setAutoScroll] = useState(true);
@@ -55,4 +55,45 @@ export function useAutoScroll () {
         []);
 
     return {updateScroll, setAutoScroll, userInterruptAutoScroll};
+}
+
+/** How many pixels a part of a log grew, sent with the event `useScrollOnEvent` follows. */
+export type ScrollGrowth = {grew: number};
+
+// How far from its end a log still counts as at its end.
+const AT_END = 2;
+
+/**
+ * Follows the log's end also when `eventName` bubbles up from inside it, as a card sends it when it grows after it's
+ * drawn: no message changes then. Only when the log was at its end before that growth: one that grew elsewhere first,
+ * as an opened fold does, sends nothing, and the log stays where it is. `updateScroll` scrolls only while the log keeps
+ * to its end.
+ */
+export function useScrollOnEvent (logRef: RefObject<HTMLElement | null>, eventName: string, updateScroll: (chatDiv: Element | null) => void) {
+    useEffect(() => {
+        const log = logRef.current;
+
+        if (!log) return;
+
+        // Parts that grew in the same frame (two cards sharing a download) are told apart, but the log grew by all of them.
+        let grewThisFrame = 0;
+        let frame = 0;
+
+        const follow = (event: Event) => {
+            grewThisFrame += Math.max((event as CustomEvent<Partial<ScrollGrowth>>).detail?.grew ?? 0, 0);
+            frame ||= requestAnimationFrame(() => {
+                grewThisFrame = 0;
+                frame = 0;
+            });
+
+            if (log.scrollHeight - log.scrollTop - log.clientHeight <= grewThisFrame + AT_END) updateScroll(log);
+        };
+
+        log.addEventListener(eventName, follow);
+
+        return () => {
+            log.removeEventListener(eventName, follow);
+            cancelAnimationFrame(frame);
+        };
+    }, [logRef, eventName, updateScroll]);
 }

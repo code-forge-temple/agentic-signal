@@ -133,7 +133,7 @@ describe('useChatCommand', () => {
         const reply = lastEntry(result) as ChatMessage;
 
         expect(reply.commandResults?.cards).toEqual([{type: 'chart', data: chart, command: 'research'}]);
-        expect(reply.commandResults?.shown).toContain('```json\n[\n    "Bearish below 230."');
+        expect(reply.commandResults?.shown).toMatch(/:\n\nBearish below 230\.\n\n```json\n\{"card":"chart","data":\{"labels"/);
         expect(asked[0][0].content).toBe(commandReplySystemPrompt('research', RESEARCH.description, 'cats') + chatCardsPrompt(reply.commandResults?.cards) + MESSAGE_TIME_NOTE);
         expect(asked[0][0].content).toContain('already drawn under your reply');
     });

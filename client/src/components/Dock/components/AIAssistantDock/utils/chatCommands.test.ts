@@ -4,6 +4,10 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {describe, expect, it} from 'vitest';
 import {
     chatCommandsPrompt,
@@ -31,6 +35,9 @@ const IMAGE: ChatAttachment = {name: 'chart.png', base64: 'iVBORw0KGgo=', mimeTy
 const NOTES: ChatAttachment = {name: 'notes.md', base64: btoa('# refunds within 30 days'), mimeType: 'text/markdown'};
 const NOTES_NAMED = '[File sent to /analyze, not shown to you here: notes.md (text, 24 B)]';
 const ANALYZED = {role: 'assistant', content: 'No errors.', commandResults: {label: 'Results of /analyze', content: 'Results: fine'}} as const;
+
+/** The HTML the fold draws for `markdown`: GitHub Markdown, as the chat's MarkdownRenderer reads it. */
+const drawnMarkdown = (markdown = '') => renderToStaticMarkup(createElement(ReactMarkdown, {remarkPlugins: [remarkGfm]}, markdown));
 
 
 describe('parseCommandMessage', () => {
@@ -152,12 +159,98 @@ describe('commandResults', () => {
     });
 
     it('shows a structured result in the fold as indented JSON, in the order the model reads it', () => {
-        const {shown, content} = commandResults('stock', 'TSLA', {payload: [chartCard(CHART), 'Bearish below 230.']}, 4096);
+        const {shown, content} = commandResults('stock', 'TSLA', {payload: [chartCard(CHART), {volume: 12}, 'Bearish below 230.']}, 4096);
 
-        expect(content).toContain('["Bearish below 230.",{"card":"chart","data":{"labels"');
+        expect(content).toContain('[{"volume":12},"Bearish below 230.",{"card":"chart","data":{"labels"');
         expect(shown).toContain('/stock for "TSLA"');
-        expect(shown).toMatch(/```json\n\[\n {4}"Bearish below 230\.",\n {4}\{\n {8}"card": "chart",\n {8}"data": \{/);
+        expect(shown).toMatch(/```json\n\[\n {4}\{\n {8}"volume": 12\n {4}\},\n {4}"Bearish below 230\.",\n {4}\{\n {8}"card": "chart",\n {8}"data": \{/);
         expect(shown).toMatch(/\]\n```$/);
+    });
+
+    describe('a list of only text and cards', () => {
+        const STRUCTURE = {card: 'structure', data: {source: 'alphafold', id: 'P01308', name: 'Insulin'}};
+        const STRUCTURE_LINE = '{"card":"structure","data":"A 3D view of Insulin (AlphaFold DB, P01308) is drawn under your reply."}';
+
+        it('reads as its text, then a line of compact JSON for each card: what its card gives the model, else its data', () => {
+            const {content} = commandResults('stock', 'TSLA', {payload: [chartCard(CHART), '## TSLA\n\nBearish below 230.', 'Volume fell.']}, 4096);
+
+            expect(content).toMatch(/:\n\n## TSLA\n\nBearish below 230\.\n\nVolume fell\.\n\n\{"card":"chart","data":\{"labels":\["Mon","Tue"\].*\}\}$/);
+        });
+
+        it('gives a structure card one line, never its file', () => {
+            const {content} = commandResults('protein', 'insulin', {payload: ['## Insulin (INS)', STRUCTURE]}, 4096);
+
+            expect(content).toMatch(new RegExp(`## Insulin \\(INS\\)\n\n${STRUCTURE_LINE.replace(/[()]/g, '\\$&')}$`));
+        });
+
+        it('shows the text in the fold as Markdown, then the cards\' lines in a small JSON block', () => {
+            const {shown} = commandResults('protein', 'insulin', {payload: ['## Insulin (INS)\n\n393 amino acids', STRUCTURE, chartCard(CHART)]}, 4096);
+
+            expect(shown).toBe([
+                'Results of /protein for "insulin", from the workflow you ran on the AI Buddy layer:',
+                '## Insulin (INS)\n\n393 amino acids',
+                `\`\`\`json\n${STRUCTURE_LINE}\n${JSON.stringify(chartCard(CHART))}\n\`\`\``,
+            ].join('\n\n'));
+        });
+
+        it('shows only the cards\' lines when it holds no text', () => {
+            const {content, shown} = commandResults('protein', '', {payload: [STRUCTURE]}, 4096);
+
+            expect(content).toMatch(/:\n\n\{"card":"structure",.*\}$/);
+            expect(shown).toMatch(/:\n\n```json\n\{"card":"structure",.*\}\n```$/);
+        });
+
+        it('says in the fold how much the model read when it was cut, without calling the text compact', () => {
+            const {content, shown} = commandResults('stock', '', {payload: ['Bearish. '.repeat(300), chartCard(CHART)]}, 1000);
+
+            expect(content).toMatch(/cut to fit the model's context window\]$/);
+            expect(shown).toMatch(/\n```\n\n\*The model read it cut to fit its context window: the first 1,500 of its [\d,]+ characters\.\*$/);
+        });
+
+        it('shows at most 100,000 characters in the fold, card lines included, and says so', () => {
+            const closes = Array.from({length: 20_000}, (_, day) => 200 + day);
+            const {shown} = commandResults('stock', '', {payload: ['Bearish below 230.', chartCard({labels: closes, data: closes})]}, 4096);
+            const block = /```json\n([\s\S]*)\n```/.exec(shown ?? '')?.[1] ?? '';
+
+            expect('Bearish below 230.'.length + block.length).toBe(100_000);
+            expect(shown).toMatch(/\n```\n\n\*Shown here: the first 100,000 of its [\d,]+ characters\.\*\n\n\*The model read it cut/);
+        });
+
+        it('closes a code block its cut in the fold leaves open, so the notes after it read as text', () => {
+            const analysis = `Analysis:\n\n\`\`\`python\n${'x = 1\n'.repeat(20_000)}\`\`\`\n\nDone.`;
+            const {shown} = commandResults('stock', '', {payload: [analysis, chartCard(CHART)]}, 4096);
+
+            expect(shown).toMatch(/\n```\n\n\*Shown here: the first 100,000 of its [\d,]+ characters\.\*/);
+            expect(shown?.match(/^```/gm)).toHaveLength(2);
+        });
+
+        it('closes a code block in a list item at the item\'s indentation, so the notes after it read as text', () => {
+            const analysis = `Steps:\n\n- First:\n    - Run it:\n\n      \`\`\`bash\n${'      echo 1\n'.repeat(10_000)}      \`\`\`\n`;
+            const {shown} = commandResults('stock', '', {payload: [analysis, chartCard(CHART)]}, 4096);
+
+            expect(drawnMarkdown(shown)).toMatch(/<p><em>Shown here: the first 100,000 of its [\d,]+ characters\.<\/em><\/p>/);
+        });
+
+        it('closes a code block the cut leaves open in text with Windows line ends', () => {
+            const analysis = `Analysis:\r\n\r\n\`\`\`python\r\n${'x = 1\r\n'.repeat(20_000)}\`\`\`\r\n\r\nDone.`;
+            const {shown} = commandResults('stock', '', {payload: [analysis, chartCard(CHART)]}, 4096);
+
+            expect(drawnMarkdown(shown)).toMatch(/<p><em>Shown here: the first 100,000 of its [\d,]+ characters\.<\/em><\/p>/);
+        });
+
+        it('takes a line of inline code for no code block, and adds no fence to the cut', () => {
+            const analysis = `Run \n\`\`\`npm i\`\`\` first.\n\n${'Bearish below 230. '.repeat(6_000)}`;
+            const {shown} = commandResults('stock', '', {payload: [analysis, chartCard(CHART)]}, 4096);
+
+            expect(shown).toMatch(/[^`]\n\n\*Shown here: the first 100,000/);
+            expect(shown?.match(/^```/gm)).toHaveLength(1);
+        });
+
+        it('stays JSON with anything else in it, or without a card', () => {
+            expect(commandResultsMessage('x', '', {payload: ['Up.', [1, 2], chartCard(CHART)]}, 4096)).toMatch(/\["Up\.",\[1,2\],\{"card":"chart"/);
+            expect(commandResultsMessage('x', '', {payload: ['Up.', 'Down.']}, 4096)).toMatch(/\["Up\.","Down\."\]$/);
+            expect(commandResults('x', '', {payload: ['Up.', 'Down.']}, 4096).shown).toContain('```json\n[\n    "Up.",');
+        });
     });
 
     it('says in the fold how much of the result the model read when it was cut', () => {

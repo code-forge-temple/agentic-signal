@@ -33,15 +33,21 @@ const CROWDED_POINTS_OPTIONS: ChartOptions<"line"> = {
     interaction: {mode: "nearest", intersect: false},
 };
 
-/** The line chart's Chart.js options: its `title`, and with `hideCrowdedPoints`, no dots on points too close for them. */
-export const lineChartOptions = (title: string | undefined, hideCrowdedPoints: boolean): ChartOptions<"line"> => ({
+export type LineChartLook = {
+    hideCrowdedPoints: boolean;
+    /** No title or legend of its own: a card around the chart shows them. */
+    bare: boolean;
+};
+
+/** The line chart's Chart.js options: its `title` and legend, unless `bare`, and the dots its look asks for. */
+export const lineChartOptions = (title: string | undefined, {hideCrowdedPoints, bare}: LineChartLook): ChartOptions<"line"> => ({
     responsive: true,
     maintainAspectRatio: false,
     color: TEXT_COLOR,
     scales: {x: AXIS, y: AXIS},
     plugins: {
-        legend: {display: true, labels: {color: TEXT_COLOR}},
-        title: {display: Boolean(title), text: title, color: TEXT_COLOR},
+        legend: {display: !bare, labels: {color: TEXT_COLOR}},
+        title: {display: !bare && Boolean(title), text: title, color: TEXT_COLOR},
     },
     ...(hideCrowdedPoints ? CROWDED_POINTS_OPTIONS : {}),
 });

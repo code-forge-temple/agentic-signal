@@ -1,0 +1,123 @@
+/* The chart and 3D structure cards, in the flight card's layout and colours (FlightCard.scss): the picture edge to
+   edge on top, then the title, legend and footer. */
+.chat-card {
+    display: flex;
+    flex-direction: column;
+    margin: 6px 0;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    overflow: hidden;
+    background: #0f2c42;
+    color: #fff;
+
+    /* The 3D view's own background too (structureView.ts). */
+    .chat-card-visual {
+        position: relative;
+        background: #0b2436;
+    }
+
+    .chat-card-controls {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        display: flex;
+        gap: 2px;
+        border-radius: 6px;
+        background: rgba(11, 36, 54, 0.75);
+
+        .MuiIconButton-root {
+            color: rgba(255, 255, 255, 0.85);
+
+            &.Mui-disabled {
+                color: rgba(255, 255, 255, 0.25);
+            }
+        }
+
+        svg {
+            width: 16px;
+            height: 16px;
+        }
+    }
+
+    .chat-card-body {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 12px 16px 14px;
+    }
+
+    .chat-card-heading {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 2px 10px;
+        min-width: 0;
+    }
+
+    .chat-card-title {
+        font-size: 16px;
+        font-weight: 700;
+        overflow-wrap: anywhere;
+    }
+
+    .chat-card-muted {
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.65);
+    }
+
+    .chat-card-note {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.5;
+        color: rgba(255, 255, 255, 0.8);
+    }
+
+    .chat-card-legend {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 10px;
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.7);
+    }
+
+    .chat-card-swatch {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+
+        i {
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+        }
+    }
+
+    .chat-card-footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 4px 10px;
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.55);
+
+        a {
+            color: #90caf9;
+        }
+    }
+
+    /* Opened large: the card fills its dialog, and its picture takes the room. */
+    &.chat-card-large {
+        flex: 1;
+        min-height: 0;
+        margin: 0;
+
+        .chat-card-visual {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            min-height: min(60vh, 640px);
+        }
+    }
+}

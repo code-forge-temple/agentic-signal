@@ -9,9 +9,10 @@ import {sanitizeJsonInput} from "../../../../nodes/ToolNode/tools/utils/sanitize
 import {CardData, CardProblem, ChatCard, DrawnCard, isDrawnCard, ResultCard} from "./chatCard";
 import {CHART_CARD} from "./chart/chartCardType";
 import {FLIGHT_CARD} from "./flight/flightCardType";
+import {STRUCTURE_CARD} from "./structure/structureCardType";
 
 
-const CHAT_CARDS: ChatCard[] = [CHART_CARD, FLIGHT_CARD];
+const CHAT_CARDS: ChatCard[] = [CHART_CARD, FLIGHT_CARD, STRUCTURE_CARD];
 
 const cardFor = (type: string) => CHAT_CARDS.find(card => card.type === type.toLowerCase());
 

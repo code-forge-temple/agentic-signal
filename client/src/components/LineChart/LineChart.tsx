@@ -20,14 +20,16 @@ type LineChartProps = {
     className?: string;
     /** Points get no dots while they're too close for them (the AI Buddy's small charts; a maximized dialog has room). */
     hideCrowdedPoints?: boolean;
+    /** No title or legend of its own: the AI Buddy's chart card shows them around it. */
+    bare?: boolean;
 };
 
 /**
  * A line chart filling its box: the Display Chart node's, drawn alike in the AI Buddy's replies. Its box is left out
  * of the chat panel's drag, so a click on the legend hides a line instead.
  */
-export function LineChart ({lineData, className, hideCrowdedPoints = false}: LineChartProps) {
-    const options = useMemo(() => lineChartOptions(lineData.title, hideCrowdedPoints), [lineData.title, hideCrowdedPoints]);
+export function LineChart ({lineData, className, hideCrowdedPoints = false, bare = false}: LineChartProps) {
+    const options = useMemo(() => lineChartOptions(lineData.title, {hideCrowdedPoints, bare}), [lineData.title, hideCrowdedPoints, bare]);
 
     return (
         <div className={className ? `line-chart ${className}` : "line-chart"}>

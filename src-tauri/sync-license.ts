@@ -11,12 +11,12 @@
 const SOURCE = "LICENSE.md";
 const TARGET = "src-tauri/LICENSE.txt";
 
-const ASCII_FOR: Record<string, string> = {"©": "(C)", "®": "(R)", "™": "(TM)", "—": "-", "–": "-", "‘": "'", "’": "'", "“": "\"", "”": "\"", "…": "...", " ": " "};
+const ASCII_FOR: Record<string, string> = {"©": "(C)", "®": "(R)", "™": "(TM)", "—": "-", "–": "-", "‘": "'", "’": "'", "“": "\"", "”": "\"", "…": "...", " ": " ", "ë": "e"};
 
 function toPlainText (markdown: string): string {
     const lines = markdown.replace(/\r\n?/g, "\n").split("\n").map((line) => {
         const text = line
-            .replace(/[©®™—–‘’“”… ]/g, (char) => ASCII_FOR[char])
+            .replace(/[©®™—–‘’“”… ë]/g, (char) => ASCII_FOR[char])
             .replace(/\p{Extended_Pictographic}️?\s?/gu, "")
             .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1 ($2)")
             .replace(/\*\*|__|`/g, "")

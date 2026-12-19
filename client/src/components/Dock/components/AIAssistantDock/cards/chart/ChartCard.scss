@@ -1,0 +1,37 @@
+/* The chart in a chart card (CardFrame.scss). Chart.js sizes its canvas from its own box, so the room around it is the
+   picture area's. */
+.chart-card {
+    /* The chart starts under the Open large button, which would cover the end of a rising line. */
+    .chat-card-visual {
+        padding: 44px 12px 8px;
+    }
+
+    .chart-card-chart {
+        height: 200px;
+    }
+
+    &.chat-card-large {
+        .chat-card-visual {
+            padding-top: 16px;
+        }
+
+        .chart-card-chart {
+            flex: 1;
+            height: auto;
+        }
+    }
+
+    .chart-card-chip {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+
+        &[aria-pressed="false"] {
+            opacity: 0.45;
+            text-decoration: line-through;
+        }
+    }
+}

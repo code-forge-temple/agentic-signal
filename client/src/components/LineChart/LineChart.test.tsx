@@ -34,6 +34,8 @@ const chartOf = (width: number, points: number) => ({chart: {width, data: {label
 
 const LINE = toLineData([1, 2, 3], 'Sales')!;
 
+const ownTitleAndLegend = () => [drawn.options?.plugins?.title?.display, drawn.options?.plugins?.legend?.display];
+
 describe('roomyPointRadius', () => {
     it('leaves out the dots while points are closer than 8 px, as 100 days are in a chat reply', () => {
         expect(roomyPointRadius(chartOf(420, 100))).toBe(0);
@@ -56,6 +58,14 @@ describe('LineChart', () => {
 
         expect(drawn.options?.elements).toBeUndefined();
         expect(drawn.options?.interaction).toBeUndefined();
+    });
+
+    it('draws its title and legend by default, and leaves them to a card around it when bare', () => {
+        render(<LineChart lineData={{...LINE, title: 'Sales'}} />);
+        expect(ownTitleAndLegend()).toEqual([true, true]);
+
+        render(<LineChart lineData={{...LINE, title: 'Sales'}} bare />);
+        expect(ownTitleAndLegend()).toEqual([false, false]);
     });
 
     it('hides crowded points when asked, with the tooltip at the point nearest the pointer', () => {

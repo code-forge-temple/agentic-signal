@@ -20,7 +20,9 @@ const paramsFor = async (gene: string, organism = '') => Object.fromEntries(new 
 
 type Organism = {scientificName: string; commonName?: string};
 
-type Entry = {id: string; name: string; gene?: string; synonyms?: string[]; comments?: unknown[]; refs?: string[]; organism?: Organism};
+type CrossReference = {database: string; id: string; properties?: {key: string; value: string}[]};
+
+type Entry = {id: string; name: string; gene?: string; synonyms?: string[]; comments?: unknown[]; refs?: (string | CrossReference)[]; organism?: Organism};
 
 // An entry as UniProt returns it for the fields the search asks for.
 const HUMAN = {scientificName: 'Homo sapiens', commonName: 'Human'};
@@ -31,13 +33,24 @@ const entry = ({id, name, gene, synonyms = [], comments = [], refs = [], organis
     organism,
     sequence: {length: 393},
     comments,
-    uniProtKBCrossReferences: refs.map(database => ({database, id: 'x'})),
+    uniProtKBCrossReferences: refs.map(ref => (typeof ref === 'string' ? {database: ref, id: 'x'} : ref)),
 });
+// A measured structure as UniProt lists it: "2.50 A", or "-" for NMR.
+const pdb = (id: string, method: string, resolution: string): CrossReference =>
+    ({database: 'PDB', id, properties: [{key: 'Method', value: method}, {key: 'Resolution', value: resolution}, {key: 'Chains', value: 'A=1-393'}]});
 const searched = (term: string, organism = ''): Request => ({url: 'https://rest.uniprot.org/uniprotkb/search', dataType: 'json', search: {term, organism}});
 
-// The Aggregator passes on the request and UniProt's reply, in the order they arrived.
-const reportOf = (...inputs: unknown[]) => jsonata(REPORT).evaluate(inputs) as Promise<string>;
+// The Aggregator passes on the request and UniProt's reply, in the order they arrived. The result is the report, or the
+// report and a structure card.
+const resultOf = (...inputs: unknown[]) => jsonata(REPORT).evaluate(inputs) as Promise<unknown>;
+const textOf = (result: unknown) => (Array.isArray(result) ? result[0] : result) as string;
+const reportOf = async (...inputs: unknown[]) => textOf(await resultOf(...inputs));
 const reportFor = (term: string, results: unknown[]) => reportOf(searched(term), {results});
+const cardFor = async (term: string, results: unknown[]) => {
+    const result = await resultOf(searched(term), {results});
+
+    return Array.isArray(result) ? result[1] : undefined;
+};
 
 const disease = (name: string, acronym?: string) => ({commentType: 'DISEASE', disease: {diseaseId: name, acronym, description: `${name} (PubMed:1).`}});
 const P53 = entry({
@@ -146,6 +159,38 @@ describe('/protein report', () => {
 
         it('says there\'s no entry when only other species matched', async () => {
             expect(await reportOf(searched('HBB', 'Mus musculus'), {results: [BAT, CRESS]})).toBe('UniProt has no reviewed entry for `HBB` in Mus musculus.');
+        });
+    });
+
+    describe('structure card', () => {
+        const structure = (source: string, id: string, name: string) => ({card: 'structure', data: {source, id, name}});
+        const MEASURED = [pdb('2XYZ', 'X-ray', '2.50 A'), pdb('1NMR', 'NMR', '-'), pdb('3ABC', 'X-ray', '1.80 A'), pdb('4EMX', 'EM', '3.10 A')];
+
+        it('follows the report with AlphaFold DB\'s model when UniProt lists one, named as UniProt names the protein', async () => {
+            const result = await resultOf(searched('TP53'), {results: [P53]});
+
+            expect(result).toEqual([await reportFor('TP53', [P53]), structure('alphafold', 'P04637', 'Cellular tumor antigen p53')]);
+        });
+
+        it('shows the measured structure with the best resolution when AlphaFold DB has no model', async () => {
+            expect(await cardFor('BARE', [entry({id: 'P2', name: 'Bare', gene: 'BARE', refs: MEASURED})])).toEqual(structure('pdb', '3ABC', 'Bare'));
+        });
+
+        it('shows an NMR structure, which has no resolution, when it\'s the only one', async () => {
+            expect(await cardFor('BARE', [entry({id: 'P2', name: 'Bare', gene: 'BARE', refs: [pdb('1NMR', 'NMR', '-')]})])).toEqual(structure('pdb', '1NMR', 'Bare'));
+        });
+
+        it('puts NMR structures after those with a resolution', async () => {
+            const refs = [pdb('1NMR', 'NMR', '-'), pdb('4EMX', 'EM', '3.10 A')];
+
+            expect(await cardFor('BARE', [entry({id: 'P2', name: 'Bare', gene: 'BARE', refs})])).toEqual(structure('pdb', '4EMX', 'Bare'));
+        });
+
+        it('returns the report alone when there\'s no structure to show', async () => {
+            const bare = entry({id: 'P2', name: 'Bare', gene: 'BARE'});
+
+            expect(await resultOf(searched('BARE'), {results: [bare]})).toBe(await reportFor('BARE', [bare]));
+            expect(await resultOf(searched('zzqx'), {results: []})).toBe('UniProt has no reviewed entry for `zzqx` in human.');
         });
     });
 

@@ -281,11 +281,6 @@
         }
 
         /* A chart card in a reply (drawn under it from a command's result, or where the AI Buddy wrote a `chart` block). */
-        .chat-log-chart {
-            height: 240px;
-            margin: 6px 0;
-        }
-
         /* A muted line in a reply: a card drawing or not drawn, a reply that gave no answer (or only its thinking). */
         .chat-log-card-note,
         .chat-log-reply-note {

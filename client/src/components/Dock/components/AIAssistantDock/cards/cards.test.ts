@@ -8,6 +8,7 @@ import {describe, expect, it} from 'vitest';
 import {blockCardFor, cardForModel, cardProblemNote, chatCardsPrompt, hasCardBlock, isMarkedCard, readCardBlock, resultCards} from './cards';
 import {CHART_CARD} from './chart/chartCardType';
 import {FLIGHT_CARD} from './flight/flightCardType';
+import {STRUCTURE_CARD} from './structure/structureCardType';
 
 
 const OHLC = {labels: ['Mon', 'Tue'], datasets: [{label: 'Close', data: [230.5, 228.1]}], title: 'TSLA'};
@@ -21,6 +22,9 @@ const FLIGHT = {
     to: {icao: 'KJFK', iata: 'JFK', city: 'New York', name: 'John F Kennedy International Airport', lat: 40.6398, lng: -73.7789, utcOffsetMinutes: -300},
     checkedAt: Date.UTC(2026, 11, 16, 10),
 };
+
+const INSULIN = {source: 'alphafold', id: 'P01308', name: 'Insulin'};
+const structure = (data: unknown) => ({card: 'structure', data});
 
 describe('resultCards', () => {
     it('draws a result marked as a chart card, from the command that gave it', () => {
@@ -52,6 +56,14 @@ describe('resultCards', () => {
     it('takes a part naming a card the chat doesn\'t know for data, as another API\'s records may look', () => {
         expect(resultCards([{card: 'visa', data: {last4: '4242'}}, {card: 'map', data: {}}], 'x')).toEqual([]);
         expect(resultCards({card: 'visa', data: {last4: '4242'}}, 'x')).toEqual([]);
+    });
+
+    it('draws a structure card after /protein\'s report', () => {
+        expect(resultCards(['## Insulin (INS)', structure(INSULIN)], 'protein')).toEqual([{type: 'structure', data: INSULIN, command: 'protein'}]);
+    });
+
+    it('can\'t draw a structure whose id isn\'t in its source\'s form', () => {
+        expect(resultCards(['text', structure({source: 'alphafold', id: 'AF-P01308-F1'})], 'x')).toEqual([{type: 'structure', problem: 'unreadable'}]);
     });
 
     it('draws a flight card from the /flight result', () => {
@@ -94,6 +106,10 @@ describe('cardForModel', () => {
         expect(cardForModel(broken)).toBe(broken);
     });
 
+    it('gives the model one line for a structure card, never its file', () => {
+        expect(cardForModel(structure(INSULIN))).toEqual({card: 'structure', data: 'A 3D view of Insulin (AlphaFold DB, P01308) is drawn under your reply.'});
+    });
+
     it('leaves a card as the result has it when its card gives the model nothing else, or there is no such card', () => {
         const marked = chart({...OHLC, note: 'Closes this week'});
 
@@ -105,6 +121,8 @@ describe('cardForModel', () => {
 describe('card blocks', () => {
     it('are drawn only for a card the AI Buddy may write, whatever the language\'s case', () => {
         expect(blockCardFor('chart')).toBe(CHART_CARD);
+        expect(blockCardFor('structure')).toBe(STRUCTURE_CARD);
+        expect(hasCardBlock('```structure\n{"source": "pdb", "id": "4INS"}\n```')).toBe(true);
         expect(blockCardFor('flight')).toBeUndefined();
         expect(hasCardBlock('```flight\n{}\n```')).toBe(false);
         expect(blockCardFor('Chart')).toBe(CHART_CARD);
@@ -115,6 +133,12 @@ describe('card blocks', () => {
     it('are read from their JSON', () => {
         expect(readCardBlock(CHART_CARD, JSON.stringify(OHLC), {forgiving: false})).toEqual(OHLC);
         expect(readCardBlock(CHART_CARD, '[3, 1, 2]', {forgiving: false})).toEqual([3, 1, 2]);
+    });
+
+    it('read a structure as its source writes the id', () => {
+        expect(readCardBlock(STRUCTURE_CARD, '{"source": "PDB", "id": "4ins", "name": "Insulin"}', {forgiving: false})).toEqual({source: 'pdb', id: '4INS', name: 'Insulin'});
+        expect(readCardBlock(STRUCTURE_CARD, JSON.stringify(structure(INSULIN)), {forgiving: false})).toEqual(INSULIN);
+        expect(readCardBlock(STRUCTURE_CARD, '{"source": "pdb", "id": "insulin"}', {forgiving: true})).toBeUndefined();
     });
 
     it('are read from inside a card of their own type, as the AI Buddy may copy one from a result', () => {
@@ -152,7 +176,7 @@ describe('card blocks', () => {
 
 describe('chatCardsPrompt', () => {
     it('shows the model how to write the cards it may write, and names nothing as drawn', () => {
-        expect(chatCardsPrompt()).toBe(CHART_CARD.blockPrompt);
+        expect(chatCardsPrompt()).toBe(`${CHART_CARD.blockPrompt}${STRUCTURE_CARD.blockPrompt}`);
     });
 
     it('names the cards drawn under the reply, once each', () => {
@@ -164,6 +188,10 @@ describe('chatCardsPrompt', () => {
 
     it('names a flight card drawn under the reply', () => {
         expect(chatCardsPrompt(resultCards({card: 'flight', data: FLIGHT}, 'flight'))).toContain('- A flight card is already drawn under your reply');
+    });
+
+    it('names a structure card drawn under the reply', () => {
+        expect(chatCardsPrompt(resultCards(['text', structure(INSULIN)], 'protein'))).toContain('- A 3D view of the structure is already drawn under your reply');
     });
 
     it('names no card that can\'t be drawn', () => {

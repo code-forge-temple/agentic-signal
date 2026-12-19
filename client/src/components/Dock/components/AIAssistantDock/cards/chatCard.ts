@@ -50,6 +50,12 @@ export function asChatCard<T> ({Card, read, forModel, ...card}: ChatCardType<T>)
 
 export type CardProblem = "unreadable";
 
+/**
+ * Sent up the page by a card each time its height changes, as a 3D card's does once its file comes, with how much it
+ * grew (`ScrollGrowth`): the chat follows it.
+ */
+export const CARD_RESIZED_EVENT = "agentic-signal:card-resized";
+
 /** A card in a command's result that is drawn: its data as its card read it, and the command whose result holds it. */
 export type DrawnCard = {type: string; data: CardData; command: string};
 

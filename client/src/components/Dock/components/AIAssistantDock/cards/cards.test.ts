@@ -25,6 +25,7 @@ const FLIGHT = {
 
 const INSULIN = {source: 'alphafold', id: 'P01308', name: 'Insulin'};
 const structure = (data: unknown) => ({card: 'structure', data});
+const structureLine = (what: string) => ({card: 'structure', data: `A 3D view of ${what} is drawn under your reply.`});
 
 describe('resultCards', () => {
     it('draws a result marked as a chart card, from the command that gave it', () => {
@@ -107,7 +108,13 @@ describe('cardForModel', () => {
     });
 
     it('gives the model one line for a structure card, never its file', () => {
-        expect(cardForModel(structure(INSULIN))).toEqual({card: 'structure', data: 'A 3D view of Insulin (AlphaFold DB, P01308) is drawn under your reply.'});
+        expect(cardForModel(structure(INSULIN))).toEqual(structureLine('Insulin (AlphaFold DB, P01308)'));
+        expect(cardForModel(structure({source: 'pdb', id: '4INS', name: 'Insulin'}))).toEqual(structureLine('Insulin (PDB, 4INS)'));
+        expect(cardForModel(structure({source: 'pubchem', id: 2519, name: 'Caffeine'}))).toEqual(structureLine('Caffeine (PubChem, CID 2519)'));
+    });
+
+    it('names a structure by its source and id alone when its data has no name', () => {
+        expect(cardForModel(structure({source: 'pubchem', id: '2519'}))).toEqual(structureLine('PubChem CID 2519'));
     });
 
     it('leaves a card as the result has it when its card gives the model nothing else, or there is no such card', () => {

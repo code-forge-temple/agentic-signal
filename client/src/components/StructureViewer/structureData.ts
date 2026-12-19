@@ -20,12 +20,40 @@ const ID_FORMS: Record<StructureSource, RegExp> = {
     pubchem: /^[1-9][0-9]{0,8}$/,
 };
 
-/** A structure card's data: where the structure is and its id there. `name` is only for the model: the card shows the source's. */
-const StructureDataSchema = z.object({
-    source: z.string().transform(source => source.trim().toLowerCase()).pipe(z.enum(SOURCES)),
-    id: z.union([z.string(), z.number()]).transform(id => String(id).trim().toUpperCase()),
-    name: z.string().nullish().transform(name => name?.trim() || undefined),
-}).refine(({source, id}) => ID_FORMS[source].test(id));
+// The source of an id given without one: the forms don't overlap, but for a number of 4 digits, which the PDB's form
+// allows too. A PDB ID holds letters, so a number is a CID.
+const INFERRED_ORDER: StructureSource[] = ["alphafold", "pubchem", "pdb"];
+
+const sourceOf = (id: string) => INFERRED_ORDER.find(source => ID_FORMS[source].test(id));
+
+const WRONG_FORM = "This ID isn't in its source's form: a UniProt accession for alphafold (P01308), a 4-character PDB ID for pdb (4INS), a CID number for pubchem (2519).";
+// eslint-disable-next-line max-len
+const NO_FORM = "Without a source, the ID's form says where it is, and this ID has none of them: a UniProt accession for AlphaFold DB (P01308), a 4-character PDB ID (4INS), a CID number for PubChem (2519).";
+
+const StructureFieldsSchema = z.object({
+    source: z.string().transform(source => source.trim().toLowerCase()).pipe(z.enum(SOURCES)).nullish()
+        // eslint-disable-next-line max-len
+        .describe("alphafold for AlphaFold DB's predicted model, pdb for a measured structure in the PDB, pubchem for a small molecule's 3D model in PubChem. Optional: without it, the ID's form says which."),
+    id: z.union([z.string(), z.number()]).transform(id => String(id).trim().toUpperCase())
+        .describe("The structure's ID at its source: a UniProt accession for alphafold (P01308), a 4-character PDB ID for pdb (4INS), a compound's CID for pubchem (2519)."),
+    name: z.string().nullish().transform(name => name?.trim() || undefined)
+        .describe("What to call it, optional: the viewer shows the name its source gives it."),
+});
+
+/**
+ * A structure's data: where it is and its id there, or its id alone, whose form says where. A source given wins: an id
+ * not in its form isn't moved to another source. `name` is only for the model: the viewer shows the source's. Always an
+ * object: a bare number in a ```structure block would parse at every digit while the reply streams in, each a CID.
+ */
+export const StructureDataSchema = StructureFieldsSchema.transform(({source, ...data}, context) => {
+    const found = source ?? sourceOf(data.id);
+
+    if (found && ID_FORMS[found].test(data.id)) return {source: found, ...data};
+
+    context.addIssue({code: z.ZodIssueCode.custom, path: ["id"], message: source ? WRONG_FORM : NO_FORM});
+
+    return z.NEVER;
+});
 
 export type StructureData = z.infer<typeof StructureDataSchema>;
 
@@ -73,11 +101,3 @@ export const structureKey = ({source, id}: StructureData): string => `${source}:
 
 /** "P01308", "CID 2519": an id as its source writes it. */
 export const sourceId = ({source, id}: StructureData): string => STRUCTURE_SOURCES[source].idPrefix + id;
-
-/** What the model reads in place of the card's data: one line, never the file. */
-export function structureForModel (data: StructureData): string {
-    const {label} = STRUCTURE_SOURCES[data.source];
-    const what = data.name ? `${data.name} (${label}, ${sourceId(data)})` : `${label} ${sourceId(data)}`;
-
-    return `A 3D view of ${what} is drawn under your reply.`;
-}

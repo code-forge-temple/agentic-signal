@@ -1,4 +1,5 @@
-/* The 3D view in a structure card (CardFrame.scss): its stage, the view in it, and its last frame while off screen. */
+/* The 3D view in a structure card or opened large (CardFrame.scss): its stage, the view in it, and its last frame while
+   off screen. */
 .structure-card {
     .structure-card-stage {
         position: relative;
@@ -33,6 +34,12 @@
         > .chat-card-note {
             position: static;
         }
+    }
+
+    .structure-view-spinner {
+        margin-right: 6px;
+        vertical-align: middle;
+        color: rgba(255, 255, 255, 0.4) !important;
     }
 
     &.chat-card-large .structure-card-stage {

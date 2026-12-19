@@ -70,6 +70,7 @@
 - [Delayed Snapshot](https://agentic-signal.com/docs/nodes/data/delayed-snapshot)
 - [Data Validation](https://agentic-signal.com/docs/nodes/data/data-validation)
 - [Chart](https://agentic-signal.com/docs/nodes/output/chart)
+- [Display 3D Structure](https://agentic-signal.com/docs/nodes/output/structure)
 - [Data Flow Spy](https://agentic-signal.com/docs/nodes/output/data-flow-spy)
 - [Timer](https://agentic-signal.com/docs/nodes/input/timer)
 - [Workflow Input](https://agentic-signal.com/docs/nodes/input/workflow-input)

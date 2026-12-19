@@ -14,6 +14,7 @@ This section contains ready-to-use workflow examples that you can download and i
 - [**Google Calendar Listing**](/docs/workflows/data/gcalendar-listing) – List and summarize upcoming Google Calendar events  
 - [**Current Time**](/docs/workflows/data/current-time) – Get and display the current date and time  
 - [**Timeseries Chart**](/docs/workflows/data/timeseries-chart) – Fetch, reformat, and visualize time series data as a chart  
+- [**Protein 3D Structure**](/docs/workflows/data/protein-3d-structure) – Look up a protein in UniProt and show its 3D structure from AlphaFold DB or the PDB  
 - [**Product Data Validation and Visualization**](/docs/workflows/data/product-data-validation-and-visualization) – Validate and chart product data from an API  
 - [**Customer Total Spend Analysis**](/docs/workflows/data/customer-total-spend-analysis) – Analyze and visualize total customer spend from a dataset  
 - [**Stock Analysis & AI Prediction**](/docs/workflows/data/stock-analysis-ai-prediction) – AI-powered stock trading analysis combining technical indicators with news sentiment  

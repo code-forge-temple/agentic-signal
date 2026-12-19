@@ -1,0 +1,64 @@
+{
+    "nodes": [
+        {
+            "type": "api-request",
+            "id": "c0a42f65-3cd6-4425-bfe6-398d39093c58",
+            "position": {
+                "x": 100,
+                "y": 100
+            },
+            "data": {
+                "title": "API Request",
+                "url": "https://rest.uniprot.org/uniprotkb/search?format=json&size=1&fields=accession,protein_name,xref_alphafolddb,xref_pdb&query=gene_exact:INS AND organism_id:9606 AND reviewed:true",
+                "method": "GET",
+                "headers": {},
+                "body": "",
+                "dataType": "json",
+                "dataProvidedByUpstream": false
+            }
+        },
+        {
+            "type": "json-reformatter",
+            "id": "ede8be69-d914-414d-ad2d-e8bbd6228bbd",
+            "position": {
+                "x": 330,
+                "y": 100
+            },
+            "data": {
+                "title": "JSON Reformatter",
+                "jsonataExpression": "/* UniProt's entry as the structure to show: AlphaFold DB's predicted model when UniProt lists one, else the measured\n   structure in the PDB with the best resolution (\"2.50 A\"; NMR's \"-\" goes last). */\n(\n    $entry := results[0];\n    $exists($entry) ? () : $error(\"UniProt has no reviewed entry for this gene in this species: check gene_exact and organism_id at the end of the API Request's URL.\");\n    $resolution := function($xref) {(\n        $found := $match($xref.properties[key = \"Resolution\"].value, /^[0-9]+(\\.[0-9]+)?/);\n        $found ? $number($found.match) : 1000000\n    )};\n    $best := $sort($entry.uniProtKBCrossReferences[database = \"PDB\"], function($a, $b) {$resolution($a) > $resolution($b)})[0];\n    $name := $entry.proteinDescription.recommendedName.fullName.value;\n    $exists($entry.uniProtKBCrossReferences[database = \"AlphaFoldDB\"])\n        ? {\"source\": \"alphafold\", \"id\": $entry.primaryAccession, \"name\": $name}\n        : $best\n            ? {\"source\": \"pdb\", \"id\": $best.id, \"name\": $name}\n            : $error(\"Neither AlphaFold DB nor the PDB has a structure of \" & $name & \".\")\n)"
+            }
+        },
+        {
+            "type": "structure",
+            "id": "7e2d7dfa-2faf-4ccf-8a52-b38fd409f1fe",
+            "position": {
+                "x": 520,
+                "y": 100
+            },
+            "data": {
+                "title": "Display 3D Structure"
+            }
+        }
+    ],
+    "edges": [
+        {
+            "type": "smoothstep",
+            "animated": false,
+            "source": "c0a42f65-3cd6-4425-bfe6-398d39093c58",
+            "sourceHandle": "flow",
+            "target": "ede8be69-d914-414d-ad2d-e8bbd6228bbd",
+            "targetHandle": "flow",
+            "id": "ce3e842c-aed0-4dd8-a5bb-d479b30cd131"
+        },
+        {
+            "type": "smoothstep",
+            "animated": false,
+            "source": "ede8be69-d914-414d-ad2d-e8bbd6228bbd",
+            "sourceHandle": "flow",
+            "target": "7e2d7dfa-2faf-4ccf-8a52-b38fd409f1fe",
+            "targetHandle": "flow",
+            "id": "2b1ece38-17b2-4bec-a9fd-8ba5bf2145d1"
+        }
+    ]
+}

@@ -40,6 +40,7 @@ Legend:
 - [Delayed Snapshot](/docs/nodes/data/delayed-snapshot)
 - [Data Validation](/docs/nodes/data/data-validation)
 - [Chart](/docs/nodes/output/chart)
+- [Display 3D Structure](/docs/nodes/output/structure)
 - [Data Flow Spy](/docs/nodes/output/data-flow-spy)
 - [Timer](/docs/nodes/input/timer)
 - [Workflow Input](/docs/nodes/input/workflow-input)

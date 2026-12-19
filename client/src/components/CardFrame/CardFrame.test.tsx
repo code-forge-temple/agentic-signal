@@ -9,7 +9,7 @@
 import {act, cleanup, render, screen} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {CardFrame} from './CardFrame';
-import {CARD_RESIZED_EVENT} from './chatCard';
+import {CARD_RESIZED_EVENT} from './useCardResizeNotice';
 
 
 // The card a stand-in observer watches, and how to say it changed size.

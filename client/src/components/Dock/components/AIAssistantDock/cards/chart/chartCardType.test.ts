@@ -51,7 +51,7 @@ describe('the chart card', () => {
         const {description} = WorkflowOutputNodeDescriptor.metadata;
 
         expect(description).toContain('{"card": "chart", "data": <chart data as a Display Chart node takes it>}');
-        expect(description).toContain('wrap the chart data on its way into the Workflow Output');
-        expect(description).toContain('Other nodes, such as a Display Chart node or an LLM node, take the chart data unwrapped.');
+        expect(description).toContain('wrap its data on its way into the Workflow Output');
+        expect(description).toContain('Other nodes, such as a Display Chart, a Display 3D Structure or an LLM node, take the data unwrapped.');
     });
 });

@@ -5,7 +5,7 @@
  ************************************************************************/
 
 import {asChatCard} from "../chatCard";
-import {readStructure, StructureData, structureForModel} from "./structureData";
+import {readStructure, sourceId, STRUCTURE_SOURCES, StructureData} from "../../../../../StructureViewer";
 import {StructureCard} from "./StructureCard";
 
 
@@ -28,6 +28,14 @@ ${fence}
 - Use only an ID that is in the conversation: in a command's results or in the user's message. Never write one from memory, even one you're sure of: a wrong ID shows another molecule.
 - Without such an ID, don't write a block: suggest /protein for a protein or /compound for a compound, whose results bring one and show the structure.`;
 /* eslint-enable max-len */
+
+/** What the model reads in place of the card's data: one line, never the file. */
+function structureForModel (data: StructureData): string {
+    const {label} = STRUCTURE_SOURCES[data.source];
+    const what = data.name ? `${data.name} (${label}, ${sourceId(data)})` : `${label} ${sourceId(data)}`;
+
+    return `A 3D view of ${what} is drawn under your reply.`;
+}
 
 /**
  * A molecule in 3D, from AlphaFold DB, the PDB or PubChem: from /protein's and /compound's results, marked

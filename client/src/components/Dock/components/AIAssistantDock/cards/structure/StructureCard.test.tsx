@@ -9,9 +9,9 @@
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {StructureCard} from './StructureCard';
-import {StructureData} from './structureData';
-import {StructureFile, StructureLoad} from './structureFiles';
-import type {fake3Dmol} from './fake3Dmol.test-utils';
+import {StructureData} from '../../../../../StructureViewer/structureData';
+import {StructureFile, StructureLoad} from '../../../../../StructureViewer/structureFiles';
+import type {fake3Dmol} from '../../../../../StructureViewer/fake3Dmol.test-utils';
 import {MAX_LIVE_VIEWS} from './liveViews';
 
 
@@ -19,7 +19,7 @@ import {MAX_LIVE_VIEWS} from './liveViews';
 const threeDmol = vi.hoisted(() => ({viewers: [] as ReturnType<typeof fake3Dmol>['viewers'], lib: undefined as ReturnType<typeof fake3Dmol>['lib'] | undefined}));
 
 vi.mock('3dmol', async () => {
-    const {fake3Dmol: makeFake} = await import('./fake3Dmol.test-utils');
+    const {fake3Dmol: makeFake} = await import('../../../../../StructureViewer/fake3Dmol.test-utils');
     const fake = makeFake();
 
     threeDmol.viewers = fake.viewers;
@@ -31,7 +31,7 @@ vi.mock('3dmol', async () => {
 // Each structure's download, as a test sets it: none set is one still on its way.
 const downloads = vi.hoisted(() => new Map<string, StructureLoad>());
 
-vi.mock('./structureFiles', () => ({
+vi.mock('../../../../../StructureViewer/structureFiles', () => ({
     loadStructure: ({source, id}: StructureData) => {
         const load = downloads.get(`${source}:${id}`);
 
@@ -263,6 +263,21 @@ describe('a structure card\'s view', () => {
         downloads.set('pubchem:2519', {state: 'loaded', file: {title: 'Caffeine', text: '2519', format: 'sdf'}});
         rerender(<StructureCard data={{...second}} />);
         expect(document.querySelector('.structure-view-still')).toBeNull();
+    });
+
+    it('opens large from the file the card holds, without downloading it again', async () => {
+        const before = threeDmol.viewers.length;
+        const data = shown('pdb');
+
+        render(<StructureCard data={data} />);
+        await screen.findByText('Insulin');
+        // The memory has let the file go, and the source no longer answers.
+        downloads.delete(`pdb:${data.id}`);
+        fireEvent.click(screen.getByRole('button', {name: 'Open large'}));
+
+        expect(await screen.findByRole('dialog', {name: 'Insulin'})).not.toBeNull();
+        await waitFor(() => expect(viewersAfter(before)).toHaveLength(1));
+        expect(screen.queryByText('Downloading the structure…')).toBeNull();
     });
 
     it('opens large in a dialog, from the card\'s angle, where the wheel zooms', async () => {

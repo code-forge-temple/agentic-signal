@@ -14,7 +14,7 @@ import {ChatTip} from './components/ChatTip';
 import {ROLE} from '../../../../../../../../constants';
 import {AI_ASSISTANT_TITLE, ChatAttachment, ChatEntry, ChatMessage, NOTICE_ROLE} from '../../../../constants';
 import {sentFilesUpTo} from '../../../../utils/chatAttachments';
-import {CARD_RESIZED_EVENT} from '../../../../cards/chatCard';
+import {CARD_RESIZED_EVENT} from '../../../../../../../CardFrame';
 import {useShareMessage} from '../../../../hooks/useShareMessage';
 
 type ChatLogProps = {

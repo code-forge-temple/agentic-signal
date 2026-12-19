@@ -13,12 +13,17 @@ import {createStructureView, load3Dmol, StructureView, SuspendedView} from "./st
 
 export type StructureLoading = StructureLoad | {state: "loading"};
 
-/** A structure's download: loading until its file comes, at once for one in memory. */
-export function useStructureLoad (data: StructureData): StructureLoading {
+/**
+ * A structure's download: loading until its file comes, at once for one in memory. A `known` file, one a card already
+ * holds, isn't downloaded again: the memory may have let it go.
+ */
+export function useStructureLoad (data: StructureData, known?: StructureFile): StructureLoading {
     const {source, id} = data;
-    const [load, setLoad] = useState<StructureLoading>(() => loadedStructure(data) ?? {state: "loading"});
+    const [load, setLoad] = useState<StructureLoading>(() => (known ? {state: "loaded", file: known} : loadedStructure(data) ?? {state: "loading"}));
 
     useEffect(() => {
+        if (known) return;
+
         let mounted = true;
 
         void loadStructure({source, id}).then((result) => {
@@ -28,7 +33,7 @@ export function useStructureLoad (data: StructureData): StructureLoading {
         return () => {
             mounted = false;
         };
-    }, [source, id]);
+    }, [source, id, known]);
 
     return load;
 }

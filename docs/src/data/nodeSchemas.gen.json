@@ -604,6 +604,11 @@
         "properties": {},
         "additionalProperties": false
     },
+    "structure": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+    },
     "timer": {
         "anyOf": [
             {

@@ -1,0 +1,47 @@
+---
+sidebar_position: 4
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+import protein3dStructureJson from '@site/static/workflows/protein-3d-structure.json';
+import { WorkflowJsonTab } from '@site/src/components/WorkflowJsonTab';
+import useBaseUrl from '@docusaurus/useBaseUrl';
+
+# Protein 3D Structure Workflow
+
+This workflow looks up a protein in UniProt and shows its 3D structure: AlphaFold DB's predicted model when there is one, else the measured structure in the PDB with the best resolution. None of the services needs a key.
+
+<Tabs>
+    <TabItem value="preview" label="Preview" default>
+        ![Protein 3D Structure Workflow](/img/workflows/protein-3d-structure-preview.webp)
+    </TabItem>
+
+    <TabItem value="json" label="JSON">
+        <WorkflowJsonTab downloadUrl={useBaseUrl("/workflows/protein-3d-structure.json")}>
+        {JSON.stringify(protein3dStructureJson, null, 4)}
+        </WorkflowJsonTab>
+    </TabItem>
+
+    <TabItem value="config" label="Node Configuration">
+        - [**API Request**](/docs/nodes/input/api-request)  
+            - URL: UniProt's search, for the reviewed human entry of the gene `INS` (insulin), with its AlphaFold DB and PDB cross-references
+            - Data Type: JSON
+        - [**JSON Reformatter**](/docs/nodes/data/json-reformatter)  
+            - Tool: a JSONata expression that picks the structure from UniProt's entry
+        - [**Display 3D Structure**](/docs/nodes/output/structure)  
+            - Shows the structure in 3D
+    </TabItem>
+</Tabs>
+
+---
+
+## Steps
+
+1. **Find the protein**: press **Run** on the API Request node. It asks UniProt for the reviewed human entry of the gene `INS`.
+2. **Pick the structure**: the JSON Reformatter node takes AlphaFold DB's model when UniProt lists one (its `AlphaFoldDB` cross-reference), else the PDB entry with the best resolution, and writes `{"source": ..., "id": ..., "name": ...}`.
+3. **Show it**: press **Output** on the Display 3D Structure node. It downloads the structure and shows it in 3D: drag to turn it, use the wheel to zoom.
+
+To see another protein, change `gene_exact:INS` at the end of the API Request's URL to another gene symbol, such as `gene_exact:HBB` for hemoglobin's beta chain. `organism_id:9606` is human: another species has its own NCBI taxonomy ID, such as `10090` for the mouse.
+
+When UniProt has no reviewed entry for the gene, or neither AlphaFold DB nor the PDB has a structure of the protein, the JSON Reformatter's logs say so.

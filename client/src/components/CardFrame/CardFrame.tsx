@@ -8,7 +8,7 @@ import {MouseEvent, ReactNode, useRef} from 'react';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import {Enlarge} from 'iconoir-react';
-import {BaseDialog} from '../../../../BaseDialog';
+import {BaseDialog} from '../BaseDialog';
 import {useCardResizeNotice} from './useCardResizeNotice';
 import './CardFrame.scss';
 

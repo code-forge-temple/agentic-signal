@@ -102,6 +102,7 @@ const sidebars: SidebarsConfig = {
                     label: 'Output Nodes',
                     items: [
                         'nodes/output/chart',
+                        'nodes/output/structure',
                         'nodes/output/data-flow-spy',
                         'nodes/output/reddit-post',
                         'nodes/output/slack-output',
@@ -130,6 +131,7 @@ const sidebars: SidebarsConfig = {
                         'workflows/data/slack-ai-web-search-bot',
                         'workflows/data/reddit-post',
                         'workflows/data/timeseries-chart',
+                        'workflows/data/protein-3d-structure',
                         'workflows/data/product-data-validation-and-visualization',
                         'workflows/data/rag-eval',
                         'workflows/data/ai-data-processing-overseer',

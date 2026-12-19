@@ -251,9 +251,9 @@ You can also ask the AI Buddy to show a structure whose ID is in the conversatio
 {"source": "pdb", "id": "4INS"}
 ```
 
-`source` is `alphafold` with a UniProt accession (`P01308`), `pdb` with a 4-character PDB ID, or `pubchem` with a compound's CID (`2519`). The AI Buddy is told never to write an ID from memory: without one in the conversation, it suggests `/protein` or `/compound`. While the reply is still coming in, the block shows **Drawing 3D structure…**; one the chat can't read shows as code, under **Couldn't draw this 3D structure**.
+`source` is `alphafold` with a UniProt accession (`P01308`), `pdb` with a 4-character PDB ID, or `pubchem` with a compound's CID (`2519`). It can be left out: each source's IDs have their own form. The AI Buddy is told never to write an ID from memory: without one in the conversation, it suggests `/protein` or `/compound`. While the reply is still coming in, the block shows **Drawing 3D structure…**; one the chat can't read shows as code, under **Couldn't draw this 3D structure**.
 
-To make your own command show a structure, have its workflow return `{"card": "structure", "data": {"source": "pdb", "id": "4INS", "name": "Insulin"}}`, alone or in a list with text, as for [a chart](#charts-from-commands). `name` is what the model reads; the card shows the source's own.
+To make your own command show a structure, have its workflow return `{"card": "structure", "data": {"source": "pdb", "id": "4INS", "name": "Insulin"}}`, alone or in a list with text, as for [a chart](#charts-from-commands). `name` is what the model reads; the card shows the source's own. In a workflow, the [Display 3D Structure Node](../nodes/output/structure) shows the same view from the same data, without the `card` wrapper.
 
 ## Math
 

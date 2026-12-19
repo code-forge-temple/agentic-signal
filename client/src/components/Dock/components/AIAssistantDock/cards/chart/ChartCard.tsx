@@ -7,7 +7,7 @@
 import {useMemo, useState} from 'react';
 import {LineChart, LineData, toLineData} from '../../../../../LineChart';
 import {ChartData} from '../../../../../nodes/ChartNode/types/input.types';
-import {CardControls, CardDialog, CardFooter, CardFrame, CardHeading, OpenLargeButton} from '../CardFrame';
+import {CardControls, CardDialog, CardFooter, CardFrame, CardHeading, OpenLargeButton} from '../../../../../CardFrame';
 import {chartAbout, chartKey, lineChips, toggleLine, withHiddenLines} from './chartLines';
 import './ChartCard.scss';
 

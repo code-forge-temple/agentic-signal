@@ -7,23 +7,6 @@
     background: #0f2c42;
     color: #fff;
 
-    .flight-map {
-        display: block;
-        width: 100%;
-        height: auto;
-    }
-
-    .flight-map-sea {
-        fill: #0b2436;
-    }
-
-    .flight-map-land {
-        fill: #1d4561;
-        stroke: #2c5f80;
-        stroke-width: 0.6;
-        stroke-linejoin: round;
-    }
-
     .flight-map-route {
         fill: none;
         stroke: #90caf9;

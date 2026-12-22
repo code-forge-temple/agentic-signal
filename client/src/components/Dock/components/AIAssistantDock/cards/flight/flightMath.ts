@@ -4,12 +4,10 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
+import {distanceKm, LatLng} from "../../../../../WorldMap";
 import {Airport, FlightData, Live} from "./flightData";
 
 
-export type LatLng = {lat: number; lng: number};
-
-const EARTH_RADIUS_KM = 6371.0088;
 const KMH_PER_KNOT = 1.852;
 const MS_PER_HOUR = 3_600_000;
 const MINUTES_PER_DAY = 1440;
@@ -17,17 +15,6 @@ const MINUTES_PER_DAY = 1440;
 const MIN_ESTIMATE_KMH = 200;
 // A position older than this was heard before it flew out of the receivers' range.
 const STALE_MS = 120_000;
-
-export const radians = (degrees: number) => (degrees * Math.PI) / 180;
-
-/** The shortest distance between two points on the Earth (haversine). */
-export function distanceKm (a: LatLng, b: LatLng): number {
-    const dLat = radians(b.lat - a.lat);
-    const dLng = radians(b.lng - a.lng);
-    const h = Math.sin(dLat / 2) ** 2 + Math.cos(radians(a.lat)) * Math.cos(radians(b.lat)) * Math.sin(dLng / 2) ** 2;
-
-    return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(h)));
-}
 
 export const pathKm = (points: LatLng[]) => points.slice(1).reduce((sum, point, index) => sum + distanceKm(points[index], point), 0);
 

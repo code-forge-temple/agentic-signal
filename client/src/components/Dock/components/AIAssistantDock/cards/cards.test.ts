@@ -7,6 +7,7 @@
 import {describe, expect, it} from 'vitest';
 import {blockCardFor, cardForModel, cardProblemNote, chatCardsPrompt, hasCardBlock, isMarkedCard, readCardBlock, resultCards} from './cards';
 import {CHART_CARD} from './chart/chartCardType';
+import {NEAR_TOKYO} from './earthquake/earthquake.test-utils';
 import {FLIGHT_CARD} from './flight/flightCardType';
 import {STRUCTURE_CARD} from './structure/structureCardType';
 
@@ -71,6 +72,10 @@ describe('resultCards', () => {
         expect(resultCards({card: 'flight', data: FLIGHT}, 'flight')).toEqual([{type: 'flight', data: FLIGHT, command: 'flight'}]);
     });
 
+    it('draws an earthquake card from the /earthquake result', () => {
+        expect(resultCards({card: 'earthquake', data: NEAR_TOKYO}, 'earthquake')).toEqual([{type: 'earthquake', data: NEAR_TOKYO, command: 'earthquake'}]);
+    });
+
     it('reads a card\'s type whatever its case', () => {
         expect(resultCards({card: 'Chart', data: [1, 2]}, 'x')).toEqual([{type: 'Chart', data: [1, 2], command: 'x'}]);
     });
@@ -99,6 +104,14 @@ describe('cardForModel', () => {
 
         expect(cardForModel(marked)).toEqual({card: 'flight', data: FLIGHT_CARD.forModel?.(FLIGHT_CARD.read(FLIGHT)!)});
         expect(JSON.stringify(cardForModel(marked))).toContain('BA117 (British Airways, callsign BAW117), London LHR to New York JFK');
+    });
+
+    it('gives the model a few lines about an earthquake card\'s quakes, never the list', () => {
+        const forModel = cardForModel({card: 'earthquake', data: NEAR_TOKYO}) as {card: string; data: string};
+
+        expect(forModel.card).toBe('earthquake');
+        expect(forModel.data).toMatch(/^3 earthquakes of M2\.5\+ within 300 km of Tokyo, Japan in the past 7 days, from EMSC/);
+        expect(forModel.data).not.toContain('emsc-csem.org');
     });
 
     it('leaves a flight card it can\'t read as the result has it', () => {
@@ -131,6 +144,7 @@ describe('card blocks', () => {
         expect(blockCardFor('structure')).toBe(STRUCTURE_CARD);
         expect(hasCardBlock('```structure\n{"source": "pdb", "id": "4INS"}\n```')).toBe(true);
         expect(blockCardFor('flight')).toBeUndefined();
+        expect(blockCardFor('earthquake')).toBeUndefined();
         expect(hasCardBlock('```flight\n{}\n```')).toBe(false);
         expect(blockCardFor('Chart')).toBe(CHART_CARD);
         expect(blockCardFor('json')).toBeUndefined();

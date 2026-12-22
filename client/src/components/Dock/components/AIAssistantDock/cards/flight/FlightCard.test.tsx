@@ -13,7 +13,7 @@ import {FlightData} from './flightData';
 
 
 // A square of land around London, in place of the world's outline.
-vi.mock('./useLandOutline', () => ({useLandOutline: () => ({rings: [[-3, 50, 2, 50, 2, 54, -3, 54, -3, 50]]})}));
+vi.mock('../../../../../WorldMap/useLandOutline', () => ({useLandOutline: () => ({rings: [[-3, 50, 2, 50, 2, 54, -3, 54, -3, 50]], borders: [[-1, 50, -1, 54]]})}));
 
 // vitest runs without `globals`, so testing-library's automatic cleanup is never registered.
 afterEach(() => {
@@ -43,7 +43,8 @@ describe('a flight card', () => {
         const {container} = render(<FlightCard data={FLYING} />);
 
         expect(screen.getByRole('img', {name: 'Map of BA117, London to New York'})).not.toBeNull();
-        expect(container.querySelector('.flight-map-land')).not.toBeNull();
+        expect(container.querySelector('.world-map-land')).not.toBeNull();
+        expect(container.querySelector('.world-map-borders')).not.toBeNull();
         expect(container.querySelector('.flight-map-flown')).not.toBeNull();
         expect(container.querySelector('.flight-map-plane')).not.toBeNull();
         expect(screen.getByText('In the air').className).toContain('in-air');

@@ -107,17 +107,23 @@
         }
     }
 
-    /* Opened large: the card fills its dialog, and its picture takes the room. */
+    /* Opened large: the card fills its dialog, and its picture takes the room. In a short window the picture gives way
+       first, then the card scrolls, so what is under the picture can always be reached. */
     &.chat-card-large {
-        flex: 1;
+        flex: 1 1 auto;
         min-height: 0;
         margin: 0;
+        overflow-y: auto;
 
         .chat-card-visual {
             display: flex;
             flex-direction: column;
-            flex: 1;
-            min-height: min(60vh, 640px);
+            flex: 1 1 min(60vh, 640px);
+            min-height: min(35vh, 320px);
+        }
+
+        .chat-card-body {
+            flex: none;
         }
     }
 }

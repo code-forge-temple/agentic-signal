@@ -7,15 +7,18 @@
 import {useEffect, useState} from "react";
 
 
-/** The world's land as rings of [lng, lat, lng, lat, …]: Natural Earth's 1:50m land, made by scripts/build-land-outline.ts. */
-export type LandOutline = {rings: number[][]};
+/**
+ * The world's land as rings of [lng, lat, lng, lat, …], and the countries' borders on land as lines of the same form:
+ * Natural Earth's 1:50m land and borders, made by scripts/build-land-outline.ts.
+ */
+export type LandOutline = {rings: number[][]; borders: number[][]};
 
 let loaded: LandOutline | undefined;
 let loading: Promise<LandOutline> | undefined;
 
 /**
- * The land outline once it has loaded. It's a few hundred KB, and only a flight card draws it, so it loads the first
- * time one asks; until then the map shows the sea and the route alone.
+ * The land outline once it has loaded. It's a few hundred KB, and only a map draws it, so it loads the first time one
+ * asks; until then the map shows the sea and what is drawn on it.
  */
 export function useLandOutline (): LandOutline | undefined {
     const [outline, setOutline] = useState(loaded);

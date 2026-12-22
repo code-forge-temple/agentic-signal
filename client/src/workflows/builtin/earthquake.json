@@ -1,0 +1,197 @@
+{
+    "nodes": [
+        {
+            "id": "earthquake-request",
+            "type": "workflow-input",
+            "position": {
+                "x": 0,
+                "y": 140
+            },
+            "data": {
+                "command": "earthquake",
+                "description": "Recent earthquakes on a map, worldwide or near a place, with the strongest listed, e.g. \"any earthquakes near Tokyo this week?\". Data: USGS worldwide, EMSC near a place, Open-Meteo to find the place."
+            }
+        },
+        {
+            "id": "request",
+            "type": "llm-process",
+            "position": {
+                "x": 215,
+                "y": 90
+            },
+            "data": {
+                "model": "",
+                "prompt": "The input asks about recent earthquakes, after \"Asked:\".\nReply with the place it asks about as it is named on a map: just the city, town or small island (Tokyo, not \"Tokyo, Japan\").\nThe place search only knows such places well. So when the input asks about something larger than a city, such as a state, a region, a country, a large island or a continent, reply with a main city in it as the place, near where most of its earthquakes happen (Los Angeles for California, Hilo for Hawaii, Padang for Sumatra), and with the larger area as the area (California).\nOtherwise reply with an empty string for the area.\nReply with an empty string for both the place and the area when the input names no place, or asks about the whole world.\nComplete a short name of a city or town (LA is Los Angeles), but never swap in a different one: a name you don't recognise is copied as written.\nReply with the ISO 3166-1 alpha-2 code of the place's country if the input names or clearly implies it (JP for Japan), otherwise an empty string.\nReply with the smallest magnitude it asks for (5 for \"M5+\" or \"magnitude 5 and up\"), or 0 when it gives no number.\nReply with how many days back it asks about (1 for today or the past 24 hours, 7 for this week, 30 for this month), or 0 when it doesn't say.",
+                "message": {
+                    "prefix": "Asked: "
+                },
+                "format": {
+                    "onSuccess": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"place\": {\n      \"type\": \"string\"\n    },\n    \"area\": {\n      \"type\": \"string\"\n    },\n    \"countryCode\": {\n      \"type\": \"string\"\n    },\n    \"minMagnitude\": {\n      \"type\": \"number\"\n    },\n    \"days\": {\n      \"type\": \"number\"\n    }\n  },\n  \"required\": [\n    \"place\",\n    \"area\",\n    \"countryCode\",\n    \"minMagnitude\",\n    \"days\"\n  ],\n  \"additionalProperties\": false\n}"
+                },
+                "maxFeedbackLoops": 0,
+                "maxToolRetries": 3,
+                "think": false
+            }
+        },
+        {
+            "id": "place-url",
+            "type": "json-reformatter",
+            "position": {
+                "x": 430,
+                "y": 150
+            },
+            "data": {
+                "jsonataExpression": "/* Where the place asked about is, from Open-Meteo's place search: no key needed. With no place asked, it searches for\n   nothing and finds nothing, and the map shows the whole world. The whole world named as a place counts as none: the\n   search would find a town called World or Earth. What was asked goes on with it, for the next node. */\n(\n    $named := function($value) {(\n        $name := $type($value) = \"string\" ? $trim($value) : \"\";\n        $bare := $replace($replace($lowercase($name), /^the\\s+/, \"\"), /^(whole|entire)\\s+/, \"\");\n        $bare in [\"world\", \"worldwide\", \"earth\", \"global\", \"globe\", \"planet\", \"everywhere\"] ? \"\" : $name\n    )};\n    $area := $named(area);\n    $place := $named(place) != \"\" ? $named(place) : $area;\n    $country := $type(countryCode) = \"string\" ? $trim(countryCode) : \"\";\n    {\n        \"url\": \"https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=\" & $encodeUrlComponent($place)\n            & ($contains($country, /^[A-Za-z]{2}$/) ? \"&countryCode=\" & $uppercase($country) : \"\"),\n        \"dataType\": \"json\",\n        \"asked\": {\n            \"place\": $place, \"area\": $lowercase($area) = $lowercase($place) ? \"\" : $area, \"minMagnitude\": minMagnitude, \"days\": days\n        }\n    }\n)"
+            }
+        },
+        {
+            "id": "place",
+            "type": "api-request",
+            "position": {
+                "x": 600,
+                "y": 50
+            },
+            "data": {
+                "url": "",
+                "method": "GET",
+                "headers": {},
+                "body": "",
+                "dataType": "json",
+                "dataProvidedByUpstream": true
+            }
+        },
+        {
+            "id": "asked-and-place",
+            "type": "async-data-aggregator",
+            "position": {
+                "x": 815,
+                "y": 140
+            },
+            "data": {}
+        },
+        {
+            "id": "quakes-url",
+            "type": "json-reformatter",
+            "position": {
+                "x": 950,
+                "y": 90
+            },
+            "data": {
+                "jsonataExpression": "/* The quakes asked about, from sources that need no key: near the place from EMSC, which has the smaller quakes outside\n   the US too, else worldwide from USGS. A magnitude or a period not asked about (0) takes its default. The card's\n   settings go on with the address, for the last node. */\n(\n    $asked := $[$exists(asked)][0].asked;\n    $found := $[$not($exists(asked))][0].results[0];\n    $radiusKm := 300;\n    /* Open-Meteo leaves out a coordinate that is exactly 0 (Sumatra lies on the equator). */\n    $coordinate := function($value) {$type($value) = \"number\" ? $value : 0};\n    $lat := $coordinate($found.latitude);\n    $lng := $coordinate($found.longitude);\n    /* The search gives an area as one point: a country, a continent, an island, a state or a region, by its GeoNames code. */\n    $isArea := $contains($string($found.feature_code), /^(PCL[A-Z]*|CONT|ISLS?|ADM[0-9A-Z]*|RGN[A-Z]*|PEN)$/);\n    $minMagnitude := $type($asked.minMagnitude) = \"number\" and $asked.minMagnitude > 0 ? $asked.minMagnitude : ($found ? 2.5 : 4.5);\n    $days := $type($asked.days) = \"number\" and $asked.days > 0 ? $min([$ceil($asked.days), 365]) : 7;\n    $checkedAt := $millis();\n    $since := $fromMillis($checkedAt - $days * 86400000);\n    $settings := {\"minMagnitude\": $minMagnitude, \"days\": $days, \"checkedAt\": $checkedAt};\n    /* EMSC's radius is in degrees of a great circle, 111.195 km each. */\n    $asked.place and $not($exists($found))\n        ? $error(\"Open-Meteo knows no place called \" & $asked.place & \". Try the name of a city or town, or add its country.\")\n        : $found\n            ? $merge([$settings, {\n                \"url\": \"https://www.seismicportal.eu/fdsnws/event/1/query?format=json&orderby=magnitude&limit=500\"\n                    & \"&lat=\" & $string($lat) & \"&lon=\" & $string($lng) & \"&maxradius=\" & $string($round($radiusKm / 111.195, 3))\n                    & \"&minmag=\" & $string($minMagnitude) & \"&starttime=\" & $since,\n                \"dataType\": \"json\",\n                \"source\": \"emsc\",\n                \"place\": {\n                    \"name\": $found.name, \"area\": $found.admin1, \"country\": $found.country, \"lat\": $lat, \"lng\": $lng,\n                    \"radiusKm\": $radiusKm, \"partOf\": $asked.area ? $asked.area : $isArea ? $found.name\n                }\n            }])\n            : $merge([$settings, {\n                \"url\": \"https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&eventtype=earthquake&orderby=magnitude&limit=500\"\n                    & \"&minmagnitude=\" & $string($minMagnitude) & \"&starttime=\" & $since,\n                \"dataType\": \"json\",\n                \"source\": \"usgs\"\n            }])\n)"
+            }
+        },
+        {
+            "id": "quakes",
+            "type": "api-request",
+            "position": {
+                "x": 1120,
+                "y": 190
+            },
+            "data": {
+                "url": "",
+                "method": "GET",
+                "headers": {},
+                "body": "",
+                "dataType": "json",
+                "dataProvidedByUpstream": true
+            }
+        },
+        {
+            "id": "quake-data",
+            "type": "async-data-aggregator",
+            "position": {
+                "x": 1335,
+                "y": 100
+            },
+            "data": {}
+        },
+        {
+            "id": "quake-card",
+            "type": "json-reformatter",
+            "position": {
+                "x": 1470,
+                "y": 150
+            },
+            "data": {
+                "jsonataExpression": "/* The earthquake card, from the query's settings and its source's reply, each found by its shape: the chat draws it\n   under the AI Buddy's answer, and the model reads a few lines about it. USGS sends GeoJSON, with the depth in the\n   geometry; EMSC its own properties (its geometry's depth is negative). No quakes come back empty from EMSC (204). */\n(\n    $settings := $[$exists(source) and $exists(url)][0];\n    $reply := $[$exists(features)][0];\n    $text := function($value) {$type($value) = \"string\" and $value != \"\" ? $value};\n    $numeric := function($value) {$type($value) = \"number\" ? $value};\n    $fromUsgs := function($quake) {(\n        $p := $quake.properties;\n        {\n            \"id\": $text($quake.id),\n            \"mag\": $numeric($p.mag),\n            \"magType\": $text($p.magType),\n            \"region\": $text($p.place) ? $p.place : $text($p.title),\n            \"time\": $numeric($p.time),\n            \"lat\": $numeric($quake.geometry.coordinates[1]),\n            \"lng\": $numeric($quake.geometry.coordinates[0]),\n            \"depthKm\": $numeric($quake.geometry.coordinates[2]),\n            \"url\": $contains($string($p.url), /^https:\\/\\//) ? $p.url,\n            \"alert\": $p.alert in [\"green\", \"yellow\", \"orange\", \"red\"] ? $p.alert,\n            \"tsunami\": $p.tsunami = 1 ? true\n        }\n    )};\n    /* Known or suspected earthquakes only: EMSC lists blasts and unknown events too, which USGS's query leaves out. */\n    $fromEmsc := function($quake) {(\n        $p := $quake.properties;\n        $p.evtype in [\"ke\", \"se\"] ? {\n            \"id\": $text($p.unid) ? $p.unid : $text($quake.id),\n            \"mag\": $numeric($p.mag),\n            \"magType\": $text($p.magtype),\n            \"region\": $text($p.flynn_region),\n            \"time\": $text($p.time) ? $toMillis($p.time),\n            \"lat\": $numeric($p.lat),\n            \"lng\": $numeric($p.lon),\n            \"depthKm\": $numeric($p.depth),\n            \"url\": $p.source_id ? \"https://www.emsc-csem.org/Earthquake_information/earthquake.php?id=\" & $encodeUrlComponent($string($p.source_id))\n        }\n    )};\n    $quakes := $map($reply.features, $settings.source = \"usgs\" ? $fromUsgs : $fromEmsc);\n    {\n        \"card\": \"earthquake\",\n        \"data\": {\n            \"source\": $settings.source,\n            \"place\": $settings.place,\n            \"minMagnitude\": $settings.minMagnitude,\n            \"days\": $settings.days,\n            \"checkedAt\": $settings.checkedAt,\n            \"quakes\": [$quakes[$exists(id) and $exists(mag) and $exists(region) and $exists(time) and $exists(lat) and $exists(lng)]],\n            \"capped\": $count($reply.features) >= 500 ? true\n        }\n    }\n)"
+            }
+        },
+        {
+            "id": "reply",
+            "type": "workflow-output",
+            "position": {
+                "x": 1645,
+                "y": 100
+            },
+            "data": {}
+        }
+    ],
+    "edges": [
+        {
+            "source": "earthquake-request",
+            "target": "request",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "request",
+            "target": "place-url",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "place-url",
+            "target": "place",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "place-url",
+            "target": "asked-and-place",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "place",
+            "target": "asked-and-place",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "asked-and-place",
+            "target": "quakes-url",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "quakes-url",
+            "target": "quakes",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "quakes-url",
+            "target": "quake-data",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "quakes",
+            "target": "quake-data",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "quake-data",
+            "target": "quake-card",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "quake-card",
+            "target": "reply",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        }
+    ]
+}

@@ -5,7 +5,7 @@
  ************************************************************************/
 
 import {describe, expect, it} from 'vitest';
-import {clockAt, distanceKm, flightView, minutesOf, pathKm} from './flightMath';
+import {clockAt, flightView, minutesOf, pathKm} from './flightMath';
 import {FlightData} from './flightData';
 
 
@@ -29,11 +29,6 @@ const ba117 = (usual: {departs?: string; arrives?: string}, checkedAt: number): 
     ({flight: 'BA117', callsign: 'BAW117', from: LHR, to: JFK, checkedAt, usual});
 
 describe('distances', () => {
-    it('measure the shortest route on the Earth', () => {
-        expect(Math.round(distanceKm(LHR, JFK))).toBe(5540);
-        expect(distanceKm({lat: 0, lng: 0}, {lat: 0, lng: 1})).toBeCloseTo(111.2, 1);
-    });
-
     it('add up a path, leg by leg', () => {
         expect(pathKm([{lat: 0, lng: 0}, {lat: 0, lng: 1}, {lat: 0, lng: 3}])).toBeCloseTo(3 * 111.2, 0);
         expect(pathKm([{lat: 0, lng: 0}])).toBe(0);

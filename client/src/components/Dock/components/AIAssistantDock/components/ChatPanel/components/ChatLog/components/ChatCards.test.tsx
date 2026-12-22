@@ -23,7 +23,7 @@ vi.mock('react-chartjs-2', () => ({
 }));
 
 // A square of land in place of the world's outline, which a flight card's map loads.
-vi.mock('../../../../../cards/flight/useLandOutline', () => ({useLandOutline: () => ({rings: [[-3, 50, 2, 50, 2, 54, -3, 54, -3, 50]]})}));
+vi.mock('../../../../../../../../WorldMap/useLandOutline', () => ({useLandOutline: () => ({rings: [[-3, 50, 2, 50, 2, 54, -3, 54, -3, 50]], borders: []})}));
 
 // vitest runs without `globals`, so testing-library's automatic cleanup is never registered.
 afterEach(() => {

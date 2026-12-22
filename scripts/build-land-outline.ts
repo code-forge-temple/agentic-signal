@@ -4,16 +4,17 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-// Builds the land outline the AI Buddy's flight card draws its map from, out of Natural Earth's 1:50m land (public
-// domain, https://www.naturalearthdata.com/downloads/50m-physical-vectors/50m-land/), saved as GeoJSON:
-//     bun run scripts/build-land-outline.ts <path to ne_50m_land.geojson>
+// Builds the land outline and the countries' borders the AI Buddy's maps (the flight and earthquake cards) are drawn
+// on, out of Natural Earth's 1:50m land and land borders (public domain, naturalearthdata.com: 50m-physical-vectors/
+// 50m-land and 50m-cultural-vectors/50m-admin-0-boundary-lines), saved as GeoJSON:
+//     bun run scripts/build-land-outline.ts <path to ne_50m_land.geojson> <path to ne_50m_admin_0_boundary_lines_land.geojson>
 
 import fs from "fs";
 import path from "path";
 
 const SCRIPT_DIR = path.dirname(new URL(import.meta.url).pathname).replace(/^\/([A-Z]:)/, "$1");
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
-const OUT_FILE = path.join(ROOT_DIR, "client/src/components/Dock/components/AIAssistantDock/cards/flight/land.json");
+const OUT_FILE = path.join(ROOT_DIR, "client/src/components/WorldMap/land.json");
 
 // In degrees, about 5 km: finer than a reply's map can show.
 const TOLERANCE = 0.05;
@@ -21,6 +22,8 @@ const TOLERANCE = 0.05;
 type Point = [number, number];
 
 type Geometry = {type: "Polygon"; coordinates: Point[][]} | {type: "MultiPolygon"; coordinates: Point[][][]};
+
+type LineGeometry = {type: "LineString"; coordinates: Point[]} | {type: "MultiLineString"; coordinates: Point[][]};
 
 function distanceToSegment ([x, y]: Point, [ax, ay]: Point, [bx, by]: Point): number {
     const dx = bx - ax;
@@ -47,7 +50,7 @@ function farthestPoint (ring: Point[], first: number, last: number): {index: num
     return {index, distance};
 }
 
-/** The ring with only the points that stray more than `TOLERANCE` from a straight line (Ramer–Douglas–Peucker). */
+/** The ring or line with only the points that stray more than `TOLERANCE` from a straight line (Ramer–Douglas–Peucker). */
 function simplify (ring: Point[]): Point[] {
     const keep = new Uint8Array(ring.length);
     const spans: [number, number][] = [[0, ring.length - 1]];
@@ -70,22 +73,31 @@ function simplify (ring: Point[]): Point[] {
 
 const ringsOf = (geometry: Geometry): Point[][] => (geometry.type === "Polygon" ? geometry.coordinates : geometry.coordinates.flat());
 
+const linesOf = (geometry: LineGeometry): Point[][] => (geometry.type === "LineString" ? [geometry.coordinates] : geometry.coordinates);
+
 const rounded = (value: number) => Math.round(value * 100) / 100;
 
+const flatPoints = (points: Point[]) => points.flatMap(([lon, lat]) => [rounded(lon), rounded(lat)]);
+
+const featuresIn = <T>(file: string) => (JSON.parse(fs.readFileSync(file, "utf8")) as {features: {geometry: T}[]}).features;
+
 function main (): void {
-    const source = process.argv[2];
+    const [land, borders] = process.argv.slice(2);
 
-    if (!source) throw new Error("Give the path to Natural Earth's ne_50m_land.geojson.");
+    if (!land || !borders) throw new Error("Give the paths to Natural Earth's ne_50m_land.geojson and ne_50m_admin_0_boundary_lines_land.geojson.");
 
-    const {features} = JSON.parse(fs.readFileSync(source, "utf8")) as {features: {geometry: Geometry}[]};
-    // Each ring as [lon, lat, lon, lat, …], to two decimals: rings that shrink to a few points are dropped.
-    const rings = features.flatMap(feature => ringsOf(feature.geometry))
+    // Each ring and line as [lon, lat, lon, lat, …], to two decimals: rings that shrink to a few points are dropped.
+    const rings = featuresIn<Geometry>(land).flatMap(feature => ringsOf(feature.geometry))
         .map(simplify)
         .filter(ring => ring.length >= 4)
-        .map(ring => ring.flatMap(([lon, lat]) => [rounded(lon), rounded(lat)]));
+        .map(flatPoints);
+    const lines = featuresIn<LineGeometry>(borders).flatMap(feature => linesOf(feature.geometry))
+        .map(simplify)
+        .filter(line => line.length >= 2)
+        .map(flatPoints);
 
-    fs.writeFileSync(OUT_FILE, JSON.stringify({rings}));
-    console.log(`${rings.length} rings, ${fs.statSync(OUT_FILE).size} bytes: ${path.relative(ROOT_DIR, OUT_FILE)}`);
+    fs.writeFileSync(OUT_FILE, JSON.stringify({rings, borders: lines}));
+    console.log(`${rings.length} rings, ${lines.length} borders, ${fs.statSync(OUT_FILE).size} bytes: ${path.relative(ROOT_DIR, OUT_FILE)}`);
 }
 
 main();

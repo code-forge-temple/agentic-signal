@@ -1,0 +1,25 @@
+.world-map {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+/* The cards' picture background too (CardFrame.scss), so a map shown smaller than its box in a dialog blends in. */
+.world-map-sea {
+    fill: #0b2436;
+}
+
+.world-map-land {
+    fill: #1d4561;
+    stroke: #2c5f80;
+    stroke-width: 0.6;
+    stroke-linejoin: round;
+}
+
+.world-map-borders {
+    fill: none;
+    stroke: rgba(144, 202, 249, 0.45);
+    stroke-width: 0.7;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}

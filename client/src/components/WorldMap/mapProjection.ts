@@ -4,26 +4,25 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {FlightData} from "./flightData";
-import {LatLng, livePoint, radians, trackPoints} from "./flightMath";
+import {degrees, LatLng, radians} from "./geo";
 
 
 export const MAP_WIDTH = 440;
-// The least a map shows, in degrees, so two nearby airports don't fill it.
+// The least a map shows, in degrees, so two nearby points don't fill it.
 const MIN_SPAN = 6;
-// Added on each side, as a share of what the route spans.
+// Added on each side, as a share of what the points span.
 const MARGIN = 0.25;
-// The map's width over its height, so a north-south route isn't a strip.
+// The map's width over its height, so points spread north to south don't make a strip.
 const MIN_ASPECT = 1.2;
 const MAX_ASPECT = 1.8;
 const MAX_LAT = 82;
+// A world map leaves out Antarctica's coast, where quakes are rare: it would take a sixth of the map's height.
+const WORLD_SOUTH = -65;
 
 /** An equirectangular map: x by longitude, scaled by `k` (the cosine of its middle latitude), y by latitude. */
 export type MapFrame = {width: number; height: number; west: number; east: number; south: number; north: number; centerLng: number; k: number};
 
 type Span = {min: number; max: number};
-
-const degrees = (value: number) => (value * 180) / Math.PI;
 
 /** `lng` moved by whole turns to within half a turn of `centerLng`, so a route across the 180° line stays in one piece. */
 export const unwrapLng = (lng: number, centerLng: number) => centerLng + ((((lng - centerLng + 180) % 360) + 360) % 360) - 180;
@@ -41,6 +40,8 @@ function widened (span: Span, size: number): Span {
 
 const padded = (span: Span): Span => widened(span, sizeOf(span) * (1 + 2 * MARGIN));
 
+const clampedLat = (lat: Span): Span => ({min: Math.max(lat.min, -MAX_LAT), max: Math.min(lat.max, MAX_LAT)});
+
 /** The map that shows `points` with room around them, in a shape that suits a reply. */
 export function mapFrame (points: LatLng[], width = MAP_WIDTH): MapFrame {
     const centerLng = points[0].lng;
@@ -53,9 +54,31 @@ export function mapFrame (points: LatLng[], width = MAP_WIDTH): MapFrame {
 
     if (aspect < MIN_ASPECT) lng = widened(lng, (sizeOf(lat) * MIN_ASPECT) / k);
 
-    lat = {min: Math.max(lat.min, -MAX_LAT), max: Math.min(lat.max, MAX_LAT)};
+    lat = clampedLat(lat);
 
     return {width, height: Math.round((width * sizeOf(lat)) / (sizeOf(lng) * k)), west: lng.min, east: lng.max, south: lat.min, north: lat.max, centerLng, k};
+}
+
+/** The whole world, a turn of longitude about `centerLng`, unstretched (k = 1). */
+export function worldFrame (centerLng: number, width = MAP_WIDTH): MapFrame {
+    const height = Math.round((width * (MAX_LAT - WORLD_SOUTH)) / 360);
+
+    return {width, height, west: centerLng - 180, east: centerLng + 180, south: WORLD_SOUTH, north: MAX_LAT, centerLng, k: 1};
+}
+
+/**
+ * `frame` widened about its middle to the shape of a box `width` × `height` px, such as an Open large dialog, with a
+ * unit to a pixel: west and east for a wider box, south and north for a taller one. A map can't go past a turn of
+ * longitude or the poles' limit, so it may end up smaller than the box on one side.
+ */
+export function fitFrame (frame: MapFrame, width: number, height: number): MapFrame {
+    const box = width / height;
+    const lng = widened({min: frame.west, max: frame.east}, Math.min(360, ((frame.north - frame.south) * box) / frame.k));
+    const lat = clampedLat(widened({min: frame.south, max: frame.north}, (sizeOf(lng) * frame.k) / box));
+    const shape = (sizeOf(lng) * frame.k) / sizeOf(lat);
+    const size = shape >= box ? {width, height: Math.round(width / shape)} : {width: Math.round(height * shape), height};
+
+    return {...frame, ...size, west: lng.min, east: lng.max, south: lat.min, north: lat.max};
 }
 
 const x = (frame: MapFrame, lng: number) => ((lng - frame.west) / (frame.east - frame.west)) * frame.width;
@@ -64,21 +87,34 @@ const y = (frame: MapFrame, lat: number) => ((frame.north - lat) / (frame.north 
 
 export const project = (frame: MapFrame, {lat, lng}: LatLng): [number, number] => [x(frame, unwrapLng(lng, frame.centerLng)), y(frame, lat)];
 
+// How far inside its edge a map marks a point beyond it, so the mark isn't cut off.
+const EDGE = 8;
+
+/** Where to mark a point: at the map's edge when it's too far north or south for the map to reach. */
+export function projectOnMap (frame: MapFrame, point: LatLng): [number, number] {
+    const [px, py] = project(frame, point);
+
+    if (py < 0) return [px, EDGE];
+
+    return [px, py > frame.height ? frame.height - EDGE : py];
+}
+
 const pathOf = (points: [number, number][], close = false) =>
     points.map(([px, py], index) => `${index === 0 ? "M" : "L"}${px.toFixed(1)} ${py.toFixed(1)}`).join("") + (close ? "Z" : "");
 
 export const linePath = (frame: MapFrame, points: LatLng[]) => pathOf(points.map(point => project(frame, point)));
 
-// A map spans less than a turn, about a centre within half a turn of 0°: one of these shifts puts any longitude on it.
+// A map spans a turn at most, about a centre within half a turn of 0°: one of these shifts puts any longitude on it.
 const TURNS = [-360, 0, 360];
 
 /**
- * A ring of the land outline ([lng, lat, lng, lat, …]) as a path, once for each whole turn it's shifted by that puts it on
- * the map: a ring as wide as Afro-Eurasia (-17° to 180°) may only reach the map one turn away. "" when it's off the map.
+ * A ring of the land outline or a border ([lng, lat, lng, lat, …]) as a path, closed for a ring, once for each whole
+ * turn it's shifted by that puts it on the map: a ring as wide as Afro-Eurasia (-17° to 180°) may only reach the map
+ * one turn away. "" when it's off the map.
  */
-function ringPath (ring: number[], frame: MapFrame): string {
-    const lngs = ring.filter((_, index) => index % 2 === 0);
-    const lats = ring.filter((_, index) => index % 2 === 1);
+function shapePath (points: number[], frame: MapFrame, close: boolean): string {
+    const lngs = points.filter((_, index) => index % 2 === 0);
+    const lats = points.filter((_, index) => index % 2 === 1);
     const lngSpan = spanOf(lngs);
     const latSpan = spanOf(lats);
 
@@ -86,31 +122,15 @@ function ringPath (ring: number[], frame: MapFrame): string {
 
     return TURNS
         .filter(shift => lngSpan.max + shift >= frame.west && lngSpan.min + shift <= frame.east)
-        .map(shift => pathOf(lngs.map((lng, index) => [x(frame, lng + shift), y(frame, lats[index])]), true))
+        .map(shift => pathOf(lngs.map((lng, index) => [x(frame, lng + shift), y(frame, lats[index])]), close))
         .join("");
 }
 
 /** The land outline's rings on the map, as one path. */
-export const landPath = (frame: MapFrame, rings: number[][]) => rings.map(ring => ringPath(ring, frame)).join("");
+export const landPath = (frame: MapFrame, rings: number[][]) => rings.map(ring => shapePath(ring, frame, true)).join("");
 
-const toVector = ({lat, lng}: LatLng) => [Math.cos(radians(lat)) * Math.cos(radians(lng)), Math.cos(radians(lat)) * Math.sin(radians(lng)), Math.sin(radians(lat))];
-
-/** The shortest route from `from` to `to` (a great circle), as `steps` + 1 points. */
-export function greatCircle (from: LatLng, to: LatLng, steps = 64): LatLng[] {
-    const a = toVector(from);
-    const b = toVector(to);
-    const angle = Math.acos(Math.min(1, Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));
-
-    if (angle < 1e-9) return [from, to];
-
-    return Array.from({length: steps + 1}, (_, step) => {
-        const f = step / steps;
-        const [p, q] = [Math.sin((1 - f) * angle) / Math.sin(angle), Math.sin(f * angle) / Math.sin(angle)];
-        const [vx, vy, vz] = a.map((value, index) => value * p + b[index] * q);
-
-        return {lat: degrees(Math.atan2(vz, Math.hypot(vx, vy))), lng: degrees(Math.atan2(vy, vx))};
-    });
-}
+/** The countries' borders on the map, as one path of open lines. */
+export const bordersPath = (frame: MapFrame, lines: number[][]) => lines.map(line => shapePath(line, frame, false)).join("");
 
 /** A heading's angle on this map, clockwise from up: east-west distances are stretched by 1 / cos(lat), then scaled by k. */
 export function screenAngle (headingDeg: number, lat: number, frame: MapFrame): number {
@@ -118,6 +138,3 @@ export function screenAngle (headingDeg: number, lat: number, frame: MapFrame): 
 
     return degrees(Math.atan2((Math.sin(heading) * frame.k) / Math.cos(radians(lat)), Math.cos(heading)));
 }
-
-/** Everything a flight's map has to show: both airports, the path flown and where it is now. */
-export const mapPoints = (data: FlightData): LatLng[] => [data.from, data.to, ...trackPoints(data), ...(data.live ? [livePoint(data.live)] : [])];

@@ -54,7 +54,7 @@ The answer, once the workflow is done:
 {"result": {"payload": "…"}}
 ```
 
-`result` is what reached the Workflow Output. It's unchanged, so it may hold cards the AI Buddy draws in its chat, such as `{"card": "chart", "data": ...}` ([Charts from Commands](./ai-buddy#charts-from-commands)) or the `{"card": "structure", "data": ...}` after `/protein`'s and `/compound`'s reports ([3D Structures](./ai-buddy#3d-structures)).
+`result` is what reached the Workflow Output. It's unchanged, so it may hold cards the AI Buddy draws in its chat, such as `{"card": "chart", "data": ...}` ([Charts from Commands](./ai-buddy#charts-from-commands)) or the `{"card": "structure", "data": ...}` after `/protein`'s and `/compound`'s reports ([3D Structures](./ai-buddy#3d-structures)). `/flight`'s and `/earthquake`'s whole results are such cards, `{"card": "flight", "data": ...}` and `{"card": "earthquake", "data": ...}` ([About /flight](./ai-buddy#about-flight), [About /earthquake](./ai-buddy#about-earthquake)).
 
 ### Long Runs
 

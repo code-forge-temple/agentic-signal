@@ -87,7 +87,7 @@ The AI Buddy runs the command's workflow on its own [AI Buddy layer](./layers#th
 1. the workflow's result, folded away, which you can open to see exactly what the workflow returned. A result that isn't plain text shows as indented JSON, up to its first 100,000 characters; a list of text and cards (an analysis with its chart, a report with its 3D structure) shows its text, then a line for each card in a small JSON block, as the model read them. A line under it says when it was cut there, and when it was too long for the model's context window, how much of it the model read;
 2. its thinking, if the model thinks (if no answer comes after it, when the model stops at its token limit say, the reply says so);
 3. its answer;
-4. a chart or a 3D structure, when the result marks data as a card (see [Charts from Commands](#charts-from-commands) and [3D Structures](#3d-structures)).
+4. a card, when the result marks data as one: a chart, a 3D structure, a flight or earthquakes on a map (see [Charts from Commands](#charts-from-commands), [3D Structures](#3d-structures), [About /flight](#about-flight) and [About /earthquake](#about-earthquake)).
 
 If a node in the workflow fails, the reply says which one. Switch to the AI Buddy layer and open that node's logs to see why. Closing the chat ends the conversation and empties the AI Buddy layer, so look before you close it.
 
@@ -103,6 +103,7 @@ These come with `Agentic Signal` and need no API keys:
     | `/summarize` | Summarize a web page: give its URL, optionally with a question about it. |
     | `/weather` | Weather now and for the next 7 days anywhere, e.g. "will it rain in New York tomorrow?". Data: Open-Meteo. |
     | `/flight` | Where a flight is now and when it should land, on a map, e.g. "where is BA117?": its route, takeoff time, altitude, speed and distance left, and its usual times. Data: adsbdb, adsb.fi, OpenSky, Open-Meteo, a DuckDuckGo search. |
+    | `/earthquake` | Recent earthquakes on a map, worldwide or near a place, e.g. "any earthquakes near Tokyo this week?": how many there were and the five strongest, each linked to its page. Data: USGS worldwide, EMSC near a place, Open-Meteo to find the place. See [About /earthquake](#about-earthquake). |
     | `/crypto` | Analyse a cryptocurrency (e.g. bitcoin or SOL): its last 100 days on Coinbase plus the news, ending in BUY / SELL / HOLD with a confidence. Not financial advice. |
     | `/convert` | Convert money between currencies, e.g. "100 USD to EUR", at the European Central Bank's daily reference rates. |
     | `/holidays` | Public holidays of a country, e.g. "holidays in the United States 2026". Data: Nager.Date. |
@@ -184,6 +185,16 @@ Good to know:
 - **A flight that isn't in the air:** with its usual times and the airports' time zones, the card says whether it hasn't taken off yet, has probably landed, or is usually flying by now but no receiver sees it (it may be late, or out of range). Without usual times it says only that it isn't in the air: free flight data has no timetable.
 - **Coverage:** adsb.fi sees only planes within reach of its volunteers' receivers, so one over an ocean or a remote area may not show for a while. The card then shows where and when it was last seen; if at its speed then it would have landed by now, it says the flight has probably landed.
 - **Limits:** without an account, OpenSky allows 400 requests a day, and adsb.fi about one a second. When one of the services is down or turns a request away, `/flight` fails and names the step.
+
+#### About `/earthquake`
+
+`/earthquake` shows recent earthquakes on a map under the answer: worldwide, or around the place you name (`/earthquake Tokyo`, "any quakes near Anchorage this month?", "M5+ near Wellington this week"). Each quake is a circle, as large as its magnitude and coloured by how recent it is: the past hour, day or week, or older. Under the map: how many there were, and the five strongest, each linked to its page at the source, with when it was (in your time zone, and how long before the check), how deep, and how far from the place. Hover a circle to see its details. **Open large** (the arrows at the map's top right) shows the card in a dialog you can maximize, the map filling it.
+
+- **Where the data comes from:** worldwide, the catalogue of USGS (the US Geological Survey); near a place, that of EMSC (the European-Mediterranean Seismological Centre), which also lists the smaller quakes outside the US that USGS lists only from about magnitude 4. Open-Meteo finds the place. None needs a key. EMSC's data comes under CC BY 4.0, and the card credits it with a link, as the licence asks.
+- **What it looks for:** an [AI Data Processing Node](../nodes/ai/llm-process) reads the place, the smallest magnitude and the number of days from your message, so any chat model works; it needs no tools. Unless you say otherwise: worldwide, magnitude 4.5 and up over the past 7 days; near a place, magnitude 2.5 and up within 300 km over the past 7 days. It looks back a year at most, and draws the 500 strongest quakes at most: the card says when there were more.
+- **The place:** the card names the place it found with its state and country, so a wrong match shows. Open-Meteo knows cities and towns best. So for something larger, such as California, Turkey or Sumatra, the AI node picks a main city in it, and the card says that the 300 km around that city may not cover all of the area: name another city there to see another part of it. A place Open-Meteo doesn't know stops the command, naming it.
+- **PAGER alerts and tsunami marks (worldwide only):** USGS's PAGER alert is its estimate of the deaths and losses a quake causes, from green, the least, to yellow, orange and red. Its tsunami mark means only that a large quake at sea has tsunami information at [tsunami.gov](https://www.tsunami.gov/): it isn't a warning, nor a sign there was a tsunami. EMSC has neither.
+- **What the AI Buddy reads:** a few lines about the quakes, never the whole list: how many there were, the strongest, the latest and the nearest, and any PAGER alert above green or tsunami mark.
 
 ### Your Own Commands
 

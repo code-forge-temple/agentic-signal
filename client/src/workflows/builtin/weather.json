@@ -65,7 +65,7 @@
                 "y": 110
             },
             "data": {
-                "jsonataExpression": "(\n    $found := results[0];\n    $found\n        ? {\n            \"url\": \"https://api.open-meteo.com/v1/forecast?latitude=\" & $string($found.latitude) & \"&longitude=\" & $string($found.longitude) & \"&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&timezone=auto&forecast_days=7\",\n            \"dataType\": \"json\"\n        }\n        : $error(\"Open-Meteo knows no place by that name. Try the full name of the city or town, or add its country.\")\n)"
+                "jsonataExpression": "(\n    $found := results[0];\n    /* Open-Meteo leaves out a coordinate that is exactly 0 (Sumatra lies on the equator). */\n    $coordinate := function($value) {$string($type($value) = \"number\" ? $value : 0)};\n    $found\n        ? {\n            \"url\": \"https://api.open-meteo.com/v1/forecast?latitude=\" & $coordinate($found.latitude) & \"&longitude=\" & $coordinate($found.longitude) & \"&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&timezone=auto&forecast_days=7\",\n            \"dataType\": \"json\"\n        }\n        : $error(\"Open-Meteo knows no place by that name. Try the full name of the city or town, or add its country.\")\n)"
             }
         },
         {

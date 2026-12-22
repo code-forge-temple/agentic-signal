@@ -40,19 +40,40 @@ function widened (span: Span, size: number): Span {
 
 const padded = (span: Span): Span => widened(span, sizeOf(span) * (1 + 2 * MARGIN));
 
+/** A map never shows more than a turn of longitude, whatever its margins ask for. */
+function withinTurn (lng: Span): Span {
+    const middle = (lng.min + lng.max) / 2;
+
+    return sizeOf(lng) > 360 ? {min: middle - 180, max: middle + 180} : lng;
+}
+
 const clampedLat = (lat: Span): Span => ({min: Math.max(lat.min, -MAX_LAT), max: Math.min(lat.max, MAX_LAT)});
 
-/** The map that shows `points` with room around them, in a shape that suits a reply. */
+/** The longitudes along a path, each within half a turn of the one before: a path past half a turn keeps going its way. */
+function lngsAlong (points: LatLng[]): number[] {
+    const lngs = [points[0].lng];
+
+    points.slice(1).forEach((point, index) => lngs.push(unwrapLng(point.lng, lngs[index])));
+
+    return lngs;
+}
+
+/**
+ * The map that shows `points` with room around them, in a shape that suits a reply. They're a path, in its order: one
+ * going the long way round, such as Singapore to New York over the Pacific, ends on the side it heads for.
+ */
 export function mapFrame (points: LatLng[], width = MAP_WIDTH): MapFrame {
-    const centerLng = points[0].lng;
-    let lng = padded(widened(spanOf(points.map(point => unwrapLng(point.lng, centerLng))), MIN_SPAN));
+    const path = spanOf(lngsAlong(points));
+    // The middle, not the start: `project` then puts every point of the path where it was unwrapped to.
+    const centerLng = (path.min + path.max) / 2;
+    let lng = withinTurn(padded(widened(path, MIN_SPAN)));
     let lat = padded(widened(spanOf(points.map(point => point.lat)), MIN_SPAN));
     const k = Math.cos(radians((lat.min + lat.max) / 2));
     const aspect = (sizeOf(lng) * k) / sizeOf(lat);
 
     if (aspect > MAX_ASPECT) lat = widened(lat, (sizeOf(lng) * k) / MAX_ASPECT);
 
-    if (aspect < MIN_ASPECT) lng = widened(lng, (sizeOf(lat) * MIN_ASPECT) / k);
+    if (aspect < MIN_ASPECT) lng = withinTurn(widened(lng, (sizeOf(lat) * MIN_ASPECT) / k));
 
     lat = clampedLat(lat);
 
@@ -102,9 +123,21 @@ export function projectOnMap (frame: MapFrame, point: LatLng): [number, number] 
 const pathOf = (points: [number, number][], close = false) =>
     points.map(([px, py], index) => `${index === 0 ? "M" : "L"}${px.toFixed(1)} ${py.toFixed(1)}`).join("") + (close ? "Z" : "");
 
-export const linePath = (frame: MapFrame, points: LatLng[]) => pathOf(points.map(point => project(frame, point)));
+/** `points` as a line, broken where it leaves one side of the map to come back on the other. */
+export function linePath (frame: MapFrame, points: LatLng[]): string {
+    const halfTurn = (180 / (frame.east - frame.west)) * frame.width;
+    const pieces: [number, number][][] = [];
 
-// A map spans a turn at most, about a centre within half a turn of 0°: one of these shifts puts any longitude on it.
+    points.map(point => project(frame, point)).forEach((point, index, all) => {
+        if (index === 0 || Math.abs(point[0] - all[index - 1][0]) > halfTurn) pieces.push([]);
+
+        pieces[pieces.length - 1].push(point);
+    });
+
+    return pieces.map(piece => pathOf(piece)).join("");
+}
+
+// A map spans a turn at most, about a centre within a turn of 0°: one of these shifts puts any longitude on it.
 const TURNS = [-360, 0, 360];
 
 /**

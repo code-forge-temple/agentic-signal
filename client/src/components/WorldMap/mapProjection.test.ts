@@ -5,7 +5,7 @@
  ************************************************************************/
 
 import {describe, expect, it} from 'vitest';
-import {bordersPath, fitFrame, landPath, mapFrame, MAP_WIDTH, project, projectOnMap, screenAngle, unwrapLng, worldFrame} from './mapProjection';
+import {bordersPath, fitFrame, landPath, linePath, mapFrame, MAP_WIDTH, project, projectOnMap, screenAngle, unwrapLng, worldFrame} from './mapProjection';
 
 
 const LHR = {lat: 51.4706, lng: -0.46194};
@@ -44,6 +44,40 @@ describe('the map', () => {
         const frame = mapFrame([{lat: 51.47, lng: -0.45}, {lat: 51.15, lng: -0.19}]);
 
         expect(frame.east - frame.west).toBeGreaterThanOrEqual(6);
+    });
+});
+
+describe('a path that goes the long way round', () => {
+    const SIN = {lat: 1.3644, lng: 103.9915};
+    // Singapore to New York as it's flown, east over the Pacific: 182° of longitude, just past half a turn.
+    const flown = [SIN, {lat: 25, lng: 130}, {lat: 45, lng: 170}, {lat: 50, lng: -150}, {lat: 44.4, lng: -94.7}, {lat: 41, lng: -75}, JFK];
+    const frame = mapFrame(flown);
+    const xs = flown.map(point => project(frame, point)[0]);
+
+    it('runs one way to its end, inside a map of a turn at most', () => {
+        expect(xs).toEqual([...xs].sort((a, b) => a - b));
+        expect(flown.every(point => inside(frame, point))).toBe(true);
+        expect(frame.east - frame.west).toBeLessThanOrEqual(360);
+        expect(linePath(frame, flown).match(/M/g)).toHaveLength(1);
+    });
+
+    it('takes the short way when no track says otherwise', () => {
+        const short = mapFrame([SIN, JFK]);
+
+        expect(project(short, JFK)[0]).toBeLessThan(project(short, SIN)[0]);
+    });
+
+    it('never makes a map wider than a turn', () => {
+        const nearlyRound = mapFrame([{lat: 0, lng: 0}, {lat: 0, lng: 100}, {lat: 0, lng: -160}, {lat: 0, lng: -60}]);
+
+        expect(nearlyRound.east - nearlyRound.west).toBe(360);
+    });
+});
+
+describe('a line across the map\'s sides', () => {
+    it('is broken there rather than drawn back over the map', () => {
+        expect(linePath(worldFrame(150), [{lat: 40, lng: -20}, {lat: 40, lng: -40}]).match(/M/g)).toHaveLength(2);
+        expect(linePath(worldFrame(150), [{lat: 40, lng: 170}, {lat: 40, lng: -170}]).match(/M/g)).toHaveLength(1);
     });
 });
 

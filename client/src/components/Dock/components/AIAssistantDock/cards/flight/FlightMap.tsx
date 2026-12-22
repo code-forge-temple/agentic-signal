@@ -45,8 +45,8 @@ function flownPath (frame: MapFrame, data: FlightData): string {
     return linePath(frame, [...trackPoints(data), ...now]);
 }
 
-/** Everything a flight's map has to show: both airports, the path flown and where it is now. */
-const mapPoints = (data: FlightData): LatLng[] => [data.from, data.to, ...trackPoints(data), ...(data.live ? [livePoint(data.live)] : [])];
+/** Everything a flight's map has to show, in the order it's flown: its departure, the path so far, where it is now, its destination. */
+const mapPoints = (data: FlightData): LatLng[] => [data.from, ...trackPoints(data), ...(data.live ? [livePoint(data.live)] : []), data.to];
 
 /** The flight on a map: the land, the shortest route dashed, the path flown and the plane where it is now (faded: where it was last seen). */
 export function FlightMap ({data, stale = false}: {data: FlightData; stale?: boolean}) {

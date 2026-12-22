@@ -11,10 +11,11 @@ import DialogContent from "@mui/material/DialogContent";
 import {ThemeProvider} from "@mui/material/styles";
 import {darkTheme} from "../../utils";
 import {PaperComponent, PaperComponentProps} from "../PaperComponent";
-import {ReactNode, useContext, useId, useState} from "react";
+import {ReactNode, useContext, useId, useRef, useState} from "react";
 import {AI_BUDDY_COLUMN_VARIABLES, DRAG_CANCEL_SELECTOR} from "../../constants";
 import {useReadOnlyLayer, WorkflowLayerContext} from "../../context/WorkflowLayerContext";
 import {useDialogFocus} from "./useDialogFocus";
+import {useFocusReturn} from "./useFocusReturn";
 import {DialogTitleBar} from "./DialogTitleBar";
 import {contentSx, dialogSize, dialogSx} from "./styles";
 import {READ_ONLY_DARK_THEME} from "./readOnlyTheme";
@@ -56,8 +57,11 @@ export function BaseDialog ({
     const readOnly = useReadOnlyLayer();
     const [maximized, setMaximized] = useState(false);
     const {zIndex, isFocused, handleFocus} = useDialogFocus(open);
+    const dialogRef = useRef<HTMLDivElement>(null);
     // Each dialog's own: with one id for all, every open dialog was named after the first one's title (and its buttons).
     const titleId = useId();
+
+    const noteOwnFocus = useFocusReturn(open, dialogRef);
 
     const paperProps: PaperComponentProps = {
         enableDragging: !maximized,
@@ -67,6 +71,7 @@ export function BaseDialog ({
     return (
         <ThemeProvider theme={readOnly ? READ_ONLY_DARK_THEME : darkTheme}>
             <Dialog
+                ref={dialogRef}
                 open={open}
                 onClose={(_event, reason) => {
                     if (reason === "backdropClick" || reason === "escapeKeyDown") return;
@@ -82,10 +87,11 @@ export function BaseDialog ({
                 {...dialogSize({maximized, width, maxWidth, fullWidth})}
                 hideBackdrop
                 disableEnforceFocus
+                disableRestoreFocus
                 disableEscapeKeyDown
                 sx={dialogSx({maximized, width, isFocused, isLayerActive})}
             >
-                <div onMouseDown={handleFocus} style={{display: "contents", height: '100%'}}>
+                <div onMouseDown={handleFocus} onFocus={noteOwnFocus} style={{display: "contents", height: '100%'}}>
                     <DialogTitleBar
                         id={titleId}
                         title={title}

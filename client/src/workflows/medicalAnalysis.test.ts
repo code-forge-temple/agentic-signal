@@ -13,11 +13,12 @@ import medicalAnalysis from './builtin/medical-analysis.json';
 
 const expression = (id: string) => medicalAnalysis.nodes.find(node => node.id === id)?.data.jsonataExpression ?? '';
 // The JSON Reformatters: the one that renames the images for the models, the two that give each reader only the files
-// the classifier gives its kind, and the one that flags the lab values.
+// the classifier gives its kind, the one that flags the lab values, and the one that writes the answer.
 const RENAME = expression('rename');
 const SCANS_ONLY = expression('scans-only');
 const REPORTS_ONLY = expression('reports-only');
 const CHECK = expression('check');
+const REPORT = expression('report');
 
 type Kind = {file: string | null; kind: string};
 
@@ -154,14 +155,17 @@ describe('/medical-analysis branches', () => {
     });
 });
 
-describe('/medical-analysis check', () => {
-    const BOTH: Kind[] = [{file: 'image-1.png', kind: 'scan'}, {file: 'image-2.png', kind: 'lab report'}];
+type Test = {test: string; value: number | null; unit: string | null; range: string | null};
+type LabReport = {file: string; outOfRange: {test: string; flag: string; result: string}[]; withinRange: string[]; notChecked: string[]};
+type Checked = {scans: {file: string; reading: string}[]; labReports: LabReport[]};
 
+const BOTH: Kind[] = [{file: 'image-1.png', kind: 'scan'}, {file: 'image-2.png', kind: 'lab report'}];
+
+describe('/medical-analysis check', () => {
     // The Aggregator after the readers: the first Aggregator's output (the message and the classifier's answer), then the
     // scan reader's and the lab report reader's.
     const check = async (scans: unknown[], reports: unknown[], kinds = BOTH) =>
-        jsonata(CHECK).evaluate([[await renamed(withFiles(['xray.png', 'labs.png'])), {files: kinds}], {scans}, {reports}]) as
-            Promise<{question: string; scans: unknown[]; labReports: {tests: {test: string; flag: string}[]}[]}>;
+        jsonata(CHECK).evaluate([[await renamed(withFiles(['xray.png', 'labs.png'])), {files: kinds}], {scans}, {reports}]) as Promise<Checked>;
 
     it('drops what a reader returns when the classifier gave no file its kind: it made that up', async () => {
         const madeUp = {file: 'image-1.png', tests: [{test: 'Hb', value: 9, unit: 'g/dL', range: '12.0 – 15.5'}]};
@@ -171,7 +175,7 @@ describe('/medical-analysis check', () => {
         expect(result.labReports).toEqual([]);
     });
 
-    it('flags each lab value against its range, and takes the question from the message', async () => {
+    it('sorts each lab value by its range', async () => {
         const tests = [
             {test: 'Hb', value: 10.9, unit: 'g/dL', range: '12.0 – 15.5'},
             {test: 'LDL', value: 162, unit: 'mg/dL', range: '< 130'},
@@ -181,8 +185,24 @@ describe('/medical-analysis check', () => {
         ];
         const result = await check([], [{file: 'image-2.png', tests}]);
 
-        expect(result.question).toBe(QUESTION);
-        expect(result.labReports[0].tests.map(test => test.flag)).toEqual(['LOW', 'HIGH', 'within range', 'LOW', 'range not read']);
+        expect(result.labReports[0]).toEqual({
+            file: 'image-2.png',
+            outOfRange: [
+                {test: 'Hb', flag: 'LOW', result: '10.9 g/dL (range 12.0 – 15.5)'},
+                {test: 'LDL', flag: 'HIGH', result: '162 mg/dL (range < 130)'},
+                {test: 'Vitamin D', flag: 'LOW', result: '12 ng/mL (range > 20)'},
+            ],
+            withinRange: ['TSH: 2.1 mIU/L (range 0.4 to 4.0)'],
+            notChecked: ['Iron: 9 µmol/L (range see note)'],
+        });
+    });
+
+    it('names a file as it is attached, whatever the reader writes around its name', async () => {
+        const tests = [{test: 'Hb', value: 10.9, unit: 'g/dL', range: '12.0 – 15.5'}];
+        const result = await check([{file: 'Image 1 (file name image-1.png) attached', reading: 'Clear.'}], [{file: '"IMAGE-2.png"', tests}]);
+
+        expect(result.scans[0].file).toBe('image-1.png');
+        expect(result.labReports[0].file).toBe('image-2.png');
     });
 
     it('skips an entry with null where the schema asks for text or a number, and keeps the rest', async () => {
@@ -195,6 +215,144 @@ describe('/medical-analysis check', () => {
 
         expect(result.scans).toEqual([{file: 'image-1.png', reading: 'Clear.'}]);
         expect(result.labReports).toHaveLength(1);
-        expect(result.labReports[0].tests).toEqual([{test: 'WBC', value: 20, unit: '', range: null, flag: 'range not read'}]);
+        expect(result.labReports[0]).toMatchObject({outOfRange: [], withinRange: [], notChecked: ['WBC: 20']});
+    });
+});
+
+describe('/medical-analysis report', () => {
+    type Written = {scans: {file: string; impression: string}[]; tests: {file: string; test: string; flag: string; meaning: string}[]};
+    type Read = {scans?: {file: string; reading: string}[]; reports?: {file: string; tests: Test[]}[]};
+
+    const HB: Test = {test: 'Hb', value: 10.9, unit: 'g/dL', range: '12.0 – 15.5'};
+    const TSH: Test = {test: 'TSH', value: 2.1, unit: 'mIU/L', range: '0.4 – 4.0'};
+    const NOTHING: Written = {scans: [], tests: []};
+
+    // The report from the attached files on: what the readers read is checked, then joined with what the last model wrote.
+    const report = async (attached: string, kinds: Kind[], {scans = [], reports = []}: Read, written: unknown) => {
+        const together = [[await renamed(attached), {files: kinds}, attached], {scans}, {reports}];
+
+        return await jsonata(REPORT).evaluate([together, await jsonata(CHECK).evaluate(together), written]) as string;
+    };
+
+    it('gives each file the name it was attached with, in its heading and in what the models write', async () => {
+        const text = await report(withFiles(['left knee.png', 'blood test.png'], ['old labs.txt']), [...BOTH, {file: 'old labs.txt', kind: 'lab report'}], {
+            scans: [{file: 'image-1.png', reading: 'image-1.png shows a knee.'}],
+            reports: [{file: 'image-2.png', tests: [HB]}, {file: 'old labs.txt', tests: [TSH]}],
+        }, {
+            scans: [{file: 'image-1.png', impression: 'Image 1 is normal, unlike image-2.'}],
+            tests: [{file: 'image-2.png', test: 'Hb', flag: 'LOW', meaning: 'Anemia, as image-2.png suggests.'}],
+        });
+
+        expect(headings(text)).toEqual(['### left knee.png', '### blood test.png', '### old labs.txt']);
+        expect(text).toContain('**Findings:** left knee.png shows a knee.');
+        expect(text).toContain('**Impression:** left knee.png is normal, unlike blood test.png.');
+        expect(text).toContain('Anemia, as blood test.png suggests.');
+        expect(text).not.toMatch(/image-\d/i);
+    });
+
+    it('never takes a file\'s own name for the name the models knew another by', async () => {
+        const text = await report(withFiles(['image-2.png', 'labs.png']), BOTH, {
+            scans: [{file: 'image-1.png', reading: 'image-1.png is clear, image-2.png is not, and there is no image-3.png.'}],
+            reports: [{file: 'image-2.png', tests: [HB]}],
+        }, NOTHING);
+
+        expect(headings(text)).toEqual(['### image-2.png', '### labs.png']);
+        expect(text).toContain('image-2.png is clear, labs.png is not, and there is no image-3.png.');
+    });
+
+    it.each([
+        ['without the extension', 'image-1', 'image-2'],
+        ['in words', 'Image 1', 'Image 2'],
+        ['by the title printed on it', 'Chest X-ray', 'Laboratory Report'],
+    ])('gives a file its own name when a reader names it %s', async (_, scan, lab) => {
+        const text = await report(withFiles(['chest.png', 'blood.png']), BOTH, {
+            scans: [{file: scan, reading: 'Clear.'}],
+            reports: [{file: lab, tests: [HB]}],
+        }, NOTHING);
+
+        expect(headings(text)).toEqual(['### chest.png', '### blood.png']);
+    });
+
+    it('gives two scans their own names by their numbers, and leaves a name that tells neither as written', async () => {
+        const kinds = [{file: 'image-1.png', kind: 'scan'}, {file: 'image-2.png', kind: 'scan'}];
+        const scans = ['Image 2', 'image-1', 'Chest X-ray'].map(file => ({file, reading: 'Clear.'}));
+
+        expect(headings(await report(withFiles(['may.png', 'june.png']), kinds, {scans}, NOTHING))).toEqual(['### june.png', '### may.png', '### Chest X-ray']);
+    });
+
+    it('lists the values as checked, each LOW or HIGH one with its meaning, whatever else the model writes', async () => {
+        const iron: Test = {test: 'Iron', value: 9, unit: null, range: 'see note'};
+        const text = await report(withFiles(['labs.png']), [{file: 'image-1.png', kind: 'lab report'}], {reports: [{file: 'image-1.png', tests: [TSH, HB, iron]}]}, {
+            ...NOTHING, tests: [
+                {file: 'image-1.png', test: 'TSH', flag: 'HIGH', meaning: 'Made up.'},
+                {file: 'labs', test: 'hb', flag: 'LOW', meaning: 'It can point to anemia.'},
+            ],
+        });
+
+        expect(text).toBe([
+            '### labs.png',
+            '**Out of range (1 of 3)**\n- **Hb** LOW: 10.9 g/dL (range 12.0 – 15.5). It can point to anemia.',
+            '**Not checked: the range couldn\'t be read (1 of 3)**\n- Iron: 9 (range see note)',
+            '**Within range (1 of 3)**\n- TSH: 2.1 mIU/L (range 0.4 – 4.0)',
+            '*A doctor should review these results.*',
+        ].join('\n\n'));
+    });
+
+    it('takes a meaning from the entry of the same report when two reports have the test', async () => {
+        const kinds = [{file: 'image-1.png', kind: 'lab report'}, {file: 'image-2.png', kind: 'lab report'}];
+        const text = await report(withFiles(['may.png', 'june.png']), kinds, {
+            reports: [{file: 'image-1.png', tests: [HB]}, {file: 'image-2.png', tests: [{...HB, value: 18}]}],
+        }, {
+            ...NOTHING, tests: [
+                {file: 'image-2.png', test: 'Hb', flag: 'HIGH', meaning: 'Too many red cells.'},
+                {file: 'lab report', test: 'Hb', flag: 'LOW', meaning: 'Whose?'},
+            ],
+        });
+
+        expect(text).toContain('- **Hb** LOW: 10.9 g/dL (range 12.0 – 15.5)\n\n### june.png');
+        expect(text).toContain('- **Hb** HIGH: 18 g/dL (range 12.0 – 15.5). Too many red cells.');
+        expect(text).not.toContain('Whose?');
+    });
+
+    it('gives a value only a meaning written for its flag, as when a report has a test twice, one LOW and one HIGH', async () => {
+        const protein: Test = {test: 'Protein', value: 50, unit: 'g/L', range: '60 - 80'};
+        const text = await report(withFiles(['labs.png']), [{file: 'image-1.png', kind: 'lab report'}], {
+            reports: [{file: 'image-1.png', tests: [protein, {...protein, value: 3, range: '< 0.15'}, HB]}],
+        }, {
+            ...NOTHING, tests: [
+                {file: 'image-1.png', test: 'Protein', flag: 'HIGH', meaning: 'A kidney leak.'},
+                {file: 'image-1.png', test: 'Protein', flag: 'LOW', meaning: 'Malnutrition.'},
+                {file: 'image-1.png', test: 'Hb', flag: 'HIGH', meaning: 'Too many red cells.'},
+            ],
+        });
+
+        expect(text).toContain('LOW: 50 g/L (range 60 - 80). Malnutrition.');
+        expect(text).toContain('HIGH: 3 g/L (range < 0.15). A kidney leak.');
+        expect(text).not.toContain('Too many red cells.');
+    });
+
+    it('keeps the values when the model\'s reply isn\'t in the form it was asked for', async () => {
+        const text = await report(withFiles(['labs.png']), [{file: 'image-1.png', kind: 'lab report'}], {reports: [{file: 'image-1.png', tests: [HB]}]}, 'Low Hb.');
+
+        expect(text).toContain('- **Hb** LOW: 10.9 g/dL (range 12.0 – 15.5)');
+    });
+
+    it('says so when nothing was read, whatever the model writes', async () => {
+        const nothing = 'No medical image or lab report was found in the attached files.';
+        const cat = {...NOTHING, scans: [{file: 'image-1.png', impression: 'A healthy cat.'}]};
+
+        expect(await report(withFiles(['cat.png']), [{file: 'image-1.png', kind: 'other'}], {}, cat)).toBe(nothing);
+        expect(await report('My Hb is 10.9, is that low?', [], {}, NOTHING)).toBe(nothing);
+    });
+});
+
+describe('/medical-analysis Aggregators', () => {
+    // An Aggregator's output follows the order of its edges in the file, and the expressions read it by position.
+    const inputsOf = (id: string) => medicalAnalysis.edges.filter(edge => edge.target === id).map(edge => edge.source);
+
+    it('get their inputs in the order the expressions read them', () => {
+        expect(inputsOf('with-kinds')).toEqual(['rename', 'classifier', 'medical-file']);
+        expect(inputsOf('together')).toEqual(['with-kinds', 'scan', 'lab']);
+        expect(inputsOf('with-answer')).toEqual(['together', 'check', 'explain']);
     });
 });

@@ -141,14 +141,16 @@ The key is filled in only when the request is sent, so it stays out of the workf
 - several images in one message can get mixed up, so attach one scan at a time.
 
 To make up for it, the command splits the work:
-- the models see each image under a name made of its number (image-1.jpg, image-2.png…), not its own file name, which can mislead MedGemma (it described a hand X-ray named "left knee.jpg" as a knee), so the answer names images that way too;
+- the models see each image under a name made of its number (image-1.jpg, image-2.png…), not its own file name, which can mislead MedGemma (it described a hand X-ray named "left knee.jpg" as a knee); the report gives each file its own name back;
 - a first MedGemma node says what each file is; then the scans go to one that reads them, and the lab reports to one that copies their values, so each sees only its own files;
-- the workflow itself checks each lab value against its reference range;
-- a last MedGemma node writes the answer.
+- the workflow itself checks each lab value against its reference range, and lists the values out of range and within range in its report, so MedGemma can't mix them up;
+- a last MedGemma node only explains: it sums up each scan and says what each value out of range can mean. The AI Buddy then answers your question from this report.
 
-If your computer can run it, the bigger `medgemma:27b` should give better results. It's a 17 GB download and reads images too. To switch:
+If your computer can run it, the bigger `medgemma2:26b` should give better results. It's an 18 GB download, needs about 19 GB of graphics memory and reads images too. To switch:
 1. Save the command's workflow from the AI Buddy layer (see [Your Own Commands](#your-own-commands)).
 2. Pick the new model in each of its four [AI Data Processing Nodes](../nodes/ai/llm-process).
+
+The small `medgemma2:e4b` (a 6.6 GB download) isn't a better `medgemma1.5:4b`: in [Google's tests](https://developers.google.com/health-ai-developer-foundations/medgemma/model-card) it answers medical questions better, but reads chest X-rays, skin images and tissue slides worse. If you want to try it, pick it only in the last of the four nodes, the one that explains, and keep `medgemma1.5:4b` in the others.
 
 With the bigger model you can also make the workflow much simpler, with a single MedGemma node: Workflow Input → AI Data Processing → Workflow Output. Give that node a prompt that asks it to read the files and answer the question.
 

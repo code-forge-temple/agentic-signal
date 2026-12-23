@@ -94,6 +94,10 @@ describe('commandReplySystemPrompt', () => {
         expect(commandReplySystemPrompt('medical-analysis', '', 'the attached file')).toContain('don\'t read them yourself, even if you can see them');
     });
 
+    it('asks for the files\' own names, which the model otherwise rewords ("Blood Test (March)" for "blood test March.png")', () => {
+        expect(commandReplySystemPrompt('medical-analysis', '', 'the attached file')).toContain('name each one exactly as it does (its full file name)');
+    });
+
     it('leaves the description and the text out when there are none', () => {
         expect(commandReplySystemPrompt('ping', '', '')).toContain('the workflow /ping for the user\'s request "/ping"');
     });

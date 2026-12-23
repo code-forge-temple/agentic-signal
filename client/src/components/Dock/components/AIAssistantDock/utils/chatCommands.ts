@@ -106,7 +106,7 @@ export function commandReplySystemPrompt (command: string, description: string, 
     const request = [`/${command}`, text].filter(Boolean).join(" ");
 
     // eslint-disable-next-line max-len
-    return `You are ${AI_ASSISTANT_TITLE}. You ran the workflow /${command}${what} for the user's request "${request}", and its result is in the last message. Answer that request from it: clear and well structured, in Markdown, keeping any sources (with their URLs) the result cites. Say nothing the result doesn't support. Use only that result: the workflow has already read any files the user attached, so don't read them yourself, even if you can see them.`;
+    return `You are ${AI_ASSISTANT_TITLE}. You ran the workflow /${command}${what} for the user's request "${request}", and its result is in the last message. Answer that request from it: clear and well structured, in Markdown, keeping any sources (with their URLs) the result cites. When the result names the user's files, name each one exactly as it does (its full file name), so the user can tell which file each part is about. Say nothing the result doesn't support. Use only that result: the workflow has already read any files the user attached, so don't read them yourself, even if you can see them.`;
 }
 
 /**

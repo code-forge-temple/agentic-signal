@@ -1,9 +1,78 @@
 /* What the earthquake card adds to CardFrame's layout: its marks on the map, and its list of the strongest quakes. */
+
+/* From large and orange to the circle's own size and colour. Hidden only until it starts: a visibility animated from
+   hidden shows from the first moment on. Its radius, not a scale: the browser gives each scaled circle a layer of its
+   own, and 500 of them halve the frame rate. */
+@keyframes earthquake-pop {
+    from {
+        visibility: hidden;
+        fill: rgb(255, 122, 31);
+        r: var(--earthquake-pop-from);
+    }
+}
+
+@keyframes earthquake-wave-grow {
+    from {
+        transform: scale(0.05);
+    }
+}
+
+@keyframes earthquake-wave-fade {
+    0%,
+    100% {
+        opacity: 0;
+    }
+
+    5% {
+        opacity: 1;
+    }
+}
+
+@keyframes earthquake-wave-glow {
+    0%,
+    100% {
+        opacity: 0;
+    }
+
+    25% {
+        opacity: 0.8;
+    }
+
+    50% {
+        opacity: 0.64;
+    }
+}
+
 .earthquake-card {
     .earthquake-mark {
         fill-opacity: 0.85;
         stroke: #0b2436;
         stroke-width: 0.8;
+    }
+
+    /* useQuakePlay.ts: until the map is seen, its circles wait; hidden, they don't answer to the pointer either. */
+    .earthquake-marks.waiting .earthquake-mark {
+        visibility: hidden;
+    }
+
+    .earthquake-marks.playing .earthquake-mark {
+        animation: earthquake-pop var(--earthquake-pop) cubic-bezier(0.33, 1, 0.68, 1) backwards;
+    }
+
+    .earthquake-waves {
+        pointer-events: none;
+    }
+
+    .earthquake-wave-ring {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation:
+            earthquake-wave-grow var(--earthquake-wave) cubic-bezier(0.33, 1, 0.68, 1) both,
+            earthquake-wave-fade var(--earthquake-wave) linear both;
+    }
+
+    .earthquake-wave-glow {
+        animation: earthquake-wave-glow var(--earthquake-wave) linear both;
     }
 
     .earthquake-area {

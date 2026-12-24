@@ -6,7 +6,11 @@
 
 import {describe, expect, it} from 'vitest';
 import {project} from '../../../../../WorldMap';
-import {ageBand, AGE_BANDS, bandsShown, drawOrder, latest, markScale, nearest, quakeFrame, quakeRadius, strongest} from './earthquakeView';
+import {
+    ageBand, AGE_BANDS, bandsShown, drawOrder, latest, markScale, nearest, PLAY_MS, POP_MS, quakeDelays, quakeFrame, quakeRadius, strongest,
+    waveQuakes, waveRadius,
+} from './earthquakeView';
+import {EarthquakeData, Quake} from './earthquakeData';
 import {DAY, HOUR, NEAR_TOKYO, NOW, quake, TOKYO, WORLDWIDE} from './earthquake.test-utils';
 
 
@@ -85,5 +89,91 @@ describe('the map', () => {
         expect([frame.width, frame.height]).toEqual([1600, 600]);
         expect(frame.east - frame.west).toBeGreaterThan(quakeFrame(NEAR_TOKYO).east - quakeFrame(NEAR_TOKYO).west);
         expect(quakeFrame(WORLDWIDE, {width: 1000, height: 400})).toMatchObject({west: -30, east: 330, width: 980, height: 400});
+    });
+});
+
+describe('when each circle pops in', () => {
+    /** `count` quakes, the newest first, `gapMs` apart. */
+    const apart = (count: number, gapMs: number) => Array.from({length: count}, (_, index) => quake(`q${index}`, 3, HOUR + index * gapMs));
+    const delaysOf = (quakes: Quake[], data: EarthquakeData = NEAR_TOKYO) => {
+        const delays = quakeDelays({...data, quakes});
+
+        return quakes.map(found => delays.get(found) ?? NaN);
+    };
+
+    it('is in date order, whatever order the source gives them in', () => {
+        const [strong, last, near] = delaysOf(NEAR_TOKYO.quakes);
+
+        expect([strong, near, last]).toEqual([0, 110, 220]);
+    });
+
+    it('is evenly spaced for up to 25 quakes, however their dates fall', () => {
+        const burst = [quake('old', 3, 6 * DAY), ...apart(24, 60_000)];
+        const delays = delaysOf(burst).sort((a, b) => a - b);
+
+        expect(delays).toEqual(Array.from({length: 25}, (_, index) => index * 110));
+    });
+
+    it('follows their dates for more, so a busy day shows as a burst', () => {
+        const busyDay = Array.from({length: 20}, (_, index) => quake(`busy${index}`, 3, 3 * DAY + index * 60_000));
+        const delays = delaysOf([...apart(7, DAY), ...busyDay]);
+
+        expect(delays[0]).toBe(2640);
+        expect(delays[6]).toBe(0);
+        expect(delays[3]).toBeCloseTo(1320, 6);
+        expect(Math.max(...delays.slice(7)) - Math.min(...delays.slice(7))).toBeLessThan(10);
+    });
+
+    it.each([1, 2, 25, 26, 500])('ends within three seconds with %i quakes, the first at once', (count) => {
+        const delays = delaysOf(apart(count, 10 * 60_000));
+
+        expect(Math.min(...delays)).toBe(0);
+        expect(Math.max(...delays) + POP_MS).toBeLessThanOrEqual(3000);
+        expect(Math.max(...delays)).toBeLessThan(PLAY_MS);
+    });
+
+    it('is still one by one when many share one time', () => {
+        const delays = delaysOf(apart(500, 0)).sort((a, b) => a - b);
+
+        expect(new Set(delays).size).toBe(500);
+        expect(delays[499]).toBeCloseTo(2640, 6);
+    });
+
+    it('starts from the period asked for: an older quake comes first without holding up the rest', () => {
+        const [ancient, oldest, newest] = delaysOf([quake('ancient', 3, 400 * DAY), quake('oldest', 3, 7 * DAY), quake('newest', 3, 0), ...apart(30, HOUR)]);
+
+        expect([ancient, oldest, newest]).toEqual([0, 0, 2640]);
+    });
+
+    it('has nothing to say about no quakes', () => {
+        expect(quakeDelays({...NEAR_TOKYO, quakes: []}).size).toBe(0);
+    });
+});
+
+describe('the waves', () => {
+    const ofMagnitudes = (magnitudes: number[]) => magnitudes.map((mag, index) => quake(`q${index}`, mag, DAY + index * HOUR));
+
+    it('go out worldwide from M6 up, the strongest 20 at most', () => {
+        expect(names(waveQuakes({...WORLDWIDE, quakes: ofMagnitudes([5.9, 6, 7.1])}))).toEqual(['q2', 'q1']);
+        expect(waveQuakes({...WORLDWIDE, quakes: ofMagnitudes(Array.from({length: 140}, (_, index) => 6 + index / 100))})[19].mag).toBeCloseTo(7.2, 6);
+        expect(waveQuakes({...WORLDWIDE, quakes: ofMagnitudes(Array.from({length: 140}, () => 6))})).toHaveLength(20);
+    });
+
+    it('go out near a place from each of 12 quakes, and of more from the five the card lists', () => {
+        const twelve = ofMagnitudes(Array.from({length: 12}, () => 2.5));
+        const thirteen = ofMagnitudes(Array.from({length: 13}, (_, index) => 2 + index / 10));
+
+        expect(waveQuakes({...NEAR_TOKYO, quakes: twelve})).toHaveLength(12);
+        expect(names(waveQuakes({...NEAR_TOKYO, quakes: thirteen}))).toEqual(names(strongest(thirteen)));
+    });
+
+    it('grow with the magnitude, further near a place, and always show past the circle', () => {
+        expect(waveRadius(5, true)).toBe(50);
+        expect(waveRadius(5, true, 2)).toBe(100);
+        expect(waveRadius(8, false)).toBeGreaterThan(waveRadius(6, false));
+
+        for (const mag of [-1, 1, 2.5, 6, 9]) {
+            for (const nearPlace of [true, false]) expect(waveRadius(mag, nearPlace)).toBeGreaterThanOrEqual(2.5 * quakeRadius(mag));
+        }
     });
 });

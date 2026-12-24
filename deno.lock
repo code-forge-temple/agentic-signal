@@ -5,6 +5,7 @@
     "jsr:@std/csv@1": "1.0.6",
     "jsr:@std/streams@^1.0.9": "1.2.0",
     "npm:3dmol@3.0": "3.0.0",
+    "npm:@cortex-js/compute-engine@0.229.1": "0.229.1",
     "npm:@emotion/react@^11.14.0": "11.14.0_react@19.2.6",
     "npm:@emotion/styled@^11.14.0": "11.14.1_@emotion+react@11.14.0_react@19.2.6",
     "npm:@eslint/js@^9.25.0": "9.39.4",
@@ -120,6 +121,9 @@
     },
     "@adobe/css-tools@4.5.0": {
       "integrity": "sha512-6OzddxPio9UiWTCemp4N8cYLV2ZN1ncRnV1cVGtve7dhPOtRkleRyx32GQCYSwDYgaHU3USMm84tNsvKzRCa1Q=="
+    },
+    "@arnog/colors@0.8.2": {
+      "integrity": "sha512-BexrBWCRcPrFg4NhMeCG8B+rNLoeqJ9xoDQB50cfRNNTwcBUWpXJpahiJemFhP/XoxFJdQqniGs5f4SxbIAqyA=="
     },
     "@asamuzakjp/css-color@6.0.7_@csstools+css-parser-algorithms@4.0.0_@csstools+css-tokenizer@4.0.0": {
       "integrity": "sha512-vC/bk1Lz7Tn/EfU9/apOTBk80/8dyGyWMowPoV1tJ52muDGsDqt2HPT2klrFUiY60MQmQv9q8yIht15JnBgDGw==",
@@ -292,6 +296,14 @@
     },
     "@bufbuild/protobuf@2.12.0": {
       "integrity": "sha512-B/XlCaFIP8LOwzo+bz5uFzATYokcwCKQcghqnlfwSmM5eX/qTkvDBnDPs+gXtX/RyjxJ4DRikECcPJbyALA8FA=="
+    },
+    "@cortex-js/compute-engine@0.229.1": {
+      "integrity": "sha512-tPajC1lD6pcD7YzFgzxEUjJVv2+55jXS4qR+oqiUb3vIlM2C5BB18sgDZZosdJFq1ZzRr+p8tczQjw9y6Ue82Q==",
+      "dependencies": [
+        "@arnog/colors",
+        "complex.js"
+      ],
+      "bin": true
     },
     "@csstools/color-helpers@6.1.0": {
       "integrity": "sha512-064IFJdjTfUqnjpCVpMOdbr8FLQBhinbZj6yRv2An2E41O/pLEXqfFRWqGq/SxlE5PEUYTlvWsG2r8MswAVvkg=="
@@ -2304,6 +2316,9 @@
     },
     "commondir@1.0.1": {
       "integrity": "sha512-W9pAhw0ja1Edb5GVdIF1mjZw/ASI0AlShXM83UUGe2DVr5TdAPEA1OA8m/g8zWp9x6On7gqufY+FatDbC3MDQg=="
+    },
+    "complex.js@2.4.3": {
+      "integrity": "sha512-UrQVSUur14tNX6tiP4y8T4w4FeJAX3bi2cIv0pu/DTLFNxoq7z2Yh83Vfzztj6Px3X/lubqQ9IrPp7Bpn6p4MQ=="
     },
     "concat-map@0.0.1": {
       "integrity": "sha512-/Srv4dswyQNBfohGpz9o6Yb3Gz3SrUDqBH5rTuhGR7ahtlbYKnVxw2bCFMRljaA7EXHaXZ8wsHdodFvbkhKmqg=="
@@ -6448,6 +6463,7 @@
         "packageJson": {
           "dependencies": [
             "npm:3dmol@3.0",
+            "npm:@cortex-js/compute-engine@0.229.1",
             "npm:@emotion/react@^11.14.0",
             "npm:@emotion/styled@^11.14.0",
             "npm:@eslint/js@^9.25.0",

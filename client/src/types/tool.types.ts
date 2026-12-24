@@ -36,13 +36,13 @@ export type SystemUserConfigSchema = {
     };
 };
 
-export const extendSystemUserConfigSchema = (schema: GenericSchema): UserConfigSchema => {
+export const extendSystemUserConfigSchema = (schema: GenericSchema, {requireToolUse = true} = {}): UserConfigSchema => {
     return {
         ...schema,
         requireToolUse: {
             type: "boolean",
             description: "Require tool use (forces the LLM to always call this tool)",
-            default: true
+            default: requireToolUse
         }
     }
 }

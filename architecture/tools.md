@@ -26,7 +26,7 @@ docs/docs/nodes/ai/tools/<subtype>.md                       the user-facing page
 
 The client generator picks up every folder with a descriptor and imports `<FolderName>Descriptor` from it (`scripts/client/utils/tools.ts`), so the export's name must match the folder's. Server tool modules support queries only: the tool registry collects `resolver`, `queryDefs` and `typeDefs`, not mutations or subscriptions.
 
-Some tools run entirely in the browser (Max, Min, Sort, CSV to Array); others call the backend (Brave Search, DuckDuckGo, Web Page to Markdown, Form Interaction, the Google tools).
+Some tools run entirely in the browser (Max, Min, Sort, CSV to Array, Math); others call the backend (Brave Search, DuckDuckGo, Web Page to Markdown, Form Interaction, the Google tools).
 
 ## The Tool Definition
 
@@ -37,7 +37,7 @@ Some tools run entirely in the browser (Max, Min, Sort, CSV to Array); others ca
 | `toolSubtype` | The tool's id, saved in workflow files as the AI Tool node's `toolSubtype`. Never rename it. |
 | `title`, `icon` | Shown on the node and in Settings → Credentials. |
 | `toolSchema` | What the LLM sees: `{name, description, parameters}` (JSON Schema). Name, describe and constrain parameters carefully: the model only knows what's written here. |
-| `userConfigSchema` | The settings the user fills in on the node. Wrap it in `extendSystemUserConfigSchema(...)` (`client/src/types/tool.types.ts`, with the other tool types), which adds `requireToolUse`. |
+| `userConfigSchema` | The settings the user fills in on the node. Wrap it in `extendSystemUserConfigSchema(...)` (`client/src/types/tool.types.ts`, with the other tool types), which adds `requireToolUse`: on by default, or `extendSystemUserConfigSchema({...}, {requireToolUse: false})` for a tool the model may not need. |
 | `handlerFactory(userConfig)` | Returns the handler the LLM's calls go to: `async (params) => result`. Bound to the effective config whenever it changes. |
 | `runtimeCleanup(userConfig)` | Optional. Returns `async (sessionId) => void`, called once after each LLM run, for tools that open resources per run (Form Interaction's browser session). |
 | `renderConfig(props)` | Optional. Custom settings UI. Without it, `UserConfigFields` renders `userConfigSchema` generically. |
@@ -53,6 +53,24 @@ Some tools run entirely in the browser (Max, Min, Sort, CSV to Array); others ca
 - `sessionId`, unique per LLM run.
 
 Return a JSON-serializable result. On failure, return `{error: "..."}` with a message the model can act on rather than throwing: the model sees it and may retry or correct its arguments. Sanitize LLM-provided strings before use (`tools/utils/sanitize.ts`).
+
+### The Math Tool
+
+`MathTool` computes in a web worker (`math.worker.ts`), with Compute Engine (`@cortex-js/compute-engine`).
+
+- **The worker** (`mathWorker.ts`) keeps a long calculation from freezing the app, and is the only sure way to stop one: the engine's own time limit can be overrun (a 1.5 s limit took 17 s). It loads the large engine at the first calculation, and runs one at a time.
+- **The expression** is read by our own parser (`tokens.ts`, `readExpression.ts`) into a tree the engine takes (MathJSON), never as text by the engine. It accepts only a small notation and the functions in `mathFunctions.ts`, and refuses the rest with a message for the model that says what to write instead. The engine's text syntaxes accept far more and misread some of it without an error: `1/2(3+5)` as 1/16, `2 m` as metres, `15%(240)` as a remainder.
+- **No LaTeX:** models write plain text even when asked for LaTeX, and its backslashes get lost in JSON.
+- **To add a function,** add it to `mathFunctions.ts` and to the `expression` parameter's description, with a test.
+- **Names:** `i` and `e` are constants, except inside a call that solves for them, derives by them and so on. A variable whose name means something to the engine (`D`, `N`) goes in under another one (`engineNames.ts`).
+- **What the engine shouldn't do alone** (`workedOut.ts`) is worked out before the rest, and checked where it can be:
+    - Equations (`equations.ts`): each solution is tried in the equation, and roots found with 16 digits are refined. A formula is first rearranged by undoing the operations around the unknown, as the engine gives up on many. Where there's no formula at all, `search.ts` looks for the real solutions, and the result gets a `note` that there may be others.
+    - Integrals (`integrals.ts`) are compared with their derivative, or with a sum of steps between their bounds (`quadrature.ts`).
+    - Long sums (`sums.ts`) use a formula where the engine knows one, else decimals: it adds up exactly, term by term. Endless ones are estimated from how their first terms go on (`endlessSums.ts`).
+    - What can't be confirmed is "Not solved", and an estimate has a `note`: a check that couldn't be made is no confirmation.
+- **The answer** (`compute.ts`): what the engine gives back unsolved or undefined is a result that says so, not an error, which the tool loop would have the model correct, failing a required tool. Of an equation's endless complex solutions only the real one is kept (`readableSolutions.ts`): 3 for `2^x = 8`. A `result` can be used in the next expression.
+- **The engine's version is pinned**, as it's before 1.0 and releases almost daily. Run the tool's tests before moving to a newer one.
+- **Vite** has to be told about the engine (`optimizeDeps` in `client/vite.config.ts`): in development it doesn't look inside workers at startup.
 
 ## How an LLM Node Calls Tools
 

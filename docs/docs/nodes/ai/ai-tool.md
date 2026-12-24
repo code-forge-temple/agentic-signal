@@ -21,6 +21,7 @@ Each AI Tool node must specify a `toolSubtype`. Available subtypes include:
 - [`brave-search`](/docs/nodes/ai/tools/brave-search) — Performs a Brave Search using the Brave Search API
 - [`web-page-to-markdown`](/docs/nodes/ai/tools/web-page-to-markdown) — Fetches one or more web pages and returns their main content as clean Markdown
 - [`csv-to-array`](/docs/nodes/ai/tools/csv-to-array) — Converts CSV file content into an array of objects for downstream processing
+- [`math`](/docs/nodes/ai/tools/math) — Computes math exactly: arithmetic, algebra, equations, calculus, matrices and statistics
 - [`max`](/docs/nodes/ai/tools/max) — Finds the row(s) with the maximum value for a specified key in an array of objects
 - [`min`](/docs/nodes/ai/tools/min) — Finds the row(s) with the minimum value for a specified key in an array of objects
 - [`sort`](/docs/nodes/ai/tools/sort) — Sorts an array of objects by a specified key and order (ascending or descending)

@@ -58,6 +58,7 @@
   - Form filling
   - Web page to Markdown
   - CSV/data operations
+  - Math
   - Stock analysis
   - Date/time tools
 - [RAG](https://agentic-signal.com/docs/nodes/ai/rag)
@@ -96,6 +97,7 @@ Explore ready-to-use workflow templates in the [Workflow Examples](https://agent
 - **Form Filling**: Read, fill, and submit multi-step web forms (with file uploads) via browser automation.
 - **Web Page to Markdown**: Convert any web page into clean Markdown for LLM context.
 - **Financial Analysis**: Stock market data analysis with technical indicators.
+- **Math**: Exact arithmetic, algebra, equations, calculus, matrices and statistics.
 - **Date/Time Tools**: Get current date and time.
 - **Slack**: Send and receive messages via Slack slash commands using Socket Mode. *(PRO)*
 - **Reddit**: Automatically post text or link content to subreddits via OAuth2. *(PRO)*

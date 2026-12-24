@@ -65,6 +65,11 @@ export default defineConfig({
             '@shared': path.resolve(__dirname, '../shared'),
         }
     },
+    optimizeDeps: {
+        // Imported only by the Math Tool's worker, where Vite doesn't look at startup: found at the first calculation, it
+        // would reload the page in the middle of the run.
+        include: ["@cortex-js/compute-engine"],
+    },
     server: {
         host: '0.0.0.0',
         port: 8080,

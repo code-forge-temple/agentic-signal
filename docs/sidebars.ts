@@ -73,6 +73,7 @@ const sidebars: SidebarsConfig = {
                                 'nodes/ai/tools/brave-search',
                                 'nodes/ai/tools/web-page-to-markdown',
                                 'nodes/ai/tools/csv-to-array',
+                                'nodes/ai/tools/math',
                                 'nodes/ai/tools/max',
                                 'nodes/ai/tools/min',
                                 'nodes/ai/tools/sort',

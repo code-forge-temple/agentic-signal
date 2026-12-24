@@ -155,8 +155,8 @@ describe('/medical-analysis branches', () => {
     });
 });
 
-type Test = {test: string; value: number | null; unit: string | null; range: string | null};
-type LabReport = {file: string; outOfRange: {test: string; flag: string; result: string}[]; withinRange: string[]; notChecked: string[]};
+type Test = {test: string; result: string | null; unit: string | null; range: string | null};
+type LabReport = {file: string; outOfRange: {test: string; flag: string; result: string}[]; withinRange: string[]; notChecked: {why: string; tests: string[]}[]};
 type Checked = {scans: {file: string; reading: string}[]; labReports: LabReport[]};
 
 const BOTH: Kind[] = [{file: 'image-1.png', kind: 'scan'}, {file: 'image-2.png', kind: 'lab report'}];
@@ -168,7 +168,7 @@ describe('/medical-analysis check', () => {
         jsonata(CHECK).evaluate([[await renamed(withFiles(['xray.png', 'labs.png'])), {files: kinds}], {scans}, {reports}]) as Promise<Checked>;
 
     it('drops what a reader returns when the classifier gave no file its kind: it made that up', async () => {
-        const madeUp = {file: 'image-1.png', tests: [{test: 'Hb', value: 9, unit: 'g/dL', range: '12.0 – 15.5'}]};
+        const madeUp = {file: 'image-1.png', tests: [{test: 'Hb', result: '9', unit: 'g/dL', range: '12.0 – 15.5'}]};
         const result = await check([{file: 'image-1.png', reading: 'A hand.'}], [madeUp], [{file: 'image-1.png', kind: 'scan'}]);
 
         expect(result.scans).toEqual([{file: 'image-1.png', reading: 'A hand.'}]);
@@ -177,11 +177,11 @@ describe('/medical-analysis check', () => {
 
     it('sorts each lab value by its range', async () => {
         const tests = [
-            {test: 'Hb', value: 10.9, unit: 'g/dL', range: '12.0 – 15.5'},
-            {test: 'LDL', value: 162, unit: 'mg/dL', range: '< 130'},
-            {test: 'TSH', value: 2.1, unit: 'mIU/L', range: '0.4 to 4.0'},
-            {test: 'Vitamin D', value: 12, unit: 'ng/mL', range: '> 20'},
-            {test: 'Iron', value: 9, unit: 'µmol/L', range: 'see note'},
+            {test: 'Hb', result: '10.9', unit: 'g/dL', range: '12.0 – 15.5'},
+            {test: 'LDL', result: '162', unit: 'mg/dL', range: '< 130'},
+            {test: 'TSH', result: '2.1', unit: 'mIU/L', range: '0.4 to 4.0'},
+            {test: 'Vitamin D', result: '12', unit: 'ng/mL', range: '> 20'},
+            {test: 'Iron', result: '9', unit: 'µmol/L', range: 'see note'},
         ];
         const result = await check([], [{file: 'image-2.png', tests}]);
 
@@ -193,12 +193,57 @@ describe('/medical-analysis check', () => {
                 {test: 'Vitamin D', flag: 'LOW', result: '12 ng/mL (range > 20)'},
             ],
             withinRange: ['TSH: 2.1 mIU/L (range 0.4 to 4.0)'],
-            notChecked: ['Iron: 9 µmol/L (range see note)'],
+            notChecked: [{why: 'the range couldn\'t be read', tests: ['Iron: 9 µmol/L (range see note)']}],
         });
     });
 
+    it('keeps a result in words, or that is no plain number, as not checked', async () => {
+        const tests = [
+            {test: 'HBsAg', result: 'Negative', unit: '', range: 'Negative'}, {test: 'Nitrite', result: 'Positive', unit: '', range: ''},
+            {test: 'Protein', result: '2+', unit: '', range: 'Negative'}, {test: 'Troponin', result: '< 0.01', unit: 'ng/mL', range: '< 0.04'},
+            {test: 'ANA', result: '1:80', unit: '', range: '< 1:40'},
+        ];
+
+        expect((await check([], [{file: 'image-2.png', tests}])).labReports).toEqual([{
+            file: 'image-2.png', outOfRange: [], withinRange: [], notChecked: [{why: 'the result isn\'t a plain number', tests: [
+                'HBsAg: Negative (range Negative)', 'Nitrite: Positive', 'Protein: 2+ (range Negative)', 'Troponin: < 0.01 ng/mL (range < 0.04)', 'ANA: 1:80 (range < 1:40)',
+            ]}],
+        }]);
+    });
+
+    it.each([
+        ['5.6', '3.5 – 5.1', 'HIGH'], ['5.6 H', '3.5 – 5.1', 'HIGH'], ['3.1*', '3.5 – 5.1', 'LOW'], ['5.6 mmol/L', '3.5 – 5.1', 'HIGH'], ['4,5', '3,5 – 5,1', undefined],
+        ['0,125', '0,1 – 0,2', undefined], ['250,000', '150,000 – 400,000', undefined], ['90,000', '150,000 – 400,000', 'LOW'],
+        ['1,250,000', '< 1,000,000', 'HIGH'], ['-2.5', '-2 to 2', 'LOW'],
+        // In a report with decimal commas, a comma before three digits is one too.
+        ['2,345', '0,27 - 4,20', undefined], ['5,5', '0,270 - 4,200', 'HIGH'], ['1,234.5', '0 - 500', 'HIGH'],
+        ['5.6 (H)', '3-5', 'HIGH'], ['H 5.6', '3-5', 'HIGH'], ['↑5.6', '3-5', 'HIGH'], ['5.6 mmol/L H', '3-5', 'HIGH'], ['5.6 MMOL/L', '3-5', 'HIGH'], ['(L) 2.1', '3-5', 'LOW'],
+    ])('reads the number of a result printed as %s, for a range of %s', async (result, range, flag) => {
+        const [report] = (await check([], [{file: 'image-2.png', tests: [{test: 'K', result, unit: 'mmol/L', range}]}])).labReports;
+
+        expect(report.outOfRange.map(test => test.flag)).toEqual(flag ? [flag] : []);
+        expect(report.withinRange).toHaveLength(flag ? 0 : 1);
+        expect(JSON.stringify(report)).not.toContain('mmol/L mmol/L');
+    });
+
+    it.each([
+        ['1,025', '1.005-1.030'], ['250000', '150,000 – 400,000'], ['250,000', '150 – 400'], ['1,200', '0 – 5'],
+    ])('checks no result whose comma could mean two things: %s, for a range of %s', async (result, range) => {
+        const [report] = (await check([], [{file: 'image-2.png', tests: [{test: 'X', result, unit: '', range}]}])).labReports;
+
+        expect(report).toMatchObject({outOfRange: [], withinRange: [],
+            notChecked: [{why: 'its comma can stand for a decimal point or for thousands', tests: [`X: ${result} (range ${range})`]}]});
+    });
+
+    it('names a test without a result', async () => {
+        const tests = [{test: 'Hb', result: '13', unit: 'g/dL', range: '12 - 15'},
+            {test: 'K', result: '', unit: 'mmol/L', range: '3 - 5'}, {test: 'Na', result: null, unit: null, range: null}];
+
+        expect((await check([], [{file: 'image-2.png', tests}])).labReports[0].notChecked).toEqual([{why: 'there is no result', tests: ['K: (range 3 - 5)', 'Na']}]);
+    });
+
     it('names a file as it is attached, whatever the reader writes around its name', async () => {
-        const tests = [{test: 'Hb', value: 10.9, unit: 'g/dL', range: '12.0 – 15.5'}];
+        const tests = [{test: 'Hb', result: '10.9', unit: 'g/dL', range: '12.0 – 15.5'}];
         const result = await check([{file: 'Image 1 (file name image-1.png) attached', reading: 'Clear.'}], [{file: '"IMAGE-2.png"', tests}]);
 
         expect(result.scans[0].file).toBe('image-1.png');
@@ -208,14 +253,15 @@ describe('/medical-analysis check', () => {
     it('skips an entry with null where the schema asks for text or a number, and keeps the rest', async () => {
         const report = {
             file: 'image-2.png',
-            tests: [{test: 'Hb', value: null, unit: 'g/dL', range: '12-16'}, {test: 'WBC', value: 20, unit: '', range: null}],
+            tests: [{test: 'Hb', result: null, unit: 'g/dL', range: '12-16'}, {test: 'WBC', result: '20', unit: '', range: null}],
         };
         const scans = [{file: null, reading: 'No file.'}, {file: 'image-1.png', reading: null}, {file: 'image-1.png', reading: 'Clear.'}];
-        const result = await check(scans, [report, {file: 'image-2.png', tests: [{test: 'Hb', value: null, unit: '', range: ''}]}]);
+        const result = await check(scans, [report, {file: 'image-2.png', tests: [{test: 'Hb', result: null, unit: '', range: ''}]}]);
 
         expect(result.scans).toEqual([{file: 'image-1.png', reading: 'Clear.'}]);
         expect(result.labReports).toHaveLength(1);
-        expect(result.labReports[0]).toMatchObject({outOfRange: [], withinRange: [], notChecked: ['WBC: 20']});
+        expect(result.labReports[0]).toMatchObject({outOfRange: [], withinRange: [], notChecked: [{why: 'there is no result', tests: ['Hb: (range 12-16)']},
+            {why: 'the range couldn\'t be read', tests: ['WBC: 20']}]});
     });
 });
 
@@ -223,8 +269,8 @@ describe('/medical-analysis report', () => {
     type Written = {scans: {file: string; impression: string}[]; tests: {file: string; test: string; flag: string; meaning: string}[]};
     type Read = {scans?: {file: string; reading: string}[]; reports?: {file: string; tests: Test[]}[]};
 
-    const HB: Test = {test: 'Hb', value: 10.9, unit: 'g/dL', range: '12.0 – 15.5'};
-    const TSH: Test = {test: 'TSH', value: 2.1, unit: 'mIU/L', range: '0.4 – 4.0'};
+    const HB: Test = {test: 'Hb', result: '10.9', unit: 'g/dL', range: '12.0 – 15.5'};
+    const TSH: Test = {test: 'TSH', result: '2.1', unit: 'mIU/L', range: '0.4 – 4.0'};
     const NOTHING: Written = {scans: [], tests: []};
 
     // The report from the attached files on: what the readers read is checked, then joined with what the last model wrote.
@@ -281,7 +327,7 @@ describe('/medical-analysis report', () => {
     });
 
     it('lists the values as checked, each LOW or HIGH one with its meaning, whatever else the model writes', async () => {
-        const iron: Test = {test: 'Iron', value: 9, unit: null, range: 'see note'};
+        const iron: Test = {test: 'Iron', result: '9', unit: null, range: 'see note'};
         const text = await report(withFiles(['labs.png']), [{file: 'image-1.png', kind: 'lab report'}], {reports: [{file: 'image-1.png', tests: [TSH, HB, iron]}]}, {
             ...NOTHING, tests: [
                 {file: 'image-1.png', test: 'TSH', flag: 'HIGH', meaning: 'Made up.'},
@@ -301,7 +347,7 @@ describe('/medical-analysis report', () => {
     it('takes a meaning from the entry of the same report when two reports have the test', async () => {
         const kinds = [{file: 'image-1.png', kind: 'lab report'}, {file: 'image-2.png', kind: 'lab report'}];
         const text = await report(withFiles(['may.png', 'june.png']), kinds, {
-            reports: [{file: 'image-1.png', tests: [HB]}, {file: 'image-2.png', tests: [{...HB, value: 18}]}],
+            reports: [{file: 'image-1.png', tests: [HB]}, {file: 'image-2.png', tests: [{...HB, result: '18'}]}],
         }, {
             ...NOTHING, tests: [
                 {file: 'image-2.png', test: 'Hb', flag: 'HIGH', meaning: 'Too many red cells.'},
@@ -315,9 +361,9 @@ describe('/medical-analysis report', () => {
     });
 
     it('gives a value only a meaning written for its flag, as when a report has a test twice, one LOW and one HIGH', async () => {
-        const protein: Test = {test: 'Protein', value: 50, unit: 'g/L', range: '60 - 80'};
+        const protein: Test = {test: 'Protein', result: '50', unit: 'g/L', range: '60 - 80'};
         const text = await report(withFiles(['labs.png']), [{file: 'image-1.png', kind: 'lab report'}], {
-            reports: [{file: 'image-1.png', tests: [protein, {...protein, value: 3, range: '< 0.15'}, HB]}],
+            reports: [{file: 'image-1.png', tests: [protein, {...protein, result: '3', range: '< 0.15'}, HB]}],
         }, {
             ...NOTHING, tests: [
                 {file: 'image-1.png', test: 'Protein', flag: 'HIGH', meaning: 'A kidney leak.'},
@@ -337,12 +383,101 @@ describe('/medical-analysis report', () => {
         expect(text).toContain('- **Hb** LOW: 10.9 g/dL (range 12.0 – 15.5)');
     });
 
+    it('never takes a text file for an image with the same number', async () => {
+        const attached = withFiles(['chest.png'], ['image-1.txt']).replace(/(### Image 1[\s\S]*?)\n\n(### File[\s\S]*)$/, '$2\n\n$1');
+        const text = await report(attached, [{file: 'image-1.png', kind: 'scan'}], {
+            scans: [{file: 'image-1.png', reading: 'image-1.png is clear, whatever image-1.txt says.'}],
+        }, {...NOTHING, scans: [{file: 'image-1.png', impression: 'Image 1 is normal.'}]});
+
+        expect(text).toContain('chest.png is clear, whatever image-1.txt says.');
+        expect(text).toContain('chest.png is normal.');
+    });
+
+    it('lists a result that is no plain number as not checked', async () => {
+        const text = await report(withFiles(['labs.png']), [{file: 'image-1.png', kind: 'lab report'}], {
+            reports: [{file: 'image-1.png', tests: [TSH, {test: 'HBsAg', result: 'Negative', unit: '', range: ''}]}],
+        }, NOTHING);
+
+        expect(text).toContain('**Not checked: the result isn\'t a plain number (1 of 2)**\n- HBsAg: Negative\n\n**Within range (1 of 2)**');
+    });
+
+    it('says which scan or lab report could not be read, next to what was', async () => {
+        const kinds = [{file: 'image-1.png', kind: 'scan'}, {file: 'Image 2 (image-2.png)', kind: 'lab report'}, {file: 'image-3.png', kind: 'other'}];
+        const labs = '### labs.png\n\nThis looks like a lab report, but no results could be read from it.';
+        const attached = withFiles(['chest.png', 'labs.png', 'cat.png']);
+
+        expect(await report(attached, kinds, {scans: [{file: 'image-1.png', reading: 'Clear.'}]}, {...NOTHING, scans: [{file: 'image-1.png', impression: 'Normal.'}]})).toBe([
+            '### chest.png', '**Findings:** Clear.', '**Impression:** Normal.', labs, '*A doctor should review these results.*',
+        ].join('\n\n'));
+        expect(await report(attached, kinds, {scans: [{file: 'image-1.png', reading: ' '}], reports: [{file: 'image-2.png', tests: []}]}, NOTHING)).toBe([
+            '### chest.png', 'This looks like a medical scan, but it couldn\'t be read.', labs,
+        ].join('\n\n'));
+    });
+
+    it('says only how many files are unread when a reader names one in its own way, as it may be any of them', async () => {
+        const kinds = [{file: 'image-1.png', kind: 'scan'}, {file: 'image-2.png', kind: 'scan'}];
+        const read = (files: string[]) => report(withFiles(['may.png', 'june.png']), kinds, {scans: files.map(file => ({file, reading: 'Clear.'}))}, NOTHING);
+
+        expect(await read(['image-1.png', 'Chest X-ray'])).not.toContain('couldn\'t be read');
+        expect(await read(['Chest X-ray'])).toContain('*Attached files that look like a scan or lab report, but couldn\'t be read: 1.*');
+    });
+
+    it('counts two reports with the same printed title as two', async () => {
+        const kinds = [{file: 'image-1.png', kind: 'lab report'}, {file: 'image-2.png', kind: 'lab report'}];
+        const reports = [HB, TSH].map(test => ({file: 'Laboratory Report', tests: [test]}));
+
+        expect(await report(withFiles(['may.png', 'june.png']), kinds, {reports}, NOTHING)).not.toContain('couldn\'t be read');
+    });
+
+    it('names an unread file that the classifier named without its extension, and counts one it named in its own words', async () => {
+        const read = {scans: [{file: 'image-1.png', reading: 'Clear.'}]};
+        const kinds = (second: string) => [{file: 'image-1', kind: 'scan'}, {file: second, kind: 'scan'}];
+
+        expect(await report(withFiles(['may.png', 'june.png']), kinds('image-2'), read, NOTHING)).toContain(
+            '### june.png\n\nThis looks like a medical scan, but it couldn\'t be read.',
+        );
+        expect(await report(withFiles(['may.png', 'june.png']), kinds('Knee X-ray'), read, NOTHING)).toContain('couldn\'t be read: 1.*');
+    });
+
+    it('doesn\'t say nothing was found when the classifier recognised a file it named in its own words', async () => {
+        const kinds = [{file: 'Laboratory report', kind: 'lab report'}, {file: 'image-2.png', kind: 'other'}];
+
+        expect(await report(withFiles(['a.png', 'b.png']), kinds, {}, NOTHING)).toBe(
+            'One of the attached files looks like a medical scan or lab report, but it couldn\'t be read.',
+        );
+    });
+
+    it('says how many explanations are missing, as when the model\'s answer was cut short', async () => {
+        const labs = {reports: [{file: 'image-1.png', tests: [HB, {...HB, test: 'Hct'}, TSH]}]};
+        const kinds = [{file: 'image-1.png', kind: 'lab report'}];
+        const meaning = {file: 'image-1.png', test: 'Hb', flag: 'LOW', meaning: 'Anemia.'};
+
+        expect(await report(withFiles(['labs.png']), kinds, labs, '{\n ')).toContain('*Missing explanations: 2 of 2.');
+        expect(await report(withFiles(['labs.png']), kinds, labs, {...NOTHING, tests: [meaning]})).toContain('*Missing explanations: 1 of 2.');
+        expect(await report(withFiles(['labs.png']), kinds, labs, {...NOTHING, tests: [meaning, {...meaning, test: 'Hct'}]})).not.toContain('Missing');
+    });
+
     it('says so when nothing was read, whatever the model writes', async () => {
         const nothing = 'No medical image or lab report was found in the attached files.';
         const cat = {...NOTHING, scans: [{file: 'image-1.png', impression: 'A healthy cat.'}]};
 
         expect(await report(withFiles(['cat.png']), [{file: 'image-1.png', kind: 'other'}], {}, cat)).toBe(nothing);
         expect(await report('My Hb is 10.9, is that low?', [], {}, NOTHING)).toBe(nothing);
+    });
+});
+
+describe('/medical-analysis last model', () => {
+    // MedGemma sometimes goes on to tests that aren't there until its context window is full. The cut reply can't be read
+    // then, so the right explanations at its start are lost too.
+    it('can write only so much that its reply always comes to an end', () => {
+        const {scans, tests} = (JSON.parse(medicalAnalysis.nodes.find(node => node.id === 'explain')!.data.format!.onSuccess) as {
+            properties: Record<'scans' | 'tests', {maxItems: number; items: {properties: Record<string, {maxLength?: number}>}}>;
+        }).properties;
+
+        expect(tests.maxItems).toBeLessThanOrEqual(25);
+        expect(tests.items.properties.meaning.maxLength).toBeLessThanOrEqual(300);
+        expect(scans.maxItems).toBeLessThanOrEqual(10);
+        expect(scans.items.properties.impression.maxLength).toBeLessThanOrEqual(500);
     });
 });
 

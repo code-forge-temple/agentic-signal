@@ -115,7 +115,7 @@ describe('useChatCommand', () => {
         expect(reply.content).toBe('Cats are great.');
         expect(reply.commandResults?.label).toBe(commandResultsLabel('research'));
         expect(reply.commandResults?.content).toContain('cats purr');
-        expect(asked[0][0].content).toBe(commandReplySystemPrompt('research', RESEARCH.description, 'cats') + chatCardsPrompt() + MESSAGE_TIME_NOTE);
+        expect(asked[0][0].content).toBe(commandReplySystemPrompt('research', RESEARCH.description, 'cats', 'cats purr') + chatCardsPrompt() + MESSAGE_TIME_NOTE);
         expect(asked[0][0].content).not.toContain('already drawn');
         expect(result.current.isLoading).toBe(false);
     });
@@ -131,11 +131,27 @@ describe('useChatCommand', () => {
         await act(() => startCommand(result));
 
         const reply = lastEntry(result) as ChatMessage;
+        const replyPrompt = commandReplySystemPrompt('research', RESEARCH.description, 'cats', 'Bearish below 230.');
 
         expect(reply.commandResults?.cards).toEqual([{type: 'chart', data: chart, command: 'research'}]);
         expect(reply.commandResults?.shown).toMatch(/:\n\nBearish below 230\.\n\n```json\n\{"card":"chart","data":\{"labels"/);
-        expect(asked[0][0].content).toBe(commandReplySystemPrompt('research', RESEARCH.description, 'cats') + chatCardsPrompt(reply.commandResults?.cards) + MESSAGE_TIME_NOTE);
+        expect(asked[0][0].content).toBe(replyPrompt + chatCardsPrompt(reply.commandResults?.cards) + MESSAGE_TIME_NOTE);
         expect(asked[0][0].content).toContain('already drawn under your reply');
+    });
+
+    it.each([
+        ['asks for the sources of a result with links', '[Cats](https://example.com/cats)', true],
+        ['doesn\'t ask for sources when only the request has a link', 'The page couldn\'t be opened.', false],
+    ])('%s', async (_, payload, asksForSources) => {
+        layer.run.mockResolvedValue({payload});
+
+        const asked = ollamaReplies('ok');
+        const {result} = renderChat();
+        const call = {message: '/research https://example.com', workflow: RESEARCH, text: 'https://example.com'};
+
+        await act(() => result.current.runCommand(call, HISTORY));
+
+        expect(asked[0][0].content.includes('keeping any sources')).toBe(asksForSources);
     });
 
     it('sends the workflow the files, as an outside app would, and the AI Buddy hears only their names', async () => {

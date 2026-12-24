@@ -100,13 +100,16 @@ export const commandResultsLabel = (command: string) => `Results of /${command}`
 /**
  * For the reply to a command: the workflow-building system prompt has nothing to say here. It names the
  * request, since with an earlier question in the chat some models (gpt-oss) answered that one instead.
+ * `result` is what `resultForModel` gives, not the whole message: its heading repeats the request, which may hold a link.
  */
-export function commandReplySystemPrompt (command: string, description: string, text: string): string {
+export function commandReplySystemPrompt (command: string, description: string, text: string, result: string): string {
     const what = description ? ` (${description.replace(/\.$/, "")})` : "";
     const request = [`/${command}`, text].filter(Boolean).join(" ");
+    // Asked to keep them when the result has none, llama3.2:3b and gemma3:4b made up links in 13 of 16 replies.
+    const sources = /https?:\/\//.test(result) ? ", keeping any sources (with their URLs) the result cites" : "";
 
     // eslint-disable-next-line max-len
-    return `You are ${AI_ASSISTANT_TITLE}. You ran the workflow /${command}${what} for the user's request "${request}", and its result is in the last message. Answer that request from it: clear and well structured, in Markdown, keeping any sources (with their URLs) the result cites. When the result names the user's files, name each one exactly as it does (its full file name), so the user can tell which file each part is about. Say nothing the result doesn't support. Use only that result: the workflow has already read any files the user attached, so don't read them yourself, even if you can see them.`;
+    return `You are ${AI_ASSISTANT_TITLE}. You ran the workflow /${command}${what} for the user's request "${request}", and its result is in the last message. Answer that request from it: clear and well structured, in Markdown${sources}. When the result names the user's files, name each one exactly as it does (its full file name), so the user can tell which file each part is about. Say nothing the result doesn't support. Use only that result: the workflow has already read any files the user attached, so don't read them yourself, even if you can see them.`;
 }
 
 /**
@@ -162,16 +165,18 @@ const maxResultChars = (contextLimit: number) => Math.floor(contextLimit * RESUL
 const resultsHeading = (command: string, text: string) =>
     `Results of /${command}${text ? ` for "${text}"` : ""}, from the workflow you ran on the ${AI_ASSISTANT_TITLE} layer:`;
 
-/** The workflow's result as the message the AI Buddy's model reads, cut to fit a `contextLimit`-token window. */
-export function commandResultsMessage (command: string, text: string, result: NodeEnvelope, contextLimit: number): string {
+/** The workflow's result as the AI Buddy's model reads it, cut to fit a `contextLimit`-token window. */
+export function resultForModel (result: NodeEnvelope, contextLimit: number): string {
     const raw = resultText(result.payload);
     const maxChars = maxResultChars(contextLimit);
-    const body = raw.length > maxChars
+
+    return raw.length > maxChars
         ? `${raw.slice(0, maxChars)}\n\n[… cut to fit the model's context window]`
         : raw;
-
-    return `${resultsHeading(command, text)}\n\n${body}`;
 }
+
+export const commandResultsMessage = (command: string, text: string, result: NodeEnvelope, contextLimit: number): string =>
+    `${resultsHeading(command, text)}\n\n${resultForModel(result, contextLimit)}`;
 
 // The most of a structured result the fold shows: laying out Markdown takes about 2.4 s a megabyte.
 const MAX_FOLD_CHARS = 100_000;

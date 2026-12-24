@@ -23,6 +23,7 @@ import {
     parseCommandMessage,
     parseCommandSuggestion,
     resolveCommand,
+    resultForModel,
     submitAction,
     toModelMessages,
 } from './chatCommands';
@@ -79,27 +80,66 @@ describe('resolveCommand', () => {
 
 describe('commandReplySystemPrompt', () => {
     it('names the command and what it does', () => {
-        const prompt = commandReplySystemPrompt('research', 'Research a topic on the web and report back, with sources.', 'bees');
+        const prompt = commandReplySystemPrompt('research', 'Research a topic on the web and report back, with sources.', 'bees', '# Bees');
 
         expect(prompt).toContain('/research (Research a topic on the web and report back, with sources)');
     });
 
     it('names the request it answers, so an earlier question in the chat isn\'t taken for it', () => {
-        expect(commandReplySystemPrompt('research', '', 'universal basic income')).toContain('for the user\'s request "/research universal basic income"');
-        expect(commandReplySystemPrompt('research', '', 'universal basic income')).toContain('Answer that request from it');
+        const prompt = commandReplySystemPrompt('research', '', 'universal basic income', '# Basic income');
+
+        expect(prompt).toContain('for the user\'s request "/research universal basic income"');
+        expect(prompt).toContain('Answer that request from it');
     });
 
     it('keeps the answer to the result: the workflow read the attached files, the AI Buddy mustn\'t read them itself', () => {
-        expect(commandReplySystemPrompt('medical-analysis', '', 'the attached file')).toContain('Use only that result');
-        expect(commandReplySystemPrompt('medical-analysis', '', 'the attached file')).toContain('don\'t read them yourself, even if you can see them');
+        const prompt = commandReplySystemPrompt('medical-analysis', '', 'the attached file', 'All within range.');
+
+        expect(prompt).toContain('Use only that result');
+        expect(prompt).toContain('don\'t read them yourself, even if you can see them');
     });
 
     it('asks for the files\' own names, which the model otherwise rewords ("Blood Test (March)" for "blood test March.png")', () => {
-        expect(commandReplySystemPrompt('medical-analysis', '', 'the attached file')).toContain('name each one exactly as it does (its full file name)');
+        const prompt = commandReplySystemPrompt('medical-analysis', '', 'the attached file', 'All within range.');
+
+        expect(prompt).toContain('name each one exactly as it does (its full file name)');
     });
 
     it('leaves the description and the text out when there are none', () => {
-        expect(commandReplySystemPrompt('ping', '', '')).toContain('the workflow /ping for the user\'s request "/ping"');
+        expect(commandReplySystemPrompt('ping', '', '', 'pong')).toContain('the workflow /ping for the user\'s request "/ping"');
+    });
+
+    it('asks to keep the sources of a result with links', () => {
+        const prompt = commandReplySystemPrompt('papers', '', 'bees', '[DOI 10.1000/bees](https://doi.org/10.1000/bees)');
+
+        expect(prompt).toContain('in Markdown, keeping any sources (with their URLs) the result cites. When');
+    });
+
+    it('doesn\'t ask for sources when the result has no links, even if the request has one: small models make them up', () => {
+        const prompt = commandReplySystemPrompt('summarize', '', 'https://example.com/bees', 'The page couldn\'t be opened.');
+
+        expect(prompt).toContain('in Markdown. When');
+        expect(prompt).not.toContain('sources');
+    });
+});
+
+describe('resultForModel', () => {
+    it('gives the result without the heading, which repeats the request', () => {
+        expect(resultForModel({payload: '# Bees'}, 4096)).toBe('# Bees');
+    });
+
+    it('leaves out a link past the cut', () => {
+        expect(resultForModel({payload: `${'a'.repeat(1000)} https://example.com`}, 100)).not.toContain('https://');
+    });
+
+    it('leaves out the links in a card the model reads a summary of', () => {
+        const checkedAt = Date.UTC(2026, 11, 20);
+        const quake = {id: 'us1', mag: 5.1, region: '104 km E of Tomioka, Japan', time: checkedAt, lat: 37, lng: 142, url: 'https://earthquake.usgs.gov/us1'};
+        const card = {card: 'earthquake', data: {source: 'usgs', minMagnitude: 4, days: 7, checkedAt, quakes: [quake]}};
+        const result = resultForModel({payload: card}, 4096);
+
+        expect(result).toContain('104 km E of Tomioka, Japan');
+        expect(result).not.toContain('https://');
     });
 });
 

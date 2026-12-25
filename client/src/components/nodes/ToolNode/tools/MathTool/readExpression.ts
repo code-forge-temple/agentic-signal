@@ -167,7 +167,7 @@ function readValue (reading: Reading): Tree {
     reading.at++;
 
     // 2.0 is the whole number 2: the engine squares a matrix to the power of 2, but not of 2.0.
-    if (kind === "number") return {num: text.replace(/(?<=\d)\.0+$/, "")};
+    if (kind === "number") return {num: text.replace(/^(\d+)\.0+$/, "$1")};
 
     if (kind === "name") return readName(reading, text);
 

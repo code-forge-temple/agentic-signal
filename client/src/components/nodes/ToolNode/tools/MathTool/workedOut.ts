@@ -5,10 +5,12 @@
  ************************************************************************/
 
 import type {ComputeEngine} from "@cortex-js/compute-engine";
+import {checkedEigenvalues} from "./eigenvalues";
 import {solvedEquation} from "./equations";
 import {checkedIntegral} from "./integrals";
+import {checkedLimit} from "./limits";
 import {headOf, partsOf, type Tree} from "./mathFunctions";
-import {ESTIMATE_NOTE, estimated, isDecimal, isFiniteNumber, NotSolved, PRECISION, sizeOf, treeOf, withoutWrongDigits} from "./numbers";
+import {isDecimal, PRECISION, sizeOf} from "./numbers";
 import {workedSum} from "./sums";
 import {refuse} from "./tokens";
 
@@ -37,27 +39,6 @@ export function workedOut (engine: ComputeEngine, tree: Tree, notes: Set<string>
     const worked = [head, ...partsOf(tree).map(part => workedOut(engine, part, notes))] as Tree;
 
     return WORKERS[head]?.(engine, worked, notes) ?? worked;
-}
-
-/** A limit without a formula the engine only estimates, too roughly to tell a small one from 0. */
-function checkedLimit (engine: ComputeEngine, tree: Tree, notes: Set<string>): Tree {
-    const value = engine.box(tree).evaluate();
-
-    if (!value.has("Limit")) return treeOf(value);
-
-    const estimate = value.N();
-
-    if (!isFiniteNumber(estimate) || sizeOf(estimate) < 1e-6) throw new NotSolved();
-
-    notes.add(ESTIMATE_NOTE);
-
-    return estimated(estimate.re);
-}
-
-function checkedEigenvalues (engine: ComputeEngine, tree: Tree): Tree {
-    const value = engine.box(tree).evaluate();
-
-    return value.errors.length ? tree : treeOf(value.map(part => withoutWrongDigits(engine, part)));
 }
 
 /** The last digit of a decimal with more digits than the engine knows is made up, and so is its remainder. */

@@ -4,7 +4,7 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {ComputeEngine, type Expression} from "@cortex-js/compute-engine";
+import {ComputeEngine, isFunction, type Expression} from "@cortex-js/compute-engine";
 import {ToolError} from "../../../../../types/tool.types";
 import {withEngineNames} from "./engineNames";
 import {ROUND_TO_DECIMALS} from "./mathFunctions";
@@ -109,8 +109,8 @@ function shown (engine: ComputeEngine, exact: Expression, written: (text: string
 
     if (!value) return {error: "The result is too long to show."};
 
-    const result = written(asText(value));
-    const asDecimal = isReadable(decimal) ? written(asText(decimal)) : result;
+    const result = written(asText(engine, value));
+    const asDecimal = isReadable(decimal) ? written(asText(engine, decimal)) : result;
 
     return {
         result,
@@ -136,7 +136,26 @@ function holdsUndefined (value: Expression): boolean {
 const isReadable = (value: Expression) => !value.has(UNSOLVED) && String(value).length <= MAX_RESULT_LENGTH;
 
 /** The engine quotes a name with a digit, 2pi * "n_1", and writes 4/7sqrt(14), which reads as 4/(7sqrt(14)). */
-const asText = (value: Expression) => String(value).replace(/"([^"]+)"/g, "$1").replace(/([\d)]\/\d+)(?!e[+-]\d)(?=[\p{L}(])/gu, "$1 * ");
+const asText = (engine: ComputeEngine, value: Expression) => (
+    String(withReadableNames(engine, value)).replace(/"([^"]+)"/g, "$1").replace(/([\d)]\/\d+)(?!e[+-]\d)(?=[\p{L}(])/gu, "$1 * ")
+);
+
+// The engine would write root(3)(x), |x|, Round(x) and Mean([a,b]).
+const READABLE_NAMES: Record<string, string> = {
+    Root: "root", Abs: "abs", Round: "round", [ROUND_TO_DECIMALS]: "round", Mean: "mean", Median: "median", Variance: "variance", StandardDeviation: "standardDeviation",
+};
+const ONE_OVER: Record<string, string> = {Sec: "Cos", Csc: "Sin", Cot: "Tan", Sech: "Cosh", Csch: "Sinh", Coth: "Tanh"};
+
+/** With the functions that `readExpression` knows, so that a result can be used in the next expression. */
+const withReadableNames = (engine: ComputeEngine, value: Expression) => value.map((part) => {
+    if (!isFunction(part)) return part;
+
+    const {operator, ops} = part;
+
+    if (operator in ONE_OVER) return engine.box(["Divide", 1, engine.function(ONE_OVER[operator], ops)]);
+
+    return operator in READABLE_NAMES ? engine.function(READABLE_NAMES[operator], ops) : part;
+});
 
 /** Decimals that go on past the engine's precision (1/3), cut to a readable length; complete ones stay as they are. */
 function shortDecimals (text: string): string {

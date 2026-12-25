@@ -5,7 +5,8 @@
  ************************************************************************/
 
 import {isFunction, type ComputeEngine, type Expression} from "@cortex-js/compute-engine";
-import {headOf, isList, nameOf, namesIn, partsOf, wholeNumber, withFractions, type Tree} from "./mathFunctions";
+import {complexNote, leftOutNote} from "./leftOut";
+import {headOf, isList, nameOf, namesIn, partsOf, ROUND_TO_DECIMALS, wholeNumber, withFractions, type Tree} from "./mathFunctions";
 import {agree, compiled, inTime, isDecimal, isFiniteNumber, NotSolved, sampleValues, sizeOf, treeOf, withoutWrongDigits} from "./numbers";
 import {readableSolutions} from "./readableSolutions";
 import {searchedRoots} from "./search";
@@ -16,6 +17,8 @@ const MOST_WITH_COMPLEX = 4;
 const HIGH_POWER = 12;
 const MOST_CANDIDATES = 60;
 const MOST_SEARCHED = 10;
+const STEPPED = ["Mod", "Floor", "Ceil", "GCD", "LCM", ROUND_TO_DECIMALS];
+const MAY_BE_MORE = "There may be other solutions.";
 const SEARCHED = "There is no formula for this equation: these are the real solutions a search found, nearest to 0 first. There may be others.";
 
 /** The solutions, each tried in the equation. Adds to `notes` when they may not be all. */
@@ -45,16 +48,35 @@ type Way = () => Expression[] | undefined;
 /** The ways to solve the equation, the one that suits it best first. */
 function waysToSolve (engine: ComputeEngine, tree: Tree, name: string, notes: Set<string>): Way[] {
     const [equation] = partsOf(tree);
-    const byHand = () => rightByHand(engine, equation, name);
-    const byEngine = () => rightByEngine(engine, tree, name, notes);
+    const isFormula = namesIn(equation).some(written => written !== name);
+    const noted = (solutions: Expression[] | undefined, note: string | undefined) => {
+        if (solutions?.length && note) notes.add(note);
+
+        return solutions;
+    };
+    const complete = (way: Way) => () => {
+        const solutions = way();
+
+        return noted(solutions, solutions && leftOutNote(engine, equation, name, solutions));
+    };
+    const byHand = complete(() => rightByHand(engine, equation, name));
+    const byEngine = complete(() => rightByEngine(engine, tree, name, notes));
     const bySearch = () => rightBySearch(engine, equation, name, notes);
 
+    // Of mod(x, 7) + x = 3 the engine gives one of two solutions, and of floor(x) = x one of endless many.
+    if (isStepped(equation, name)) return [byHand, ...(isFormula ? [] : [bySearch]), () => noted(byEngine(), MAY_BE_MORE)];
+
     // The engine gives up on many a formula, after seconds, but knows better what to do with numbers: 3 for 2^x = 8.
-    if (namesIn(equation).some(written => written !== name)) return [byHand, byEngine];
+    if (isFormula) return [byHand, byEngine];
 
     // The rate of a 10-year loan is a root of the 120th degree: the engine takes seconds, and has nothing readable to say.
     return hasHighPower(equation, name) ? [byHand, bySearch, byEngine] : [byEngine, byHand, bySearch];
 }
+
+/** Whether the unknown is in a function that jumps, and has the same value for many numbers. */
+const isStepped = (tree: Tree, name: string): boolean => (
+    (STEPPED.includes(headOf(tree) ?? "") && namesIn(tree).includes(name)) || partsOf(tree).some(part => isStepped(part, name))
+);
 
 function hasHighPower (tree: Tree, name: string): boolean {
     const [base, exponent] = partsOf(tree);
@@ -79,7 +101,7 @@ function withoutManyComplex (solutions: Expression[], notes: Set<string>): Expre
 
     if (solutions.length <= MOST_WITH_COMPLEX || real.length === 0 || real.length === solutions.length) return solutions;
 
-    notes.add(`These are the real solutions. The other ${solutions.length - real.length} are complex numbers.`);
+    notes.add(complexNote(`other ${solutions.length - real.length}`));
 
     return real;
 }
@@ -87,6 +109,7 @@ function withoutManyComplex (solutions: Expression[], notes: Set<string>): Expre
 function rightByHand (engine: ComputeEngine, equation: Tree, name: string): Expression[] | undefined {
     return [isolated(equation, name), linearSolution(engine, equation, name)]
         .map(solutions => solutions?.map(solution => engine.box(solution).simplify()).filter(solution => solves(engine, [equation], {[name]: solution})))
+        .map(solutions => solutions?.filter((solution, index) => solutions.findIndex(other => String(other) === String(solution)) === index))
         .find(solutions => solutions?.length);
 }
 
@@ -180,21 +203,30 @@ const differenceOf = (engine: ComputeEngine, equation: Tree) => engine.box(["Sub
 function solves (engine: ComputeEngine, equations: Tree[], solution: Record<string, Expression>): boolean {
     const sides = equations.map(equation => partsOf(equation).map(side => engine.box(side)));
     const names = [...new Set([...sides.flat(), ...Object.values(solution)].flatMap(side => side.unknowns))].filter(name => !(name in solution));
+    // As decimals the 9 of mod(9, 3) can come out as 8.999…, which leaves almost 3.
+    const hasSteps = equations.some(equation => Object.keys(solution).some(name => isStepped(equation, name)));
+    const worked = (value: Expression) => (hasSteps ? value.evaluate() : value.N());
 
-    return [[1, 0], [-1, 0], [1, 3], [-1, 3]].some(([sign, shift]) => {
-        // The n_1 of a solution stands for a whole number.
-        const values = Object.fromEntries(Object.entries(sampleValues(names, shift)).map(([name, value]) => [name, /^[nc]_\d+$/.test(name) ? 2 : sign * value]));
-        const tried = Object.fromEntries(Object.entries(solution).map(([name, value]) => [name, value.subs(values).N()]));
+    const holdsFor = (sign: number, shift: number, whole: number) => {
+        const values = Object.fromEntries(Object.entries(sampleValues(names, shift)).map(([name, value]) => [name, /^[nc]_\d+$/.test(name) ? whole : sign * value]));
+        const tried = Object.fromEntries(Object.entries(solution).map(([name, value]) => [name, worked(value.subs(values))]));
 
-        return Object.values(tried).every(isFiniteNumber) && sides.every(([left, right]) => {
-            const [one, other] = [left, right].map(side => side.subs(values).subs(tried).N());
+        return Object.values(tried).every(value => isFiniteNumber(value.N())) && sides.every(([left, right]) => {
+            const [one, other] = [left, right].map(side => worked(side.subs(values).subs(tried)).N());
 
             return agree(one, other, TOLERANCE) || sizeOf(engine.box(["Subtract", one, other]).N()) < TOLERANCE;
         });
-    });
+    };
+
+    // The n_1 of a solution stands for any whole number: (7 * n_1 + 3)^2 solves mod(sqrt(x), 7) = 3 only when it isn't negative.
+    const wholes = names.some(name => name.startsWith("n_")) ? [2, -3] : [2];
+
+    return [[1, 0], [-1, 0], [1, 3], [-1, 3]].some(([sign, shift]) => wholes.every(whole => holdsFor(sign, shift, whole)));
 }
 
-type Undone = (other: Tree, rest: Tree, at: number) => Tree[];
+type Undone = (other: Tree, rest: Tree, at: number) => Tree[] | undefined;
+
+const ANY_WHOLE_NUMBER = "n_1";
 
 /** What each operation around the unknown leaves on the other side once undone. `at`: which of its two values holds the unknown. */
 const UNDO: Record<string, Undone> = {
@@ -203,6 +235,12 @@ const UNDO: Record<string, Undone> = {
     Multiply: (other, rest) => [["Divide", other, rest]],
     Divide: (other, rest, at) => [at === 0 ? ["Multiply", other, rest] : ["Divide", rest, other]],
     Negate: other => [["Negate", other]],
+    Mod: (other, rest, at) => {
+        // Of mod(mod(x, 10), 7) = 3 one whole number would depend on the other.
+        if (at === 1 || namesIn(other).includes(ANY_WHOLE_NUMBER)) return undefined;
+
+        return [["Add", other, ["Multiply", rest, {sym: ANY_WHOLE_NUMBER}]]];
+    },
     Sqrt: other => [["Power", other, 2]],
     Exp: other => [["Ln", other]],
     Ln: other => [["Exp", other]],
@@ -260,7 +298,8 @@ function linearSolution (engine: ComputeEngine, equation: Tree, name: string): T
     const difference = differenceOf(engine, equation);
     const slope = engine.box(["D", difference, {sym: name}]).evaluate().simplify();
 
-    if (slope.has(name) || slope.is(0)) return undefined;
+    // The derivative of mod(x, 7) is 1, though it isn't x plus a number.
+    if (isStepped(equation, name) || slope.has(name) || slope.is(0)) return undefined;
 
     return [["Divide", ["Negate", treeOf(difference.subs({[name]: 0}))], treeOf(slope)]];
 }

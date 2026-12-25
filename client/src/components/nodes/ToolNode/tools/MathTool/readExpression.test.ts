@@ -8,6 +8,9 @@ import {describe, expect, it} from 'vitest';
 import {readExpression} from './readExpression';
 
 
+const SOURCES = import.meta.glob<string>(['./*.ts', '!./*.test.ts'], {query: '?raw', import: 'default', eager: true});
+
+
 const n = (num: string) => ({num});
 const x = {sym: 'x'};
 const y = {sym: 'y'};
@@ -73,6 +76,20 @@ describe('readExpression', () => {
         ['', 'ends too early'], ['1 +', 'ends too early'], ['(1 + 2', 'Expected ")" at the end'], ['1 + 2)', 'Unexpected ")"'], ['(1, 2)', 'Expected ")" before ","'],
     ])('turns down %j, saying what to write: %s', (expression, hint) => {
         expect(() => readExpression(expression)).toThrow(hint);
+    });
+
+    it('tells thousands separators and hexadecimal numbers from other numbers', () => {
+        for (const expression of ['max(1200,300)', 'max(1.5,300)', 'max(12, 300)', '10 * 0', 'solve(x_0 = 2, x_0)']) expect(() => readExpression(expression)).not.toThrow();
+
+        expect(() => readExpression('max(0, 1,200)')).toThrow('thousands separators');
+        expect(() => readExpression('1 + 0b11')).toThrow('in decimal');
+    });
+
+    it('needs no lookbehind, which WebKit before Safari 16.4 can not read', () => {
+        const code = Object.values(SOURCES).join('\n').replace(/\/\/.*/g, '');
+
+        expect(code).toContain('export function readExpression');
+        expect(code).not.toMatch(/\(\?<[=!]/);
     });
 
     it('takes a quantity with a longer name', () => {

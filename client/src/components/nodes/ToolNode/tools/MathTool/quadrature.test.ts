@@ -30,6 +30,20 @@ describe('integralBetween', () => {
         expect(integralBetween(x => 1 / x ** 2, -1, 1)).toBeUndefined();
     });
 
+    it('finds a narrow peak at a place it is told to stop at', () => {
+        const width = 1e-6;
+        const peak = (x: number) => 1 + Math.exp(-(((x - 0.37) / width) ** 2));
+        const added = integralBetween(peak, 0, 1, [0.37])!;
+
+        expect(isSettled(added)).toBe(true);
+        expect(added.value).toBeCloseTo(1 + width * Math.sqrt(Math.PI), 11);
+        expect(integralBetween(peak, 1, 0, [0.37])!.value).toBeCloseTo(-added.value, 11);
+    });
+
+    it('does not settle on a peak it only partly sees, or not at all', () => {
+        for (const width of [1e-3, 1e-7]) expect(isSettled(integralBetween(x => Math.exp(-(((x - 37) / width) ** 2)), 0, 100)!)).toBe(false);
+    });
+
     it('comes close, but does not settle, where the function has a corner', () => {
         const added = integralBetween(x => Math.abs(x - 1), 0, 3)!;
 

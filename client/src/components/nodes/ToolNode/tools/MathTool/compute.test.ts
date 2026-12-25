@@ -89,11 +89,23 @@ describe('compute', () => {
 
     it.each([
         'standardDeviation([2, 4, 4, 4, 5, 5, 7, 9])', 'solve(3x^2 = 8, x)', '1/2 * i', 'solve(a * x^2 + b * x + c = 0, x)', 'integrate(x^2 * e^x, x)', 'D(x^3 * ln(x), x, 2)',
-        '2/3 * 10^30', 'solve(sin(x) = 1/2, x)', 'e^(i * pi/3)', 'sqrt(i)',
+        '2/3 * 10^30', 'solve(sin(x) = 1/2, x)', 'e^(i * pi/3)', 'sqrt(i)', 'root(2, 3)', '2 * root(3, 5)', 'solve(x^3 = 2, x)', 'integrate(1/x, x)', 'abs(abs(x) - 1)',
+        'round(x, 2)', 'mean([a, b])', 'median([a, b, c])', 'variance([a, b])', 'standardDeviation([a, b])',
     ])('writes the result of %s so that it can be used again', (expression) => {
         const {result} = compute(expression) as {result: string};
 
         expect(compute(result)).toMatchObject({result});
+    });
+
+    it('writes round as it was written', () => {
+        expect(compute('expand(round(x, 2))')).toMatchObject({result: 'round(x, 2)'});
+    });
+
+    it('writes secants with cosines, which can be used again', () => {
+        const {result} = compute('D(tan(x), x)') as {result: string};
+
+        expect(result).toBe('(1 / cos(x))^2');
+        expect(compute(`simplify(${result} - 1/cos(x)^2)`)).toMatchObject({result: '0'});
     });
 
     it('has every digit of a long number right', () => {

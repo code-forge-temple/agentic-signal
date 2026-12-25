@@ -15,10 +15,11 @@ export type Token = {kind: "number" | "name" | "sign" | "end"; text: string};
 
 const ONE_EXPRESSION = "Send one expression per call, on one line.";
 
+// No lookbehind, (?<!x): with one, WebKit before Safari 16.4 can't load the tool.
 const REFUSED: [pattern: RegExp, problem: string][] = [
     [/\/\//, "`//` is not an operator. Write a whole-number division as floor(a / b)."],
     [
-        /(?<![\d.])\d{1,3},\d{3}(?!\d)/,
+        /(?:^|[^\d.])\d{1,3},\d{3}(?!\d)/,
         "Write a number without thousands separators: 1200, not 1,200. If these are two values, put a space after the comma: 1, 200.",
     ],
     [/%/, "`%` is not an operator. Write 15% of 240 as 15/100 * 240, and a remainder as mod(a, b)."],
@@ -29,7 +30,7 @@ const REFUSED: [pattern: RegExp, problem: string][] = [
     [/√/, "Write a square root as sqrt(x)."],
     [/[<>≤≥≠]/, "Comparisons are not supported. Compute each side on its own."],
     [/;/, ONE_EXPRESSION],
-    [/(?<![\w.])0[xXbBoO][\dA-Fa-f]/, "Write numbers in decimal: 255, not 0xFF."],
+    [/(?:^|[^\w.])0[xXbBoO][\dA-Fa-f]/, "Write numbers in decimal: 255, not 0xFF."],
     // 6.02x10^23, where the x is a times sign. The e of 1.5e3 is part of the number.
     [/\d[A-DF-Za-df-z]\d/, "Write every *: 6.02 * 10^23, 2 * x1."],
 ];

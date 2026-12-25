@@ -4,10 +4,11 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import type {ComputeEngine, Expression} from "@cortex-js/compute-engine";
+import {isFunction, type ComputeEngine, type Expression} from "@cortex-js/compute-engine";
 import {headOf, nameOf, partsOf, type Tree} from "./mathFunctions";
 import {agree, compiled, ESTIMATE_NOTE, estimated, inTime, isFiniteNumber, NotSolved, sampleValues, treeOf} from "./numbers";
 import {integralBetween, isSettled, type Added} from "./quadrature";
+import {turningPoints} from "./turningPoints";
 
 const TOLERANCE = 1e-6;
 
@@ -65,9 +66,18 @@ function triedBetween (engine: ComputeEngine, integrand: Expression, [variable, 
     const bounds = [from, to].map(bound => engine.box(bound));
     const values = sampleValues([...new Set([integrand, ...bounds].flatMap(part => part.unknowns))].filter(other => other !== name));
     const [start, end] = bounds.map(bound => bound.subs(values).N().re);
-    const valueAt = compiled(engine, treeOf(integrand.subs(values)), name);
+    const f = integrand.subs(values);
+    const [valueAt, ...parts] = [f, ...functionsIn(f, name)].map(part => compiled(engine, treeOf(part), name));
+    const through = turningPoints(parts.filter(part => part !== undefined), start, end);
 
-    return {added: valueAt && integralBetween(valueAt, start, end), values, isEndless: !Number.isFinite(end - start)};
+    return {added: valueAt && integralBetween(valueAt, start, end, through), values, isEndless: !Number.isFinite(end - start)};
+}
+
+/** The functions of x that a function is made of: of x * sin(x^2), sin(x^2) and x^2. */
+function functionsIn (whole: Expression, name: string): Expression[] {
+    if (!isFunction(whole)) return [];
+
+    return whole.ops.filter(part => isFunction(part) && part.has(name)).flatMap(part => [part, ...functionsIn(part, name)]);
 }
 
 /** For an integral without a formula. */
@@ -82,7 +92,7 @@ function estimateOf ({added, values}: Tried, notes: Set<string>): Tree {
 function confirm (exact: Expression, {added, values, isEndless}: Tried, notes: Set<string>): void {
     const value = exact.subs(values).N();
 
-    if (added && added.change <= ROUGH * added.size) {
+    if (added && offBy(added) <= ROUGH * added.size) {
         if (!comesTo(added, value)) throw new NotSolved();
     } else if (isFiniteNumber(value)) {
         if (!isEndless && Object.keys(values).length === 0) throw new NotSolved();
@@ -91,4 +101,6 @@ function confirm (exact: Expression, {added, values, isEndless}: Tried, notes: S
     }
 }
 
-const comesTo = ({value, size, change}: Added, exact: Expression) => Math.hypot(exact.re - value, exact.im) <= Math.max(TOLERANCE * size, 10 * change);
+const offBy = ({change, leftOut}: Added) => change + leftOut;
+
+const comesTo = (added: Added, exact: Expression) => Math.hypot(exact.re - added.value, exact.im) <= Math.max(TOLERANCE * added.size, 10 * offBy(added));

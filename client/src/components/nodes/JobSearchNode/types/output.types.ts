@@ -39,12 +39,12 @@ export const JobSearchJobSchema = z.object({
     postedAt: z.string().optional().describe("ISO 8601."),
     descriptionHtml: z.string().optional(),
     descriptionText: z.string().optional().describe("Plain text, for a downstream LLM node."),
-    raw: z.any(),
+    raw: z.any().optional(),
 });
 
 export const JobSearchOutputSchema = z.object({
     jobs: z.array(JobSearchJobSchema),
-    counts: z.record(z.number()).describe("companies, reachable, jobsFetched, afterFilter, afterDedupe, returned."),
+    counts: z.record(z.string(), z.number()).describe("companies, reachable, jobsFetched, afterFilter, afterDedupe, returned."),
     errors: z.array(z.object({
         company: z.string(),
         ats: z.string(),

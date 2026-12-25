@@ -31,12 +31,13 @@ const WRONG_FORM = "This ID isn't in its source's form: a UniProt accession for 
 const NO_FORM = "Without a source, the ID's form says where it is, and this ID has none of them: a UniProt accession for AlphaFold DB (P01308), a 4-character PDB ID (4INS), a CID number for PubChem (2519).";
 
 const StructureFieldsSchema = z.object({
-    source: z.string().transform(source => source.trim().toLowerCase()).pipe(z.enum(SOURCES)).nullish()
+    // A preprocess, not a transform: the JSON Schema a model sees then lists the sources.
+    source: z.preprocess(source => (typeof source === "string" ? source.trim().toLowerCase() : source), z.enum(SOURCES).nullish())
         // eslint-disable-next-line max-len
         .describe("alphafold for AlphaFold DB's predicted model, pdb for a measured structure in the PDB, pubchem for a small molecule's 3D model in PubChem. Optional: without it, the ID's form says which."),
     id: z.union([z.string(), z.number()]).transform(id => String(id).trim().toUpperCase())
         .describe("The structure's ID at its source: a UniProt accession for alphafold (P01308), a 4-character PDB ID for pdb (4INS), a compound's CID for pubchem (2519)."),
-    name: z.string().nullish().transform(name => name?.trim() || undefined)
+    name: z.string().nullish().transform(name => name?.trim() || undefined).optional()
         .describe("What to call it, optional: the viewer shows the name its source gives it."),
 });
 

@@ -5,7 +5,7 @@
  ************************************************************************/
 
 import {z} from 'zod';
-import {zodToJsonSchema} from 'zod-to-json-schema';
+import {jsonSchemaOf} from '../../../../utils/jsonSchema';
 
 
 // Basic point structure for x,y data
@@ -61,4 +61,4 @@ export type ChartPoint = z.infer<typeof ChartPointSchema>;
 
 export type ChartDataset = z.infer<typeof ChartDatasetSchema>;
 
-export const CHART_INPUT_JSON_SCHEMA = JSON.stringify(zodToJsonSchema(ChartDataSchema), null, 4);
+export const CHART_INPUT_JSON_SCHEMA = JSON.stringify(jsonSchemaOf(ChartDataSchema), null, 4);

@@ -16,7 +16,7 @@ import {zodIssues} from "../../../../../../utils/zodIssues";
 const optionalLlmString = () => z.preprocess((value) => value === null ? undefined : value, z.string().optional());
 
 // Single source of truth for one raw fill action: feeds both the JSON schema sent to the
-// LLM (via zodToJsonSchema in descriptor.tsx) and runtime validation of what it actually returns.
+// LLM (via jsonSchemaOf in descriptor.tsx) and runtime validation of what it actually returns.
 export const RawLlmFillActionSchema = z.object({
     selector: z.string().describe("CSS selector of the target element."),
     actionType: z.enum(FILL_ACTION_TYPES).describe("fill=type text, select=choose dropdown option by label or value, check/uncheck=toggle checkbox, click=click any element, upload=attach one of the files in availableFiles (requires fileKey)."),

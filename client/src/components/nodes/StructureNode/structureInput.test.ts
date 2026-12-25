@@ -39,7 +39,7 @@ describe('readStructureInput', () => {
 
         if (!('feedback' in read)) throw new Error(`read a structure: ${JSON.stringify(read)}`);
 
-        expect(read.error).toContain('Expected object, received string');
+        expect(read.error).toContain('expected object, received string');
         expect(read.error).not.toContain('Without a source');
     });
 

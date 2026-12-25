@@ -20,7 +20,7 @@ export const RagNodeDataSchema = z.object({
     weaviateApiKey: z.string().optional().describe("API key for Weaviate (leave empty for local instances)"),
     // eslint-disable-next-line max-len
     ownerKey: z.string().optional().describe("Owner key: a collection made with it can be changed (files added or replaced, its model changed) or deleted only with it; anyone may query it. Kept in Credentials, never in workflow files"),
-    handler: z.function().args(z.string()).returns(z.promise(z.string())).optional(),
+    handler: z.function({input: [z.string()], output: z.promise(z.string())}).optional(),
 });
 
 export type RagNodeData = z.infer<typeof RagNodeDataSchema>;

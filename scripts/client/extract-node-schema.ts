@@ -2,14 +2,14 @@
 //   bun extract-node-schema.ts <workflowPath> <nodeType>
 //
 // NODE_PATH is set by the caller to docs/node_modules so that symlinked
-// pro-project nodes resolve `zod` to the same instance as this script.
+// pro-project nodes, which have no node_modules of their own, find `zod`.
 
 import {plugin} from "bun";
-import {zodToJsonSchema} from "zod-to-json-schema";
 import type {ZodTypeAny} from "zod";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import {embeddedJsonSchemaOf} from "../../client/src/utils/jsonSchema";
 
 const [,, workflowPath, nodeType] = process.argv;
 const SCRIPT_DIR = path.dirname(new URL(import.meta.url).pathname).replace(/^\/([A-Z]:)/, "$1");
@@ -97,15 +97,8 @@ if (!schemaExport) {
 }
 
 const [, schema] = schemaExport;
-const jsonSchema = zodToJsonSchema(schema as ZodTypeAny, {
-    name: nodeType,
-    errorMessages: false,
-    $refStrategy: "none",
-});
-
-const resolved = jsonSchema.definitions?.[nodeType] ?? jsonSchema;
 
 // Write to stdout so the parent process can collect the result without temp files
-process.stdout.write(JSON.stringify({nodeType, schema: resolved}));
+process.stdout.write(JSON.stringify({nodeType, schema: embeddedJsonSchemaOf(schema as ZodTypeAny)}));
 
 try { fs.unlinkSync(tmpStub); } catch { /* best-effort cleanup */ }

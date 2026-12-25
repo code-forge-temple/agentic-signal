@@ -5,7 +5,7 @@
  ************************************************************************/
 
 import {z} from 'zod';
-import {zodToJsonSchema} from 'zod-to-json-schema';
+import {jsonSchemaOf} from '../../../../utils/jsonSchema';
 
 /** Upstream override, used only when the node's "Provided by Upstream" switch is on. */
 export const JobSearchNodeInputSchema = z.object({
@@ -16,4 +16,4 @@ export const JobSearchNodeInputSchema = z.object({
 
 export type JobSearchNodeInput = z.infer<typeof JobSearchNodeInputSchema>;
 
-export const JOB_SEARCH_NODE_INPUT_JSON_SCHEMA = JSON.stringify(zodToJsonSchema(JobSearchNodeInputSchema), null, 4);
+export const JOB_SEARCH_NODE_INPUT_JSON_SCHEMA = JSON.stringify(jsonSchemaOf(JobSearchNodeInputSchema), null, 4);

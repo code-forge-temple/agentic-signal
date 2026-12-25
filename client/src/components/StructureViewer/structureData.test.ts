@@ -66,7 +66,7 @@ describe('a structure without a source', () => {
     });
 
     it('says which forms there are when its id has none, and keeps a source given when the id isn\'t in its form', () => {
-        const message = (data: unknown) => StructureDataSchema.safeParse(data).error?.errors[0].message;
+        const message = (data: unknown) => StructureDataSchema.safeParse(data).error?.issues[0].message;
 
         // eslint-disable-next-line max-len
         expect(message({id: 'INS'})).toBe('Without a source, the ID\'s form says where it is, and this ID has none of them: a UniProt accession for AlphaFold DB (P01308), a 4-character PDB ID (4INS), a CID number for PubChem (2519).');

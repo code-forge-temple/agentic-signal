@@ -24,8 +24,8 @@ export const JsonReformatterNodeDescriptor: NodeDescriptor<typeof NODE_TYPE, Jso
         description: "Transforms incoming JSON using a JSONata expression. Useful for reshaping, filtering, or extracting data.",
         ports: {
             [NODE_PORT_IDS.FLOW]: {
-                inputSchema: NodeEnvelopeSchema.extend({payload: z.any().describe("Incoming JSON object for transformation.")}),
-                outputSchema: NodeEnvelopeSchema.extend({payload: z.any().describe("Reformatted JSON output.")}),
+                inputSchema: NodeEnvelopeSchema.extend({payload: z.any().optional().describe("Incoming JSON object for transformation.")}),
+                outputSchema: NodeEnvelopeSchema.extend({payload: z.any().optional().describe("Reformatted JSON output.")}),
             },
         },
         configSchema: JsonReformatterNodeDataSchema,

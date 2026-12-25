@@ -62,8 +62,10 @@ const descriptorMap: Record<string, LoadableNodeDescriptor | undefined> = Object
 const NodeSchema = z.object({
     id: z.string().min(1, '"id" must be a non-empty string'),
     type: z.string().min(1, '"type" must be a non-empty string'),
-    data: z.record(z.unknown()),
-    position: z.object({x: z.number(), y: z.number()}, {required_error: '"position" with {x, y} is required'}),
+    data: z.record(z.string(), z.unknown()),
+    position: z.object({x: z.number(), y: z.number()}, {
+        error: ({input}) => (input === undefined ? '"position" with {x, y} is required' : undefined),
+    }),
 }).passthrough();
 
 const EdgeSchema = z.object({

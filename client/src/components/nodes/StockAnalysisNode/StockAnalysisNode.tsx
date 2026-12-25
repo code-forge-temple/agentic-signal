@@ -42,7 +42,7 @@ export function StockAnalysisNode ({data, id}: NodeProps<AppNode>) {
                     if (!validation.success) {
                         setError(prev => {
 
-                            const newError = formatErrorMessage("Stock analysis input validation failed", validation.error.errors);
+                            const newError = formatErrorMessage("Stock analysis input validation failed", validation.error.issues);
 
                             return prev ? [...prev, newError] : [newError];
                         });
@@ -53,7 +53,7 @@ export function StockAnalysisNode ({data, id}: NodeProps<AppNode>) {
                                 "Stock analysis",
                                 STOCK_ANALYSIS_INPUT_JSON_SCHEMA,
                                 JSON.stringify(input?.payload, null, 4),
-                                JSON.stringify(validation.error.errors, null, 4)
+                                JSON.stringify(validation.error.issues, null, 4)
                             )
                         );
 

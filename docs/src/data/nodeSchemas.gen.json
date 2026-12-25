@@ -16,6 +16,9 @@
             },
             "headers": {
                 "type": "object",
+                "propertyNames": {
+                    "type": "string"
+                },
                 "additionalProperties": {
                     "type": "string"
                 },
@@ -36,8 +39,8 @@
                 "description": "How the reply is read: json parsed, text as it is, csv (or tab-separated) as one object per row keyed by the header row, xml as JSON with attributes as @_name"
             },
             "notFoundIsEmpty": {
-                "type": "boolean",
-                "description": "When true, a 404 (not found) passes on an empty reply instead of failing (null; no rows for csv, empty text for text): for APIs that answer a search with no match that way. Off when left out"
+                "description": "When true, a 404 (not found) passes on an empty reply instead of failing (null; no rows for csv, empty text for text): for APIs that answer a search with no match that way. Off when left out",
+                "type": "boolean"
             },
             "dataProvidedByUpstream": {
                 "type": "boolean",
@@ -73,7 +76,7 @@
         "type": "object",
         "properties": {
             "dataSource": {
-                "anyOf": [
+                "oneOf": [
                     {
                         "type": "object",
                         "properties": {
@@ -162,20 +165,20 @@
         "type": "object",
         "properties": {
             "validatePayload": {
-                "type": "boolean",
-                "description": "When on (default) or unset, payload is validated against payloadSchema. When off, payload passes through unvalidated."
+                "description": "When on (default) or unset, payload is validated against payloadSchema. When off, payload passes through unvalidated.",
+                "type": "boolean"
             },
             "payloadSchema": {
                 "type": "string",
                 "description": "JSON Schema string used to validate the incoming payload. Left empty, payload validation is skipped (permissive)."
             },
             "validateToolsPayload": {
-                "type": "boolean",
-                "description": "When on, toolsPayload is validated against toolsPayloadSchema. When off/unset, toolsPayload passes through unvalidated."
+                "description": "When on, toolsPayload is validated against toolsPayloadSchema. When off/unset, toolsPayload passes through unvalidated.",
+                "type": "boolean"
             },
             "toolsPayloadSchema": {
-                "type": "string",
-                "description": "JSON Schema for toolsPayload, used when validateToolsPayload is on. Left empty, toolsPayload validation is skipped."
+                "description": "JSON Schema for toolsPayload, used when validateToolsPayload is on. Left empty, toolsPayload validation is skipped.",
+                "type": "string"
             }
         },
         "required": [
@@ -193,13 +196,13 @@
                 "description": "Persisted copy of the last received toolsPayload — survives workflow save/reload, replayed on Run."
             },
             "delaySeconds": {
+                "description": "Seconds to wait before forwarding new input downstream. 0 or unset forwards immediately.",
                 "type": "number",
-                "minimum": 0,
-                "description": "Seconds to wait before forwarding new input downstream. 0 or unset forwards immediately."
+                "minimum": 0
             },
             "isDelayPending": {
-                "type": "boolean",
-                "description": "Internal: true while a delayed forward is scheduled server-side, so a page reload can resume tracking it instead of losing it."
+                "description": "Internal: true while a delayed forward is scheduled server-side, so a page reload can resume tracking it instead of losing it.",
+                "type": "boolean"
             }
         },
         "additionalProperties": false
@@ -336,38 +339,38 @@
                 "description": "Ollama model name to use for LLM processing"
             },
             "prompt": {
-                "type": "string",
-                "description": "System prompt to guide the LLM behaviour"
+                "description": "System prompt to guide the LLM behaviour",
+                "type": "string"
             },
             "format": {
+                "description": "Structured output schemas passed to Ollama to constrain LLM response format",
                 "type": "object",
                 "properties": {
                     "onSuccess": {
-                        "type": "string",
-                        "description": "JSON Schema string for Ollama structured output on success — constrains the LLM reply shape for successful responses"
+                        "description": "JSON Schema string for Ollama structured output on success — constrains the LLM reply shape for successful responses",
+                        "type": "string"
                     },
                     "onError": {
-                        "type": "string",
-                        "description": "JSON Schema string for Ollama structured output on error — constrains the LLM reply shape when the node is handling an error"
+                        "description": "JSON Schema string for Ollama structured output on error — constrains the LLM reply shape when the node is handling an error",
+                        "type": "string"
                     }
                 },
-                "additionalProperties": false,
-                "description": "Structured output schemas passed to Ollama to constrain LLM response format"
+                "additionalProperties": false
             },
             "message": {
+                "description": "Message wrapper applied around the incoming data",
                 "type": "object",
                 "properties": {
                     "prefix": {
-                        "type": "string",
-                        "description": "Text prepended to the user message before sending to the LLM"
+                        "description": "Text prepended to the user message before sending to the LLM",
+                        "type": "string"
                     },
                     "suffix": {
-                        "type": "string",
-                        "description": "Text appended to the user message before sending to the LLM"
+                        "description": "Text appended to the user message before sending to the LLM",
+                        "type": "string"
                     }
                 },
-                "additionalProperties": false,
-                "description": "Message wrapper applied around the incoming data"
+                "additionalProperties": false
             },
             "maxFeedbackLoops": {
                 "type": "integer",
@@ -380,6 +383,7 @@
                 "description": "Maximum number of retries when a tool call fails"
             },
             "conversationHistory": {
+                "description": "Retained conversation history for multi-turn interactions",
                 "type": "array",
                 "items": {
                     "type": "object",
@@ -401,27 +405,26 @@
                         "content"
                     ],
                     "additionalProperties": false
-                },
-                "description": "Retained conversation history for multi-turn interactions"
+                }
             },
             "think": {
-                "type": "boolean",
-                "description": "Enable thinking mode for supported models (e.g. deepseek-r1)"
+                "description": "Enable thinking mode for supported models (e.g. deepseek-r1)",
+                "type": "boolean"
             },
             "temperatureEnabled": {
-                "type": "boolean",
-                "description": "Whether to override the default model temperature"
+                "description": "Whether to override the default model temperature",
+                "type": "boolean"
             },
             "temperature": {
+                "default": 0.8,
+                "description": "Sampling temperature (0 = deterministic, 2 = very random)",
                 "type": "number",
                 "minimum": 0,
-                "maximum": 2,
-                "default": 0.8,
-                "description": "Sampling temperature (0 = deterministic, 2 = very random)"
+                "maximum": 2
             },
             "orchestrationMode": {
-                "type": "boolean",
-                "description": "When enabled, an AI orchestrator decomposes the input into individual agent tasks, runs them sequentially, then synthesizes a final aggregated response. With a RAG node and a model that calls tools, the orchestrator and the agents of the tasks it gives searchDocuments search the RAG node's documents; with a model that doesn't, the node makes a single call"
+                "description": "When enabled, an AI orchestrator decomposes the input into individual agent tasks, runs them sequentially, then synthesizes a final aggregated response. With a RAG node and a model that calls tools, the orchestrator and the agents of the tasks it gives searchDocuments search the RAG node's documents; with a model that doesn't, the node makes a single call",
+                "type": "boolean"
             }
         },
         "required": [
@@ -462,12 +465,12 @@
                 "description": "URL of the Weaviate vector database instance"
             },
             "weaviateApiKey": {
-                "type": "string",
-                "description": "API key for Weaviate (leave empty for local instances)"
+                "description": "API key for Weaviate (leave empty for local instances)",
+                "type": "string"
             },
             "ownerKey": {
-                "type": "string",
-                "description": "Owner key: a collection made with it can be changed (files added or replaced, its model changed) or deleted only with it; anyone may query it. Kept in Credentials, never in workflow files"
+                "description": "Owner key: a collection made with it can be changed (files added or replaced, its model changed) or deleted only with it; anyone may query it. Kept in Credentials, never in workflow files",
+                "type": "string"
             }
         },
         "required": [
@@ -520,12 +523,12 @@
                 "description": "Reddit app client ID"
             },
             "clientSecret": {
-                "type": "string",
-                "description": "Reddit app client secret"
+                "description": "Reddit app client secret",
+                "type": "string"
             },
             "accessToken": {
-                "type": "string",
-                "description": "Reddit OAuth access token"
+                "description": "Reddit OAuth access token",
+                "type": "string"
             },
             "postProvidedByUpstream": {
                 "type": "boolean",
@@ -557,12 +560,12 @@
                 "description": "Internal routing identifier assigned to this node instance"
             },
             "botToken": {
-                "type": "string",
-                "description": "Slack bot token (xoxb-...)"
+                "description": "Slack bot token (xoxb-...)",
+                "type": "string"
             },
             "appToken": {
-                "type": "string",
-                "description": "Slack app-level token (xapp-...)"
+                "description": "Slack app-level token (xapp-...)",
+                "type": "string"
             }
         },
         "required": [
@@ -575,8 +578,8 @@
         "type": "object",
         "properties": {
             "botToken": {
-                "type": "string",
-                "description": "Slack bot token (xoxb-...)"
+                "description": "Slack bot token (xoxb-...)",
+                "type": "string"
             }
         },
         "additionalProperties": false
@@ -610,7 +613,7 @@
         "additionalProperties": false
     },
     "timer": {
-        "anyOf": [
+        "oneOf": [
             {
                 "type": "object",
                 "properties": {
@@ -676,9 +679,12 @@
                 "description": "Identifier of the specific tool to use (e.g. 'brave-search', 'datetime-now')"
             },
             "userConfig": {
+                "description": "Tool-specific user configuration values (API keys, settings, etc.)",
                 "type": "object",
-                "additionalProperties": {},
-                "description": "Tool-specific user configuration values (API keys, settings, etc.)"
+                "propertyNames": {
+                    "type": "string"
+                },
+                "additionalProperties": {}
             }
         },
         "required": [
@@ -694,8 +700,8 @@
                 "description": "The command that starts the workflow: lowercase letters, digits and hyphens, e.g. \"research\". Called as /research in the AI Buddy chat, or with POST /workflows/research from outside."
             },
             "description": {
-                "type": "string",
-                "description": "What the command does, shown in the AI Buddy chat's command list and to outside apps listing the commands."
+                "description": "What the command does, shown in the AI Buddy chat's command list and to outside apps listing the commands.",
+                "type": "string"
             }
         },
         "required": [

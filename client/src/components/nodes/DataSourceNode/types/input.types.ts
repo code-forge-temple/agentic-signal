@@ -5,7 +5,7 @@
  ************************************************************************/
 
 
-import {zodToJsonSchema} from 'zod-to-json-schema';
+import {jsonSchemaOf} from '../../../../utils/jsonSchema';
 import {NodeEnvelopeSchema} from '../../../../types/workflow';
 
-export const DATASOURCE_INPUT_JSON_SCHEMA = JSON.stringify(zodToJsonSchema(NodeEnvelopeSchema), null, 4);
+export const DATASOURCE_INPUT_JSON_SCHEMA = JSON.stringify(jsonSchemaOf(NodeEnvelopeSchema), null, 4);

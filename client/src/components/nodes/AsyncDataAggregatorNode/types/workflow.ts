@@ -16,7 +16,7 @@ export const AsyncDataAggregatorNodeDataSchema = z.object({});
 // node id (Record<string, NodeEnvelope>), not a single NodeEnvelope — overridden here (as a
 // TS-only addition, not part of the zod schema) so both the assertion below and the exported
 // node type narrow it correctly instead of inheriting BaseNodeData's NodeEnvelope shape.
-export type AsyncDataAggregatorNodeData = z.infer<typeof AsyncDataAggregatorNodeDataSchema> & {
+export type AsyncDataAggregatorNodeData = {
     input?: Record<string, NodeEnvelope>;
 };
 

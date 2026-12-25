@@ -88,8 +88,7 @@
     "npm:vite-plugin-svgr@^4.3.0": "4.5.0_vite@6.4.6_@types+node@24.12.4_sass-embedded@1.100.0_typescript@5.9.3",
     "npm:vite@^6.3.5": "6.4.6_@types+node@24.12.4_sass-embedded@1.100.0",
     "npm:vitest@^4.1.10": "4.1.12_@types+node@24.12.4_@vitest+coverage-v8@4.1.12_jsdom@30.0.1__@noble+hashes@2.4.0_vite@6.4.6_@noble+hashes@2.4.0_sass-embedded@1.100.0",
-    "npm:zod-to-json-schema@^3.25.2": "3.25.2_zod@3.25.64",
-    "npm:zod@3.25.64": "3.25.64",
+    "npm:zod@4.6.7": "4.6.7",
     "npm:zustand@^5.0.12": "5.0.13_@types+react@19.2.15_react@19.2.6"
   },
   "jsr": {
@@ -6382,14 +6381,8 @@
     "yocto-queue@0.1.0": {
       "integrity": "sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q=="
     },
-    "zod-to-json-schema@3.25.2_zod@3.25.64": {
-      "integrity": "sha512-O/PgfnpT1xKSDeQYSCfRI5Gy3hPf91mKVDuYLUHZJMiDFptvP41MSnWofm8dnCm0256ZNfZIM7DSzuSMAFnjHA==",
-      "dependencies": [
-        "zod"
-      ]
-    },
-    "zod@3.25.64": {
-      "integrity": "sha512-hbP9FpSZf7pkS7hRVUrOjhwKJNyampPgtXKc3AN6DsWtoHsg2Sb4SQaS4Tcay380zSwd2VPo9G9180emBACp5g=="
+    "zod@4.6.7": {
+      "integrity": "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="
     },
     "zustand@4.5.7_@types+react@19.2.15_react@19.2.6": {
       "integrity": "sha512-CHOUy7mu3lbD6o6LJLfllpjkzhHXSBlX8B9+qPddUsIfeF5S/UZ5q0kmCsnRqT1UHFQZchNFDDzMbQsuesHWlw==",
@@ -6436,7 +6429,7 @@
   },
   "workspace": {
     "dependencies": [
-      "npm:zod@3.25.64"
+      "npm:zod@4.6.7"
     ],
     "packageJson": {
       "dependencies": [
@@ -6454,8 +6447,7 @@
         "npm:mustache@^4.2.0",
         "npm:rimraf@^6.0.1",
         "npm:typescript-eslint@^8.34.1",
-        "npm:zod-to-json-schema@^3.25.2",
-        "npm:zod@3.25.64"
+        "npm:zod@4.6.7"
       ]
     },
     "members": {
@@ -6522,8 +6514,7 @@
             "npm:vite-plugin-svgr@^4.3.0",
             "npm:vite@^6.3.5",
             "npm:vitest@^4.1.10",
-            "npm:zod-to-json-schema@^3.25.2",
-            "npm:zod@3.25.64",
+            "npm:zod@4.6.7",
             "npm:zustand@^5.0.12"
           ]
         }

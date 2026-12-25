@@ -13,7 +13,7 @@ const MAX_LISTED_ISSUES = 3;
  * When the API changes shape, this throws one readable error naming the API and the
  * mismatched fields, instead of letting undefined values flow on to the LLM.
  */
-export function parseApiResponse<T> (data: unknown, schema: z.ZodType<T, z.ZodTypeDef, unknown>, apiName: string): T {
+export function parseApiResponse<T> (data: unknown, schema: z.ZodType<T>, apiName: string): T {
     const parsed = schema.safeParse(data);
 
     if (parsed.success) return parsed.data;

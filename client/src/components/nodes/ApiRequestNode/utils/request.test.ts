@@ -192,7 +192,7 @@ describe("fetchApiReply", () => {
     });
 
     it("checks the URL once its credential is filled in", async () => {
-        await expect(fetchApiReply(config({url: "{{KEY}}"}))).rejects.toThrow(/Invalid input[\s\S]*Invalid url/);
+        await expect(fetchApiReply(config({url: "{{KEY}}"}))).rejects.toThrow(/Invalid input[\s\S]*Invalid URL/);
         expect(sendBackendApiRequest).not.toHaveBeenCalled();
     });
 

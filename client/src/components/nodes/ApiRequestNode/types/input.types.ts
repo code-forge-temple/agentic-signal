@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {zodToJsonSchema} from 'zod-to-json-schema';
+import {jsonSchemaOf} from '../../../../utils/jsonSchema';
 import {API_REPLY_TYPES, API_REQUEST_METHODS} from '@shared/types.gen';
 import {RequestHeadersSchema} from './workflow';
 
@@ -13,4 +13,4 @@ export const ApiRequestNodeInputSchema = z.object({
 
 export type ApiRequestNodeInput = z.infer<typeof ApiRequestNodeInputSchema>;
 
-export const API_REQUEST_NODE_INPUT_JSON_SCHEMA = JSON.stringify(zodToJsonSchema(ApiRequestNodeInputSchema), null, 4);
+export const API_REQUEST_NODE_INPUT_JSON_SCHEMA = JSON.stringify(jsonSchemaOf(ApiRequestNodeInputSchema), null, 4);

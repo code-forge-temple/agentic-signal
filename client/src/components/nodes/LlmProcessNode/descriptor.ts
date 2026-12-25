@@ -27,7 +27,7 @@ export const LlmProcessNodeDescriptor: NodeDescriptor<typeof NODE_TYPE, LlmProce
             [NODE_PORT_IDS.FLOW]: {
                 inputSchema: NodeEnvelopeSchema.describe("payload routed to the LLM's context; toolsPayload bypasses the LLM, forwarded directly to connected tools."),
                 // eslint-disable-next-line max-len
-                outputSchema: z.object({payload: z.any().describe("LLM response and generated output data.")}).describe("toolsPayload is never included — it dies at this node by design."),
+                outputSchema: z.object({payload: z.any().optional().describe("LLM response and generated output data.")}).describe("toolsPayload is never included — it dies at this node by design."),
             },
             [NODE_PORT_IDS.TRIGGER]: true,
             [NODE_PORT_IDS.CONTEXT]: true,

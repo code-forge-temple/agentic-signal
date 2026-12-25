@@ -24,7 +24,7 @@ export const AsyncDataAggregatorNodeDescriptor: NodeDescriptor<typeof NODE_TYPE,
         description: "Collects and aggregates data from multiple upstream nodes before passing it downstream as a combined result.",
         ports: {
             [NODE_PORT_IDS.FLOW]: {
-                inputSchema: z.record(NodeEnvelopeSchema).describe("Internal accumulator, keyed by source node ID — not itself an envelope."),
+                inputSchema: z.record(z.string(), NodeEnvelopeSchema).describe("Internal accumulator, keyed by source node ID — not itself an envelope."),
                 outputSchema: NodeEnvelopeSchema.extend({
                     payload: z.array(z.any()).describe("Each connected source's payload, in edge order."),
                     // eslint-disable-next-line max-len

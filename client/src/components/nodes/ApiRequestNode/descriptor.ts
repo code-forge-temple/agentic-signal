@@ -56,7 +56,7 @@ export const ApiRequestNodeDescriptor: NodeDescriptor<typeof NODE_TYPE, ApiReque
         ports: {
             [NODE_PORT_IDS.FLOW]: {
                 inputSchema: NodeEnvelopeSchema.extend({payload: ApiRequestNodeInputSchema.optional().describe("Input provided by upstream.")}),
-                outputSchema: NodeEnvelopeSchema.extend({payload: z.any().describe("The reply, read as the configured data type.")}),
+                outputSchema: NodeEnvelopeSchema.extend({payload: z.any().optional().describe("The reply, read as the configured data type.")}),
             },
             [NODE_PORT_IDS.TRIGGER]: true,
         },

@@ -15,7 +15,7 @@ const BROWSER_UA =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
 
 /** GET a URL and parse JSON, with a timeout, a browser UA, and readable errors; the JSON must match `schema`. */
-export async function fetchJson<T> (url: string, label: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>): Promise<T> {
+export async function fetchJson<T> (url: string, label: string, schema: z.ZodType<T>): Promise<T> {
     let response: Response;
 
     try {

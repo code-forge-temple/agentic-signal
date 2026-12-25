@@ -13,7 +13,6 @@ const NODES_DIR = path.join(ROOT_DIR, "client/src/components/nodes");
 const SHARED_TYPES_GEN = path.join(ROOT_DIR, "shared/types.gen.ts");
 const OUT_FILE = path.join(ROOT_DIR, "docs/src/data/nodeSchemas.gen.json");
 const EXTRACT_SCRIPT = path.join(SCRIPT_DIR, "client", "extract-node-schema.ts");
-// zod and zod-to-json-schema live in docs/node_modules
 const DOCS_NODE_MODULES = path.join(ROOT_DIR, "docs", "node_modules");
 
 function getNodeFolders (): string[] {
@@ -95,8 +94,7 @@ export function generateDocsSchemas () {
 
         // Spawn an isolated subprocess per node so plugin registrations and dynamic
         // imports don't pollute this process. NODE_PATH points to docs/node_modules
-        // so symlinked pro-project nodes (which have no local node_modules) resolve
-        // `zod` to the same instance as zodToJsonSchema, avoiding empty schemas.
+        // so symlinked pro-project nodes (which have no local node_modules) find `zod`.
         // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Bun's types aren't installed, so ESLint sees an error type here
         const proc = Bun.spawnSync(
             ["bun", EXTRACT_SCRIPT, workflowPath, nodeType],

@@ -1,5 +1,5 @@
 {
     "imports": {
-        "zod": "npm:zod@3.25.64"
+        "zod": "npm:zod@4.6.7"
     }
 }

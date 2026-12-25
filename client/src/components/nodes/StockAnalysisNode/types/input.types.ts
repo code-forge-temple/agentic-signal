@@ -5,7 +5,7 @@
  ************************************************************************/
 
 import {z} from 'zod';
-import {zodToJsonSchema} from 'zod-to-json-schema';
+import {jsonSchemaOf} from '../../../../utils/jsonSchema';
 
 export const StockDataPointSchema = z.object({
     timestamp: z.string(),
@@ -25,6 +25,6 @@ export type StockDataPoint = z.infer<typeof StockDataPointSchema>;
 
 export type StockAnalysisInput = z.infer<typeof StockAnalysisInputSchema>;
 
-export const STOCK_ANALYSIS_INPUT_JSON_SCHEMA = JSON.stringify(zodToJsonSchema(StockAnalysisInputSchema), null, 4);
+export const STOCK_ANALYSIS_INPUT_JSON_SCHEMA = JSON.stringify(jsonSchemaOf(StockAnalysisInputSchema), null, 4);
 
 

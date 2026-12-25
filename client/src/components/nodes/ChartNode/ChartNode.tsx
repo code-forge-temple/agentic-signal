@@ -44,9 +44,9 @@ export function ChartNode ({data, id}: NodeProps<AppNode>) {
                 return;
             }
 
-            setError(formatErrorMessage("Chart data validation failed", validation.error));
+            setError(formatErrorMessage("Chart data validation failed", validation.error.issues));
             setChartData(null);
-            onFeedbackSend(id, formatFeedbackMessage("Chart", CHART_INPUT_JSON_SCHEMA, JSON.stringify(input?.payload, null, 4), JSON.stringify(validation.error.errors, null, 4)));
+            onFeedbackSend(id, formatFeedbackMessage("Chart", CHART_INPUT_JSON_SCHEMA, JSON.stringify(input?.payload, null, 4), JSON.stringify(validation.error.issues, null, 4)));
         }, setIsRunning),
     }, [input]);
 

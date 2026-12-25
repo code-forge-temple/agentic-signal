@@ -6,12 +6,12 @@
 
 /* eslint-disable max-len */
 
-import {zodToJsonSchema} from 'zod-to-json-schema';
 import type {ZodTypeAny} from 'zod';
 import {nodeRegistry} from '../components/nodes/nodeRegistry.gen';
 import {toolRegistry} from '../components/nodes/ToolNode/tools/toolRegistry.gen';
 import {TRIPLE_BACKTICK} from '@shared/constants';
 import {AI_ASSISTANT_KEYWORDS, NODE_PORT_IDS} from '../constants/constants';
+import {embeddedJsonSchemaOf} from '../utils/jsonSchema';
 
 let cachedSystemPrompt: string | null = null;
 
@@ -72,27 +72,16 @@ function buildNodeTypeList (): string {
     return nodeRegistry.map(d => `- \`"${d.type}"\``).join('\n');
 }
 
-function renderPortSchema (title: string, schema: ZodTypeAny, name: string): string[] {
-    const jsonSchema = zodToJsonSchema(schema, {
-        name,
-        errorMessages: false,
-        $refStrategy: 'none',
-    });
-
-    const resolved = jsonSchema.definitions?.[name] ?? jsonSchema;
-
+function renderPortSchema (title: string, schema: ZodTypeAny): string[] {
     return [
         `\r\n**${title}:**`,
         `${TRIPLE_BACKTICK}json`,
-        JSON.stringify(resolved, null, 4),
+        JSON.stringify(embeddedJsonSchemaOf(schema), null, 4),
         `${TRIPLE_BACKTICK}`,
     ];
 }
 
 type NodeDescriptor = (typeof nodeRegistry)[number];
-
-// Just the keys read below; JsonSchema7Type is a union that doesn't expose them all.
-type ConfigJsonSchema = {properties?: object; anyOf?: unknown[]; oneOf?: unknown[]; allOf?: unknown[]};
 
 // The ports besides the flow port, in the order the docs list them: none of them takes data in.
 const CONNECTION_PORTS = [NODE_PORT_IDS.TRIGGER, NODE_PORT_IDS.CONTEXT, NODE_PORT_IDS.TOOL] as const;
@@ -107,29 +96,24 @@ function portsLine ({metadata: {ports}}: NodeDescriptor): string {
 }
 
 /** The flow port's input and output schemas, those it has. */
-function flowSchemaLines ({type, metadata: {ports}}: NodeDescriptor): string[] {
+function flowSchemaLines ({metadata: {ports}}: NodeDescriptor): string[] {
     const flowPort = ports[NODE_PORT_IDS.FLOW];
 
     return [
-        ...(flowPort?.inputSchema ? renderPortSchema('Input port schema', flowPort.inputSchema, `${type}-input`) : []),
-        ...(flowPort?.outputSchema ? renderPortSchema('Output port schema', flowPort.outputSchema, `${type}-output`) : []),
+        ...(flowPort?.inputSchema ? renderPortSchema('Input port schema', flowPort.inputSchema) : []),
+        ...(flowPort?.outputSchema ? renderPortSchema('Output port schema', flowPort.outputSchema) : []),
     ];
 }
 
 /** Whether a config schema has fields to show: properties, or anyOf / oneOf / allOf alternatives. */
-const hasConfigFields = ({properties, anyOf, oneOf, allOf}: ConfigJsonSchema) =>
+const hasConfigFields = ({properties, anyOf, oneOf, allOf}: ReturnType<typeof embeddedJsonSchemaOf>) =>
     Object.keys(properties ?? {}).length > 0 || [anyOf, oneOf, allOf].some(list => (list?.length ?? 0) > 0);
 
 /** The node's config fields: its config schema as JSON, or a note when there's nothing to show. */
-function configLines ({type, metadata: {configSchema}}: NodeDescriptor): string[] {
+function configLines ({metadata: {configSchema}}: NodeDescriptor): string[] {
     if (!configSchema) return ['**Config fields:** see platform documentation.'];
 
-    const jsonSchema = zodToJsonSchema(configSchema, {
-        name: type,
-        errorMessages: false,
-        $refStrategy: 'none',
-    });
-    const schema = (jsonSchema.definitions?.[type] ?? jsonSchema) as ConfigJsonSchema;
+    const schema = embeddedJsonSchemaOf(configSchema);
 
     if (!hasConfigFields(schema)) return ['**Config fields:** none — no additional configuration required.'];
 

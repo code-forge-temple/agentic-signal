@@ -18,7 +18,7 @@ import {UserConfigFields} from "../../UserConfigFields";
 import {excludeKeysFromObject} from "../../../../../utils";
 import {FillAction, isAttachedFile} from "@shared/types.gen";
 import {NodeEnvelope} from "../../../../../types/workflow";
-import {zodToJsonSchema} from "zod-to-json-schema";
+import {jsonSchemaOf} from "../../../../../utils/jsonSchema";
 import {parseFillActions, RawLlmFillActionSchema, RawLlmFillAction} from "./types/params";
 
 
@@ -39,7 +39,7 @@ export const FormInteractionToolDescriptor: ToolDefinition = {
                 actions: {
                     type: "array",
                     description: "List of fill actions to perform. Omit or pass an empty array to only read the form. Each action targets a field by its CSS selector.",
-                    items: zodToJsonSchema(RawLlmFillActionSchema),
+                    items: jsonSchemaOf(RawLlmFillActionSchema),
                 },
                 submitSelector: {
                     type: "string",

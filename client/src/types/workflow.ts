@@ -9,7 +9,7 @@ import type {Edge as ReactFlowEdge} from '@xyflow/react';
 
 
 export const NodeEnvelopeSchema = z.object({
-    payload: z.unknown().describe("Node-determined content, opaque to the framework — not enforced to be an array."),
+    payload: z.unknown().optional().describe("Node-determined content, opaque to the framework — not enforced to be an array."),
     toolsPayload: z.unknown().optional().describe("Opaque payload forwarded to connected tools; each node/tool reshapes or drops it independently."),
     timerTrigger: z.number().optional().describe("Set only by TimerNode. Never forwarded/stacked by any other node."),
 });
@@ -44,5 +44,8 @@ export function assertIsEnhancedNodeData (data: unknown): asserts data is Enhanc
 }
 
 export type BaseNodeData = GenericNodeData & Partial<EnhancedNodeData>;
+
+/** The data of a node with no settings of its own. z.infer of its empty schema would forbid the base data too: Record<string, never>. */
+export type NoSettings = object;
 
 export type Edge = ReactFlowEdge;

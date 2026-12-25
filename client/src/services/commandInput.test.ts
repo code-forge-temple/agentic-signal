@@ -40,8 +40,8 @@ describe('commandInputEnvelope', () => {
         ['a bare object', {text: 'hi'}, /type:/],
         ['an unknown type', {type: 'xml', value: '<a/>'}, /type:/],
         ['JSON without a value', {type: 'json'}, /value: Required/],
-        ['text without files', {type: 'markdown-and-files', value: {text: 'hi'}}, /value\.files: Required/],
-        ['a file without its bytes', markdown('hi', [{name: 'a.txt'}]), /value\.files\.0\.base64: Required/],
+        ['text without files', {type: 'markdown-and-files', value: {text: 'hi'}}, /value\.files: Invalid input: expected array, received undefined/],
+        ['a file without its bytes', markdown('hi', [{name: 'a.txt'}]), /value\.files\.0\.base64: Invalid input: expected string, received undefined/],
     ])('refuses %s, saying what is wrong and what to send', (_case, body, problem) => {
         expect(() => commandInputEnvelope(body)).toThrow(problem);
         expect(() => commandInputEnvelope(body)).toThrow(/"markdown-and-files"/);

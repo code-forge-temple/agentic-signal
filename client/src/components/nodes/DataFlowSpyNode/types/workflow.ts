@@ -4,7 +4,7 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import type {BaseNodeData} from "../../../../types/workflow";
+import type {BaseNodeData, NoSettings} from "../../../../types/workflow";
 import type {Node} from '@xyflow/react';
 import type {NODE_TYPE} from "../constants";
 import {z} from 'zod';
@@ -12,7 +12,7 @@ import {z} from 'zod';
 
 export const DataFlowSpyNodeDataSchema = z.object({});
 
-export type DataFlowSpyNodeData = z.infer<typeof DataFlowSpyNodeDataSchema>;
+export type DataFlowSpyNodeData = NoSettings;
 
 export function assertIsDataFlowSpyNodeData (data: unknown): asserts data is DataFlowSpyNodeData {
     DataFlowSpyNodeDataSchema.parse(data);

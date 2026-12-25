@@ -4,13 +4,13 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {zodToJsonSchema} from "zod-to-json-schema";
+import {jsonSchemaOf} from "../../../utils/jsonSchema";
 import {StructureData, StructureDataSchema} from "../../StructureViewer";
 import {formatErrorMessage} from "../../../utils/utils";
 import {formatFeedbackMessage} from "../StockAnalysisNode/utils";
 
 
-export const STRUCTURE_INPUT_JSON_SCHEMA = JSON.stringify(zodToJsonSchema(StructureDataSchema), null, 4);
+export const STRUCTURE_INPUT_JSON_SCHEMA = JSON.stringify(jsonSchemaOf(StructureDataSchema), null, 4);
 
 type StructureInput = {structure: StructureData} | {error: string; feedback: string};
 
@@ -28,7 +28,7 @@ export function readStructureInput (payload: unknown): StructureInput {
     if (validation.success) return {structure: validation.data};
 
     return {
-        error: formatErrorMessage("Structure data validation failed", validation.error),
-        feedback: formatFeedbackMessage("3D structure", STRUCTURE_INPUT_JSON_SCHEMA, JSON.stringify(payload, null, 4), JSON.stringify(validation.error.errors, null, 4)),
+        error: formatErrorMessage("Structure data validation failed", validation.error.issues),
+        feedback: formatFeedbackMessage("3D structure", STRUCTURE_INPUT_JSON_SCHEMA, JSON.stringify(payload, null, 4), JSON.stringify(validation.error.issues, null, 4)),
     };
 }

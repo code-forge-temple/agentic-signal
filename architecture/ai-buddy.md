@@ -44,7 +44,7 @@ The pure parts (`dockSideAt`, `dockInsets`, `canDock`, `dockedPosition`, `keepIn
 
 `client/src/services/buildSystemPrompt.ts` builds the prompt from the registries, so it grows with every node and tool:
 
-- the node types, each with its `metadata.description`, ports and settings, with zod schemas converted to JSON Schema (`zod-to-json-schema`);
+- the node types, each with its `metadata.description`, ports and settings, with zod schemas converted to JSON Schema (`jsonSchemaOf` in `client/src/utils/jsonSchema.ts`);
 - the tools, from `toolRegistry`;
 - the workflow JSON format, and the rule to output a workflow **only** when the message contains `@prepare-workflow`.
 

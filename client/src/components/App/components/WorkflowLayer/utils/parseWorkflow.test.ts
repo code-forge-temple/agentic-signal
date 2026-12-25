@@ -205,9 +205,9 @@ describe('parseWorkflowJson', () => {
     });
 
     it('lets the schema name a node entry that is not an object, and a file that is not one', () => {
-        expect(describeLoadError(errorOf(() => parse({nodes: [null]})))).toBe('nodes→0: Expected object, received null');
-        expect(describeLoadError(errorOf(() => parse({nodes: [dataSource('a'), 'abc']})))).toBe('nodes→1: Expected object, received string');
-        expect(describeLoadError(errorOf(() => parseWorkflowJson('null')))).toBe('Expected object, received null');
+        expect(describeLoadError(errorOf(() => parse({nodes: [null]})))).toBe('nodes→0: Invalid input: expected object, received null');
+        expect(describeLoadError(errorOf(() => parse({nodes: [dataSource('a'), 'abc']})))).toBe('nodes→1: Invalid input: expected object, received string');
+        expect(describeLoadError(errorOf(() => parseWorkflowJson('null')))).toBe('Invalid input: expected object, received null');
     });
 
     it('rejects a workflow without nodes, and text that is not JSON', () => {
@@ -226,7 +226,7 @@ describe('describeLoadError', () => {
     it('gives a problem with no path as its message alone', () => {
         const error = errorOf(() => z.string().parse(1));
 
-        expect(describeLoadError(error)).toBe('Expected string, received number');
+        expect(describeLoadError(error)).toBe('Invalid input: expected string, received number');
     });
 
     it('gives any other error\'s message', () => {

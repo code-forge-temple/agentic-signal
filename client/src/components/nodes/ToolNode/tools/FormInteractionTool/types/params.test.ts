@@ -5,7 +5,7 @@
  ************************************************************************/
 
 import {describe, expect, it} from 'vitest';
-import {zodToJsonSchema} from 'zod-to-json-schema';
+import {jsonSchemaOf} from '../../../../../../utils/jsonSchema';
 import {parseFillActions, RawLlmFillActionSchema, toFillAction} from './params';
 
 describe('RawLlmFillActionSchema', () => {
@@ -20,7 +20,7 @@ describe('RawLlmFillActionSchema', () => {
     });
 
     it('shows the LLM value and fileKey as optional plain strings', () => {
-        const schema = zodToJsonSchema(RawLlmFillActionSchema);
+        const schema = jsonSchemaOf(RawLlmFillActionSchema);
 
         expect(schema).toMatchObject({
             properties: {value: {type: 'string'}, fileKey: {type: 'string'}},

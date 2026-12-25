@@ -2,7 +2,7 @@
 
 A **command** is a workflow callable by name. The workflow starts with a Workflow Input node, which names the command, and ends with a Workflow Output node, which hands the result back. Two kinds of caller exist: the **AI Buddy chat** (`/research …`) and **outside apps** (`POST /workflows/research` on port 8001). One client-side `CommandRouter` serves both.
 
-Back to the [overview](../ARCHITECTURE.md). User-facing docs: `docs/docs/getting-started/outside-apps.md`, `docs/docs/nodes/input/workflow-input.mdx`.
+Back to the [overview](../ARCHITECTURE.md). User-facing docs: `docs/docs/getting-started/outside-apps.md`, `docs/docs/nodes/input/workflow-input.mdx`, and `docs/docs/commands.mdx` for the built-in commands.
 
 ## End to End
 

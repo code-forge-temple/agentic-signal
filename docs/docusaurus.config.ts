@@ -122,6 +122,12 @@ const config: Config = {
                     label: 'Workflows',
                 },
                 {
+                    type: 'doc',
+                    docId: 'commands',
+                    position: 'left',
+                    label: 'Commands',
+                },
+                {
                     type: 'docSidebar',
                     sidebarId: 'gettingStartedSidebar',
                     position: 'left',
@@ -157,6 +163,10 @@ const config: Config = {
                         {
                             label: 'Workflow Examples',
                             to: '/docs/workflows/overview',
+                        },
+                        {
+                            label: 'Commands',
+                            to: '/docs/commands',
                         },
                     ],
                 },

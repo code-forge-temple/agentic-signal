@@ -1,0 +1,299 @@
+/* --card: the front card's width. --slot: how far one video scrolls. useCarousel.ts reads both from the page. */
+.carousel {
+    --card: calc(min(38vw, 520px) + max(0px, (100vw - 1400px) * 0.12));
+    --slot: calc(var(--card) * 0.7);
+    --height: calc(var(--card) * 0.765 + 36px);
+    --wire: #8b949c;
+    position: relative;
+    overflow: hidden;
+}
+
+[data-theme='dark'] .carousel {
+    --wire: #5b5d62;
+}
+
+.track {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    height: var(--height);
+    padding-inline: calc(50% - var(--slot) / 2);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    outline: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+}
+
+.track::-webkit-scrollbar {
+    display: none;
+}
+
+.track[data-ready] {
+    opacity: 1;
+}
+
+.slot {
+    position: relative;
+    flex: 0 0 var(--slot);
+    scroll-snap-align: center;
+    pointer-events: none;
+}
+
+.card {
+    position: absolute;
+    top: 54%;
+    left: 50%;
+    display: block;
+    width: var(--card);
+    aspect-ratio: 16 / 9;
+    border-radius: 6px;
+    box-shadow: 4px 4px 6px rgba(0, 0, 0, 0.45);
+    pointer-events: auto;
+}
+
+.card:focus-visible,
+.arrow:focus-visible {
+    outline: 3px solid var(--ifm-color-primary);
+    outline-offset: 3px;
+}
+
+.picture {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 0 0 6px 6px;
+    background: #0b1118;
+}
+
+.picture img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+}
+
+/* It appears only after a moment, so it doesn't flash when the thumbnail comes quickly. */
+.spinner {
+    position: absolute;
+    top: calc(50% - 26px);
+    left: calc(50% - 26px);
+    width: 52px;
+    height: 52px;
+    border: 5px solid rgba(255, 255, 255, 0.15);
+    border-top-color: var(--ifm-color-primary);
+    border-radius: 50%;
+    animation: spinner-turns 0.9s linear infinite, spinner-appears 0.2s 0.25s backwards;
+}
+
+@keyframes spinner-turns {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes spinner-appears {
+    from {
+        opacity: 0;
+    }
+}
+
+.play {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 44px;
+    border-radius: 12px;
+    background: #ff0000;
+    color: #ffffff;
+    opacity: 0;
+    transition: opacity 0.2s;
+}
+
+.front .play {
+    opacity: 0.92;
+}
+
+.front:hover .play {
+    opacity: 1;
+}
+
+.picture::after,
+.nodeBar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: #000000;
+    opacity: var(--shade);
+}
+
+/* The node's two handles. */
+.card::before,
+.card::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    z-index: 2;
+    width: 14px;
+    height: 14px;
+    margin-top: -7px;
+    border: 2px solid #1b1b1d;
+    border-radius: 50%;
+    background: #ffc107;
+}
+
+.card::before {
+    left: -7px;
+}
+
+.card::after {
+    right: -7px;
+}
+
+.nodeBar {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+    padding-right: 12px;
+    overflow: hidden;
+    border-radius: 6px 6px 0 0;
+    background: #0e2f4a;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.nodeIcon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 36px;
+    background: #e91e63;
+}
+
+/* As the app marks a selected node. */
+.front .nodeIcon {
+    background: #9c27b0;
+}
+
+.nodeTitle {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wires {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: var(--height);
+    pointer-events: none;
+}
+
+.wires path {
+    fill: none;
+    stroke: var(--wire);
+    stroke-width: 2;
+}
+
+.wires path[data-running] {
+    stroke: #ffb300;
+    stroke-width: 2.5;
+    stroke-dasharray: 8 6;
+    animation: wire-runs 0.7s linear infinite;
+}
+
+@keyframes wire-runs {
+    to {
+        stroke-dashoffset: -14;
+    }
+}
+
+.arrow {
+    position: absolute;
+    top: calc(var(--height) / 2 - 24px);
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 1px solid var(--ifm-color-emphasis-300);
+    border-radius: 50%;
+    background: var(--ifm-background-surface-color);
+    color: var(--ifm-font-color-base);
+    cursor: pointer;
+}
+
+.arrow:hover {
+    border-color: var(--ifm-color-primary);
+    color: var(--ifm-color-primary);
+}
+
+.previous {
+    left: max(12px, 1.6vw);
+}
+
+.next {
+    right: max(12px, 1.6vw);
+}
+
+.caption {
+    min-height: 54px;
+    margin: 0;
+    padding: 6px 20px 16px;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.35;
+    text-align: center;
+}
+
+/* The node's own bar has the whole title at this width: the caption stays for screen readers. */
+@media (min-width: 1100px) {
+    .caption {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        min-height: 0;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+}
+
+@media (max-width: 700px) {
+    .carousel {
+        --card: 66vw;
+    }
+
+    .play {
+        right: 8px;
+        bottom: 8px;
+        transform: scale(0.6);
+        transform-origin: 100% 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wires path[data-running] {
+        animation: none;
+    }
+
+    .track,
+    .play {
+        transition: none;
+    }
+}

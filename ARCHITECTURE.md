@@ -69,6 +69,7 @@ Nodes and tools are found by folder. Nothing is registered by hand. `bun run pre
 | `shared/types.gen.ts` | every server node or tool folder with a `types.ts` |
 | `src-tauri/src/main.gen.rs`, `nodes/mod.gen.rs`, `tools/mod.gen.rs` | every `#[tauri::command]` under `src-tauri/src/nodes` and `tools` |
 | `docs/src/data/nodeSchemas.gen.json` | each node's zod schemas (`scripts/generate-docs-schemas.ts`, run by the docs' `bun run start`). Committed: the docs build and its CI deploy use the file as committed. |
+| `docs/static/videos.gen.json` | the YouTube playlist's feed (`scripts/generate-docs-videos.ts`, run by the docs' `bun run start` and by the docs deploy). Committed: it keeps the videos the feed no longer lists. |
 
 Never edit a `*.gen.*` file. Change the template or the source folder instead.
 

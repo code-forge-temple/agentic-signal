@@ -11,7 +11,7 @@ import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import Layout from '@theme/Layout';
 import HomepageFeatures from '@site/src/components/HomepageFeatures';
 import Heading from '@theme/Heading';
-import {YouTubePreview} from '@site/src/components/YouTubePreview';
+import {VideoCarousel} from '@site/src/components/VideoCarousel';
 import {useState, useRef, useEffect} from 'react';
 
 import styles from './index.module.css';
@@ -76,7 +76,7 @@ function HomepageHeader () {
                 <p className="hero__subtitle">{siteConfig.tagline}</p>
                 <div className={styles.buttons}>
                     <Link
-                        className="button button--secondary button--lg"
+                        className={clsx('button button--lg', styles.getStarted)}
                         to="/docs/getting-started/windows-app/quick-start">
                         Get Started
                     </Link>
@@ -95,7 +95,7 @@ export default function Home (): ReactNode {
             title={`Hello from ${siteConfig.title}`}
             description={siteConfig.tagline}>
             <HomepageHeader />
-            <YouTubePreview url="https://www.youtube.com/watch?v=Yu1zVbYoAzU" />
+            <VideoCarousel />
             <main>
                 <HomepageFeatures />
             </main>

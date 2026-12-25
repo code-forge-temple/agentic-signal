@@ -11,6 +11,9 @@ on:
     paths:
       - 'docs/**'
       - '.github/workflows/deploy-docs.yml'
+  # Compares the YouTube playlist with the videos on the live site, and deploys only when they differ.
+  schedule:
+    - cron: '37 15 * * *'
 
 jobs:
   deploy:
@@ -31,16 +34,29 @@ jobs:
           cd docs
           bun install
 
+      - name: Read the YouTube playlist
+        id: videos
+        run: |
+          cd docs
+          bun run videos
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && curl -fsS "https://agentic-signal.com/videos.gen.json?run=$GITHUB_RUN_ID" | cmp -s - static/videos.gen.json; then
+            echo "The videos haven't changed: nothing to deploy."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build website
+        if: steps.videos.outputs.skip != 'true'
         run: |
           cd docs
           bun run build
 
       - name: Upload to GitHub Pages
+        if: steps.videos.outputs.skip != 'true'
         uses: actions/upload-pages-artifact@v5
         with:
           path: docs/build
 
       - name: Deploy to GitHub Pages
         id: deployment
+        if: steps.videos.outputs.skip != 'true'
         uses: actions/deploy-pages@v5

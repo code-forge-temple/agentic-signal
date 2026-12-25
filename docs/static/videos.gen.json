@@ -1,0 +1,27 @@
+[
+    {
+        "id": "l-w7d5szQGE",
+        "title": "RAG: Ask Your Own Documents with Weaviate + Ollama",
+        "published": "2026-12-15T15:00:28+00:00"
+    },
+    {
+        "id": "E5G377PqBeM",
+        "title": "Research Papers, Trials & Drug Labels in Plain Words",
+        "published": "2026-12-09T15:00:39+00:00"
+    },
+    {
+        "id": "-nuTM3RJTlY",
+        "title": "MedGemma Reads an X-ray and a Lab Report",
+        "published": "2026-12-04T15:00:04+00:00"
+    },
+    {
+        "id": "E-C8VKufRdQ",
+        "title": "Turn Your AI Workflows into Chat Commands, No Code",
+        "published": "2026-12-01T15:00:27+00:00"
+    },
+    {
+        "id": "Yu1zVbYoAzU",
+        "title": "Build AI Agents by Connecting Nodes, Run Them on Your Own Models",
+        "published": "2026-11-24T15:00:33+00:00"
+    }
+]

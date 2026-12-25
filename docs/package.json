@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "docusaurus": "docusaurus",
-    "precompile": "bun run ../scripts/generate-docs-schemas.ts",
+    "precompile": "bun run ../scripts/generate-docs-schemas.ts && bun run videos",
+    "videos": "bun run ../scripts/generate-docs-videos.ts",
     "start": "bun run precompile && docusaurus start",
     "build": "docusaurus build",
     "swizzle": "docusaurus swizzle",

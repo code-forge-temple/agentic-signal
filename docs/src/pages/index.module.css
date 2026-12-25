@@ -22,3 +22,14 @@
     align-items: center;
     justify-content: center;
 }
+
+.getStarted {
+    --ifm-button-background-color: #ffc107;
+    --ifm-button-border-color: #ffc107;
+    --ifm-button-color: #1b1b1d;
+}
+
+.getStarted:hover {
+    --ifm-button-background-color: #ffd54f;
+    --ifm-button-border-color: #ffd54f;
+}

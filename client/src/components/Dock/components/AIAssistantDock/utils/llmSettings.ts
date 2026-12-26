@@ -5,7 +5,8 @@
  ************************************************************************/
 
 import {ThinkLevel, ThinkOption, isThinkLevel} from "../../../../../services/llm/types";
-import {readJsonRecord} from "./storage";
+import {readJsonRecord} from "../../../../../utils/jsonRecord";
+import {CONTEXT_WINDOW_MIN, DEFAULT_CONTEXT_WINDOW} from "../../../../../services/llm/contextWindow";
 
 /**
  * Per-model chat settings for the AI Assistant panel, keyed by model name and stored as one
@@ -14,19 +15,6 @@ import {readJsonRecord} from "./storage";
  */
 
 export const LLM_SETTINGS_STORAGE_KEY = "aiAssistantLlmSettings";
-
-/**
- * An assumption, not a reading: Ollama never reports the window it actually allocated, and a
- * server with OLLAMA_CONTEXT_LENGTH set will differ from this.
- */
-export const DEFAULT_CONTEXT_WINDOW = 4096;
-
-export const CONTEXT_WINDOW_MIN = 512;
-
-export const CONTEXT_WINDOW_STEP = 512;
-
-/** Slider ceiling when ollama.show() couldn't tell us the model's real maximum. */
-export const CONTEXT_WINDOW_FALLBACK_MAX = 32768;
 
 export const DEFAULT_TEMPERATURE = 0.8;
 

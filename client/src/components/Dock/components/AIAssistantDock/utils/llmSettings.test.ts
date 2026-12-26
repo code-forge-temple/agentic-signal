@@ -5,8 +5,6 @@
 
 import {describe, expect, it} from 'vitest';
 import {
-    CONTEXT_WINDOW_MIN,
-    DEFAULT_CONTEXT_WINDOW,
     DEFAULT_TEMPERATURE,
     LlmSettingsMap,
     fromDraft,
@@ -15,8 +13,15 @@ import {
     toDraft,
     withModelSettings
 } from './llmSettings';
-import {isCloudModel, readModelContextMap, resolveContextLimit, withModelContext} from './modelContext';
-import {writeJsonRecord} from './storage';
+import {
+    CONTEXT_WINDOW_MIN,
+    DEFAULT_CONTEXT_WINDOW,
+    isCloudModel,
+    readModelContextMap,
+    withModelContext
+} from '../../../../../services/llm/contextWindow';
+import {resolveContextLimit} from './modelContext';
+import {writeJsonRecord} from '../../../../../utils/jsonRecord';
 
 describe('getModelSettings', () => {
     it('returns an empty object for a model with nothing stored', () => {
@@ -142,9 +147,11 @@ describe('isCloudModel', () => {
         ['gpt-oss:120b-cloud', true],
         ['qwen3-coder:480b-cloud', true],
         ['deepseek-v3.1:671b-cloud', true],
+        ['glm-5.3-flash:cloud', true],
         ['gpt-oss:120b', false],
         ['qwen3:8b', false],
         ['cloud-llama:7b', false],
+        ['mycloud', false],
     ])('classifies %s', (model, expected) => {
         expect(isCloudModel(model as string)).toBe(expected);
     });

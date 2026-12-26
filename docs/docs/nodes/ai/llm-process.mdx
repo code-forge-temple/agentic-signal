@@ -51,7 +51,7 @@ The **AI Data Processing Node** is the main AI component in your workflow. It us
 
         ![AI Data Processing Node Orchestration Mode](/img/nodes/llm-process-node-system-prompt.webp)
     </TabItem>
-    <TabItem value="reasoning" label="Thinking & Temperature">
+    <TabItem value="reasoning" label="Thinking, Temperature & Context">
         Enable **Thinking** to let the node use the model's internal reasoning mode during response generation.
         This can help the model produce more structured, step-by-step responses for difficult tasks.
 
@@ -61,6 +61,12 @@ The **AI Data Processing Node** is the main AI component in your workflow. It us
         - Lower values make output more deterministic.
         - Higher values make output more creative and varied.
         - Toggle temperature on to use the slider; when off, the node uses the model default.
+
+        Use **Context Window** to say how much the model can read and write in one request, in tokens (a token is about four characters of English text):
+        - Toggle it on to use the slider, up to the model's own maximum. When off, Ollama picks the size: 4,096 tokens on most computers.
+        - Raise it when the input is long, or when a reply stops in the middle: a full page read from a picture can need 8,192.
+        - A larger window takes more memory, and Ollama loads the model again when the size changes.
+        - Cloud models always use their maximum, so there's nothing to set.
 
         ![AI Data Processing Node Thinking Temperature](/img/nodes/llm-process-node-system-prompt.webp)
     </TabItem>

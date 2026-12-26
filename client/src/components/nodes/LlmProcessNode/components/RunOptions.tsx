@@ -9,11 +9,13 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import Slider from "@mui/material/Slider";
 import Switch from "@mui/material/Switch";
 import Typography from "@mui/material/Typography";
+import {ContextWindowSetting} from "../../../ContextWindowSetting";
 import {DebouncedTextField} from "../../../DebouncedTextField";
 import {ChangeLlmProcessNodeData, LlmProcessNodeData} from "../types/workflow";
 import {runSettings} from "../utils/runSettings";
 import {saveCountWithin} from "../../../../utils/countWithin";
 import {useReadOnlyLayer} from "../../../../context/WorkflowLayerContext";
+import {useModelContextLength} from "../../../../hooks/useModelContextLength";
 
 
 function SettingSwitch ({label, checked, onChange}: {label: string; checked: boolean | undefined; onChange: (checked: boolean) => void}) {
@@ -27,11 +29,12 @@ function SettingSwitch ({label, checked, onChange}: {label: string; checked: boo
     );
 }
 
-/** Feedback loops, tool retries, orchestration, thinking and temperature. */
+/** Feedback loops, tool retries, orchestration, thinking, temperature and the context window. */
 export function RunOptions ({data, change, currentLoop}: {data: LlmProcessNodeData; change: ChangeLlmProcessNodeData; currentLoop: number}) {
     const settings = runSettings(data);
     // The theme's read-only default doesn't reach a slider that says whether it's disabled.
     const readOnly = useReadOnlyLayer();
+    const modelMax = useModelContextLength(data.model, true);
 
     return (
         <>
@@ -77,6 +80,17 @@ export function RunOptions ({data, change, currentLoop}: {data: LlmProcessNodeDa
                     {settings.temperature.toFixed(1)}
                 </Typography>
             </Box>
+            <ContextWindowSetting
+                model={data.model}
+                enabled={settings.contextWindowEnabled ?? false}
+                value={settings.contextWindow}
+                modelMax={modelMax}
+                onChange={setting => change("enabled" in setting ? {contextWindowEnabled: setting.enabled} : {contextWindow: setting.value})}
+                readOnly={readOnly}
+            >
+                How much the model can read and write in one request. More takes more memory.
+                {modelMax ? ` This model: up to ${modelMax.toLocaleString()}.` : ""}
+            </ContextWindowSetting>
         </>
     );
 }

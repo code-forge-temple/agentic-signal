@@ -4,52 +4,13 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
-import {readJsonRecord} from "./storage";
-import {DEFAULT_CONTEXT_WINDOW, getModelSettings, LlmSettings, LlmSettingsMap} from "./llmSettings";
+import {DEFAULT_CONTEXT_WINDOW, isCloudModel} from "../../../../../services/llm/contextWindow";
+import {getModelSettings, LlmSettings, LlmSettingsMap} from "./llmSettings";
 
 /**
  * Kept out of llmSettings.ts deliberately: that holds preferences the user sets, this caches
  * a fact about the model itself — its trained context length, as reported by ollama.show().
  */
-
-export const MODEL_CONTEXT_STORAGE_KEY = "aiAssistantModelContext";
-
-/**
- * null = asked, no answer; missing key = never asked. Collapsing the two would refetch a
- * model with no reported context length forever.
- */
-export type ModelContextMap = Record<string, number | null>;
-
-export const readModelContextMap = (raw: string | undefined): ModelContextMap => {
-    const record = readJsonRecord(raw);
-
-    if (!record) return {};
-
-    const map: ModelContextMap = {};
-
-    for (const [model, value] of Object.entries(record)) {
-        if (value === null) {
-            map[model] = null;
-        } else if (typeof value === "number" && Number.isFinite(value) && value > 0) {
-            map[model] = value;
-        }
-    }
-
-    return map;
-};
-
-export const withModelContext = (map: ModelContextMap, model: string, contextLength: number | null): ModelContextMap => ({
-    ...map,
-    [model]: contextLength,
-});
-
-/**
- * Cloud models are proxied by the local Ollama server out to Ollama's datacenter: the weights
- * and the KV cache live there, nothing is allocated on this machine. Listed through a local
- * server they always carry a `-cloud` tag suffix (e.g. `gpt-oss:120b-cloud`) — the bare name is
- * only used when calling ollama.com's API directly, which this app never does.
- */
-export const isCloudModel = (model: string): boolean => model.endsWith("-cloud");
 
 export type ContextLimitSource = "override" | "cloudMax" | "assumedDefault";
 

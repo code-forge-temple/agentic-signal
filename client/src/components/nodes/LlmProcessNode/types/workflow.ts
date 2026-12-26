@@ -11,6 +11,7 @@ import type {Node} from '@xyflow/react';
 import type {NODE_TYPE} from "../constants";
 import {z} from 'zod';
 import {ROLE} from "../../../../constants";
+import {CONTEXT_WINDOW_MIN, DEFAULT_CONTEXT_WINDOW} from "../../../../services/llm/contextWindow";
 
 
 export const LlmProcessNodeDataSchema = z.object({
@@ -33,6 +34,8 @@ export const LlmProcessNodeDataSchema = z.object({
     think: z.boolean().optional().describe("Enable thinking mode for supported models (e.g. deepseek-r1)"),
     temperatureEnabled: z.boolean().optional().describe("Whether to override the default model temperature"),
     temperature: z.number().min(0).max(2).optional().default(0.8).describe("Sampling temperature (0 = deterministic, 2 = very random)"),
+    contextWindowEnabled: z.boolean().optional().describe("Whether to set the context window; when off, Ollama picks it (4096 on most computers)"),
+    contextWindow: z.number().int().min(CONTEXT_WINDOW_MIN).optional().default(DEFAULT_CONTEXT_WINDOW).describe("Context window in tokens: how much the model can read and write in one request, together. A larger one takes more memory. Cloud models always use their maximum"),
     orchestrationMode: z.boolean().optional().describe("When enabled, an AI orchestrator decomposes the input into individual agent tasks, runs them sequentially, then synthesizes a final aggregated response. With a RAG node and a model that calls tools, the orchestrator and the agents of the tasks it gives searchDocuments search the RAG node's documents; with a model that doesn't, the node makes a single call"),
 });
 
@@ -58,5 +61,7 @@ export const defaultLlmProcessNodeData: LlmProcessNodeData = {
     think: false,
     temperatureEnabled: false,
     temperature: 0.8,
+    contextWindowEnabled: false,
+    contextWindow: DEFAULT_CONTEXT_WINDOW,
     orchestrationMode: false,
 }

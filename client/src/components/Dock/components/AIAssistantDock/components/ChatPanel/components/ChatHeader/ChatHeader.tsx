@@ -14,7 +14,7 @@ import Tooltip from '@mui/material/Tooltip';
 import {Xmark, Minus, Plus, Settings, WarningTriangle} from 'iconoir-react';
 import './ChatHeader.scss';
 import {AI_ASSISTANT_TITLE} from '../../../../constants';
-import {isCloudModel} from '../../../../utils/modelContext';
+import {isCloudModel} from '../../../../../../../../services/llm/contextWindow';
 
 
 // eslint-disable-next-line max-len

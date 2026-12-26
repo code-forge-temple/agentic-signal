@@ -14,12 +14,8 @@ import Slider from '@mui/material/Slider';
 import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
 import {BaseDialog} from '../../../../../../../../BaseDialog';
-import {LlmService} from '../../../../../../../../../services/llm/llmService';
 import {useLlmSettings} from '../../../../../hooks/useLlmSettings';
 import {
-    CONTEXT_WINDOW_FALLBACK_MAX,
-    CONTEXT_WINDOW_MIN,
-    CONTEXT_WINDOW_STEP,
     LlmSettingsDraft,
     TEMPERATURE_MAX,
     TEMPERATURE_MIN,
@@ -27,7 +23,9 @@ import {
     getModelSettings,
     toDraft
 } from '../../../../../utils/llmSettings';
-import {isCloudModel} from '../../../../../utils/modelContext';
+import {contextWindowMax, isCloudModel} from '../../../../../../../../../services/llm/contextWindow';
+import {useModelContextLength} from '../../../../../../../../../hooks/useModelContextLength';
+import {ContextWindowSetting} from '../../../../../../../../ContextWindowSetting';
 import {THINK_LEVELS} from '../../../../../../../../../services/llm/types';
 
 
@@ -42,7 +40,7 @@ const LABEL_SX = {minWidth: 150};
 const CAPTION_SX = {ml: 1.5, mb: 2, color: 'rgba(255, 255, 255, 0.6)'};
 
 export const LlmSettingsDialog = ({open, model, onClose}: LlmSettingsDialogProps) => {
-    const {settingsMap, contextMap, saveModelSettings, rememberModelContextLength} = useLlmSettings();
+    const {settingsMap, saveModelSettings} = useLlmSettings();
     const [draft, setDraft] = useState<LlmSettingsDraft>(() => toDraft({}));
 
     /*
@@ -57,45 +55,15 @@ export const LlmSettingsDialog = ({open, model, onClose}: LlmSettingsDialogProps
         setDraft(toDraft(getModelSettings(settingsMap, model)));
     }, [open, model, settingsMap]);
 
-    /*
-     * contextMap is both read and written here, but a cached value (null included)
-     * short-circuits before the request, so the re-run terminates.
-     */
-    useEffect(() => {
-        if (!open || !model) return;
-
-        if (model in contextMap) return;
-
-        let cancelled = false;
-
-        LlmService.getInstance().fetchModelContextLength(model)
-            .then(response => {
-                // Nothing is recorded on failure: null is cached permanently, so a transient
-                // outage must not be mistaken for "this model reports no length".
-                if (cancelled || !response.success) return;
-
-                rememberModelContextLength(model, response.contextLength);
-            })
-            .catch(() => { /* host unreachable — the slider keeps its fallback ceiling */ });
-
-        return () => { cancelled = true; };
-    }, [open, model, contextMap, rememberModelContextLength]);
-
-    const modelMax = contextMap[model];
-    const isCloud = isCloudModel(model);
-    // Floored at CONTEXT_WINDOW_MIN, not the default: a model whose real maximum is below
-    // Ollama's default must not get a slider that exceeds it.
-    const contextWindowMax = Math.max(modelMax ?? CONTEXT_WINDOW_FALLBACK_MAX, CONTEXT_WINDOW_MIN);
-    // MUI renders the thumb off the track and warns when value > max.
-    const contextWindowValue = Math.min(draft.contextWindow, contextWindowMax);
+    const modelMax = useModelContextLength(model, open);
 
     const handleSave = () => {
         saveModelSettings(model, fromDraft({
             ...draft,
             // Never stored for a cloud model: Ollama Cloud ignores num_ctx outright, so keeping
             // a value here would only mislead the gauge and the next person to open this dialog.
-            contextWindowEnabled: isCloud ? false : draft.contextWindowEnabled,
-            contextWindow: contextWindowValue,
+            contextWindowEnabled: isCloudModel(model) ? false : draft.contextWindowEnabled,
+            contextWindow: Math.min(draft.contextWindow, contextWindowMax(modelMax, draft.contextWindow)),
         }));
 
         onClose();
@@ -174,55 +142,21 @@ export const LlmSettingsDialog = ({open, model, onClose}: LlmSettingsDialogProps
                     </Typography>
                 </Box>
 
-                {/*
-                  * The context window row is omitted entirely for cloud models rather than shown
-                  * disabled: the setting has no effect there at all, so offering the control —
-                  * even greyed out — would imply it could be turned on.
-                  */}
-                {isCloud ? (
-                    <Typography variant="caption" sx={CAPTION_SX}>
-                        {modelMax
-                            ? `Context window: fixed at this cloud model's maximum of ${modelMax.toLocaleString()} tokens.`
-                            : "Context window: fixed at this cloud model's maximum."}
-                        {" Cloud models run on Ollama's servers, not this machine — they always allocate the full window, and Ollama silently ignores any size set here."}
-                    </Typography>
-                ) : (
-                    <>
-                        <Box sx={{...ROW_SX, mb: 0.5}}>
-                            <FormControlLabel
-                                control={
-                                    <Switch
-                                        size="small"
-                                        checked={draft.contextWindowEnabled}
-                                        onChange={e => setDraft(prev => ({...prev, contextWindowEnabled: e.target.checked}))}
-                                    />
-                                }
-                                label={<Typography variant="body2">Context Window</Typography>}
-                                sx={LABEL_SX}
-                            />
-                            <Slider
-                                size="small"
-                                disabled={!draft.contextWindowEnabled}
-                                min={CONTEXT_WINDOW_MIN}
-                                max={contextWindowMax}
-                                step={CONTEXT_WINDOW_STEP}
-                                value={contextWindowValue}
-                                onChange={(_, value) => setDraft(prev => ({...prev, contextWindow: value as number}))}
-                                valueLabelDisplay="auto"
-                                sx={{flex: 1}}
-                            />
-                            <Typography variant="body2" sx={{minWidth: 52, textAlign: 'right'}}>
-                                {contextWindowValue.toLocaleString()}
-                            </Typography>
-                        </Box>
-
-                        <Typography variant="caption" sx={CAPTION_SX}>
-                            {modelMax ? `Model maximum: ${modelMax.toLocaleString()} tokens.` : 'Model maximum unknown.'}
-                            {/* eslint-disable-next-line max-len */}
-                            {" Left off, Ollama picks its own default from the server's free VRAM (4K below 24 GiB, 32K up to 48 GiB, 256K above). Changing this makes Ollama reload the model, so the next reply is slower."}
-                        </Typography>
-                    </>
-                )}
+                <ContextWindowSetting
+                    model={model}
+                    enabled={draft.contextWindowEnabled}
+                    value={draft.contextWindow}
+                    modelMax={modelMax}
+                    onChange={change => setDraft(prev => ({
+                        ...prev,
+                        ...("enabled" in change ? {contextWindowEnabled: change.enabled} : {contextWindow: change.value}),
+                    }))}
+                    labelSx={LABEL_SX}
+                >
+                    {modelMax ? `Model maximum: ${modelMax.toLocaleString()} tokens.` : 'Model maximum unknown.'}
+                    {/* eslint-disable-next-line max-len */}
+                    {" Left off, Ollama picks its own default from the server's free VRAM (4K below 24 GiB, 32K up to 48 GiB, 256K above). Changing this makes Ollama reload the model, so the next reply is slower."}
+                </ContextWindowSetting>
             </Box>
         </BaseDialog>
     );

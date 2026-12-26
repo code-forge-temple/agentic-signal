@@ -83,6 +83,17 @@ describe('OllamaProvider.chat', () => {
     });
 });
 
+describe('OllamaProvider.chat context window', () => {
+    it('goes to Ollama as num_ctx, with or without a temperature', async () => {
+        const {provider, received} = withFakeClient();
+
+        await provider.chat({messages: hello, model: 'm', contextWindow: 8192});
+        await provider.chat({messages: hello, model: 'm', contextWindow: 8192, temperature: 0});
+
+        expect(received.map(({options}) => options)).toEqual([{num_ctx: 8192}, {num_ctx: 8192, temperature: 0}]);
+    });
+});
+
 describe('OllamaProvider.listModels', () => {
     it('keeps each model\'s name, size and capabilities as Ollama lists them', async () => {
         const provider = new OllamaProvider();

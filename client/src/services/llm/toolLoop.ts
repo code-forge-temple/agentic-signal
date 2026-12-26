@@ -18,7 +18,7 @@ type ToolStatus = {called: boolean; succeeded: boolean; retryCount: number};
 type Exchange = {
     provider: LlmProvider;
     /** What every request of the exchange sends besides the messages and the tools. */
-    chat: Pick<ChatRequest, "model" | "format" | "think" | "temperature">;
+    chat: Pick<ChatRequest, "model" | "format" | "think" | "temperature" | "contextWindow">;
     messages: Message[];
     tools?: ToolEntry[];
     toolSchemas?: OfferedTool[];
@@ -115,10 +115,12 @@ function finalAnswer ({content, thinking}: ChatReply["message"]): FetchAiRespons
  * The exchange at its start: the provider for its requests, the messages as a request carries them (its own list, which
  * the exchange adds to), the required tools.
  */
-function startExchange (provider: LlmProvider, {messages, model, format, tools, maxToolRetries, think, temperature, signal}: FetchAiParams): Exchange {
+function startExchange (provider: LlmProvider, params: FetchAiParams): Exchange {
+    const {messages, model, format, tools, maxToolRetries, think, temperature, contextWindow, signal} = params;
+
     return {
         provider,
-        chat: {model, format, think, temperature},
+        chat: {model, format, think, temperature, contextWindow},
         messages: messages.map(toModelMessage),
         tools,
         toolSchemas: tools?.map(t => ({

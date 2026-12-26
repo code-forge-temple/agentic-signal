@@ -19,7 +19,7 @@ import {ROLE} from '../../../../../constants';
 import {AI_ASSISTANT_TITLE, ChatAttachment, ChatEntry, ChatMessage} from '../constants';
 import {commandInput} from '../utils/chatAttachments';
 import {LlmSettingsMap} from '../utils/llmSettings';
-import {ModelContextMap} from '../utils/modelContext';
+import {ModelContextMap} from '../../../../../services/llm/contextWindow';
 import {commandFailureText, commandReplySystemPrompt, commandResultsLabel, MESSAGE_TIME_NOTE} from '../utils/chatCommands';
 import {chatCardsPrompt} from '../cards/cards';
 

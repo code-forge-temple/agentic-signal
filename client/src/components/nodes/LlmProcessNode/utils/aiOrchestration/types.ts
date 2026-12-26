@@ -40,6 +40,7 @@ export type RunSingleCallParams = {
     maxToolRetries: number;
     think?: boolean;
     temperature?: number;
+    contextWindow?: number;
     signal?: AbortSignal;
 };
 
@@ -67,6 +68,7 @@ export type OrchestrationParams = {
     maxToolRetries: number;
     think?: boolean;
     temperature?: number;
+    contextWindow?: number;
     /** Cancels every call of the orchestration (planning, agents, aggregation). */
     signal?: AbortSignal;
 };

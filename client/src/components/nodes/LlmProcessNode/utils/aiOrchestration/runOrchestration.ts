@@ -55,8 +55,8 @@ const failure = (error: string): Failure => ({success: false, error});
 const isFailure = (value: unknown): value is Failure => typeof value === "object" && value !== null && (value as Failure).success === false;
 
 /** What every call of the run sends besides its messages, tools and format. */
-const callSettings = ({model, maxToolRetries, think, temperature, signal}: OrchestrationParams) =>
-    ({model, maxToolRetries, think, temperature, signal});
+const callSettings = ({model, maxToolRetries, think, temperature, contextWindow, signal}: OrchestrationParams) =>
+    ({model, maxToolRetries, think, temperature, contextWindow, signal});
 
 /** `prompt`, when there is one, followed by the instruction to answer as JSON matching `schema`. */
 const withSchema = (prompt: string | undefined, schema: object) =>

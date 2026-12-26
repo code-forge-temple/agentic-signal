@@ -30,6 +30,7 @@ export type AIRequest = Pick<LlmProcessNodeData, 'prompt' | 'message' | 'model' 
     };
     think?: boolean;
     temperature?: number;
+    contextWindow?: number;
     orchestrationMode?: boolean;
 };
 
@@ -183,6 +184,7 @@ const callSettings = (request: AIRequest, signal: AbortSignal) => ({
     maxToolRetries: request.maxToolRetries,
     think: request.think,
     temperature: request.temperature,
+    contextWindow: request.contextWindow,
     signal,
 });
 
@@ -275,6 +277,7 @@ async function orchestrate (request: AIRequest, format: RequestFormat, signal: A
         maxToolRetries: request.maxToolRetries,
         think: request.think,
         temperature: request.temperature,
+        contextWindow: request.contextWindow,
         signal,
     });
 

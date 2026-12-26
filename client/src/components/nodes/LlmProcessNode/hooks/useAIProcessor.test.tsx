@@ -61,6 +61,24 @@ describe('useAIProcessor.processAIRequest', () => {
         LlmService.reloadInstance();
     });
 
+    it('sends the context window with every call, the ones that plan and sum up in orchestration too', async () => {
+        const request = {payload: 'hi', prompt: undefined, message: undefined, model: 'm', maxToolRetries: 3, contextWindow: 8192};
+        const schema = {onSuccess: '{"type":"object"}'};
+        const tools = [{schema: {name: 't'}, systemUserConfigValues: {}, handler: async () => 'ok'}];
+        const run = async (more: Partial<AIRequest>, replies: string[]) => {
+            const {receivedCalls} = mockFetchAIResponse(replies.map(success));
+            const {result} = renderHook(() => useAIProcessor({}));
+
+            await act(async () => { await result.current.processAIRequest({...request, format: undefined, conversationHistory: makeHistory(), ...more}); });
+
+            return receivedCalls.map(({contextWindow}) => contextWindow);
+        };
+
+        expect(await run({}, ['hello'])).toEqual([8192]);
+        expect(await run({format: schema, tools}, ['text', '{}'])).toEqual([8192, 8192]);
+        expect(await run({orchestrationMode: true}, ['{"tasks":[{"content":"a"}]}', 'done', 'all'])).toEqual([8192, 8192, 8192]);
+    });
+
     describe('input validation', () => {
         it('fails immediately when no model is provided, without calling LlmService', async () => {
             const {getCallCount} = mockFetchAIResponse([]);

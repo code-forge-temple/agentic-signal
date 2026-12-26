@@ -53,7 +53,7 @@ For your own: connect a Data Source with a PDF to a PDF Reader, and the PDF Read
 ## Best Practices
 
 - **Pick a model that reads images** (such as gemma3 or qwen3.5) when the PDFs may be scans. A model that can't read images fails when it's sent one: use **Text** with it.
-- **Mind the length:** every page goes to the model, and a long PDF can be more than its context window holds. Save the pages you need as a PDF of their own.
+- **Mind the length:** every page goes to the model, and a long PDF can be more than its context window holds. Raise the **Context Window** in the [AI Data Processing Node](/docs/nodes/ai/llm-process), or save the pages you need as a PDF of their own.
 
 ## Troubleshooting
 

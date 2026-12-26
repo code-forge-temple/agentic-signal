@@ -422,6 +422,16 @@
                 "minimum": 0,
                 "maximum": 2
             },
+            "contextWindowEnabled": {
+                "description": "Whether to set the context window; when off, Ollama picks it (4096 on most computers)",
+                "type": "boolean"
+            },
+            "contextWindow": {
+                "default": 4096,
+                "description": "Context window in tokens: how much the model can read and write in one request, together. A larger one takes more memory. Cloud models always use their maximum",
+                "type": "integer",
+                "minimum": 512
+            },
             "orchestrationMode": {
                 "description": "When enabled, an AI orchestrator decomposes the input into individual agent tasks, runs them sequentially, then synthesizes a final aggregated response. With a RAG node and a model that calls tools, the orchestrator and the agents of the tasks it gives searchDocuments search the RAG node's documents; with a model that doesn't, the node makes a single call",
                 "type": "boolean"

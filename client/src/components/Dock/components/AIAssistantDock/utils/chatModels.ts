@@ -5,7 +5,7 @@
  ************************************************************************/
 
 import {ModelInfo} from "../../../../../services/llm/types";
-import {isCloudModel} from "./modelContext";
+import {isCloudModel} from "../../../../../services/llm/contextWindow";
 
 
 // One model as the AI Buddy reads it: its name, then its size, capabilities and "cloud", those that are known.

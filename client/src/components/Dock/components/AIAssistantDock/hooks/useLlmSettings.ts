@@ -12,21 +12,21 @@ import {
     readLlmSettingsMap,
     withModelSettings
 } from '../utils/llmSettings';
-import {MODEL_CONTEXT_STORAGE_KEY, readModelContextMap, withModelContext} from '../utils/modelContext';
-import {writeJsonRecord} from '../utils/storage';
+import {useModelContextMap} from '../../../../../hooks/useModelContextLength';
+import {writeJsonRecord} from '../../../../../utils/jsonRecord';
 
 
 /**
- * Single owner of the two per-model maps kept in the global config store: the storage keys,
- * the `string | undefined | "" | corrupt` handling, and the writes all live here so the
- * chat panel, header and settings dialog can each just read what they need.
+ * Owner of the per-model settings kept in the global config store: the storage key, the
+ * `string | undefined | "" | corrupt` handling, and the writes all live here so the chat panel,
+ * header and settings dialog can each just read what they need, the models' context lengths with them.
  */
 export const useLlmSettings = () => {
     // Selector subscriptions rather than a bare `useGlobalConfig()`: these re-render only when
     // their own key changes, and — because the selected value is a stable string — they keep
     // the memos below honest.
     const rawSettings = useGlobalConfig(state => state.globalData[LLM_SETTINGS_STORAGE_KEY]);
-    const rawContext = useGlobalConfig(state => state.globalData[MODEL_CONTEXT_STORAGE_KEY]);
+    const {contextMap} = useModelContextMap();
     const setGlobalData = useGlobalConfig(state => state.setGlobalData);
 
     /*
@@ -35,7 +35,6 @@ export const useLlmSettings = () => {
      * would reseed continuously and snap the sliders back mid-drag.
      */
     const settingsMap = useMemo(() => readLlmSettingsMap(rawSettings), [rawSettings]);
-    const contextMap = useMemo(() => readModelContextMap(rawContext), [rawContext]);
 
     const saveModelSettings = useCallback((model: string, settings: LlmSettings) => {
         if (!model) return;
@@ -50,17 +49,5 @@ export const useLlmSettings = () => {
         setGlobalData(LLM_SETTINGS_STORAGE_KEY, writeJsonRecord(withModelSettings(current, model, settings)), true);
     }, [setGlobalData]);
 
-    const rememberModelContextLength = useCallback((model: string, contextLength: number | null) => {
-        if (!model) return;
-
-        const current = readModelContextMap(getPersistedValue(MODEL_CONTEXT_STORAGE_KEY));
-
-        // Never overwrite: a cached answer (null included) is what stops the dialog's
-        // fetch-on-open effect from re-running forever.
-        if (model in current) return;
-
-        setGlobalData(MODEL_CONTEXT_STORAGE_KEY, writeJsonRecord(withModelContext(current, model, contextLength)), true);
-    }, [setGlobalData]);
-
-    return {settingsMap, contextMap, saveModelSettings, rememberModelContextLength};
+    return {settingsMap, contextMap, saveModelSettings};
 };

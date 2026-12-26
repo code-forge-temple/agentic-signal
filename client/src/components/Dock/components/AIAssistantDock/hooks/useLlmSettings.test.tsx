@@ -10,7 +10,7 @@ import {beforeEach, describe, expect, it} from 'vitest';
 import {useLlmSettings} from './useLlmSettings';
 import {useGlobalConfig} from '../../../../../stores/globalConfig';
 import {LLM_SETTINGS_STORAGE_KEY} from '../utils/llmSettings';
-import {MODEL_CONTEXT_STORAGE_KEY} from '../utils/modelContext';
+import {MODEL_CONTEXT_STORAGE_KEY} from '../../../../../services/llm/contextWindow';
 
 const PREFIX = 'agentic-signal.globalData.';
 
@@ -71,29 +71,12 @@ describe('useLlmSettings', () => {
         expect(result.current.contextMap).toEqual({});
     });
 
-    it('records a null context length as a present key — the invariant the dialog effect relies on', () => {
-        const {result} = renderHook(() => useLlmSettings());
+    it('gives the models\' context lengths beside the settings, from a storage key of their own', () => {
+        seedStore({[MODEL_CONTEXT_STORAGE_KEY]: '{"a:1":4096}'});
 
-        act(() => { result.current.rememberModelContextLength('a:1', null); });
-
-        expect('a:1' in result.current.contextMap).toBe(true);
-        expect(result.current.contextMap['a:1']).toBeNull();
-    });
-
-    it('refuses to overwrite an already-cached context length', () => {
-        const {result} = renderHook(() => useLlmSettings());
-
-        act(() => { result.current.rememberModelContextLength('a:1', 4096); });
-        act(() => { result.current.rememberModelContextLength('a:1', 8192); });
-
-        expect(result.current.contextMap['a:1']).toBe(4096);
-    });
-
-    it('keeps the two maps in separate storage keys', () => {
         const {result} = renderHook(() => useLlmSettings());
 
         act(() => { result.current.saveModelSettings('a:1', {think: true}); });
-        act(() => { result.current.rememberModelContextLength('a:1', 4096); });
 
         expect(result.current.settingsMap).toEqual({'a:1': {think: true}});
         expect(result.current.contextMap).toEqual({'a:1': 4096});
@@ -117,20 +100,6 @@ describe('useLlmSettings across two tabs', () => {
         const persisted: unknown = JSON.parse(localStorage.getItem(`${PREFIX}${LLM_SETTINGS_STORAGE_KEY}`)!);
 
         expect(persisted).toEqual({'b:2': {temperature: 1.5}, 'a:1': {think: true}});
-    });
-
-    it('does not resurrect a context length another tab removed', () => {
-        localStorage.setItem(`${PREFIX}${MODEL_CONTEXT_STORAGE_KEY}`, '{}');
-        useGlobalConfig.setState({globalData: {[MODEL_CONTEXT_STORAGE_KEY]: '{"a:1":4096}'}});
-
-        const {result} = renderHook(() => useLlmSettings());
-
-        // The stale mirror still lists a:1, but storage does not — so this must write, not skip.
-        act(() => { result.current.rememberModelContextLength('a:1', 8192); });
-
-        const persisted: unknown = JSON.parse(localStorage.getItem(`${PREFIX}${MODEL_CONTEXT_STORAGE_KEY}`)!);
-
-        expect(persisted).toEqual({'a:1': 8192});
     });
 });
 

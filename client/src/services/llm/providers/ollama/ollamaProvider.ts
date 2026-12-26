@@ -35,8 +35,9 @@ export class OllamaProvider implements LlmProvider, ModelManagement {
         return this.ollama;
     };
 
-    chat = async ({messages, model, format, tools, think, temperature, signal}: ChatRequest): Promise<ChatReply> => {
+    chat = async ({messages, model, format, tools, think, temperature, contextWindow, signal}: ChatRequest): Promise<ChatReply> => {
         const ollama = await this.getOllama(signal);
+        const options = modelOptions({temperature, contextWindow});
 
         return ollama.chat({
             model,
@@ -46,13 +47,13 @@ export class OllamaProvider implements LlmProvider, ModelManagement {
             keep_alive: "60m",
             tools: tools as Tool[] | undefined,
             ...(think !== undefined ? {think} : {}),
-            ...(temperature !== undefined ? {options: {temperature}} : {})
+            ...(options ? {options} : {})
         });
     };
 
     async *streamChat ({messages, model, settings, signal}: StreamRequest): AsyncGenerator<StreamPart, void, unknown> {
         const ollama = await this.getOllama(signal);
-        const options = streamOptions(settings);
+        const options = modelOptions(settings);
         const stream = await ollama.chat({
             model,
             messages,
@@ -169,7 +170,7 @@ function fetchWithAbortSignal (signal: AbortSignal): typeof fetch {
  * `{options: ...}` spreads, which would overwrite each other key-for-key. This is also the only place our
  * `contextWindow` becomes Ollama's `num_ctx`.
  */
-function streamOptions (settings?: StreamChatOptions): Record<string, number> | undefined {
+function modelOptions (settings?: Pick<StreamChatOptions, "temperature" | "contextWindow">): Record<string, number> | undefined {
     const options: Record<string, number> = {};
 
     if (settings?.temperature !== undefined) {

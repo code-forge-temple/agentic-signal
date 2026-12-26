@@ -113,6 +113,8 @@ export type FetchAiParams = {
     maxToolRetries: number,
     think?: boolean,
     temperature?: number,
+    /** In tokens, for the input and the reply together. Left out, the server decides. */
+    contextWindow?: number,
     /** Cancels the whole exchange: the request in flight, and any tool call not yet started. */
     signal?: AbortSignal
 };
@@ -131,6 +133,8 @@ export type ChatRequest = {
     tools?: OfferedTool[],
     think?: boolean,
     temperature?: number,
+    /** In tokens, for the input and the reply together. Left out, the server decides. */
+    contextWindow?: number,
     /** Cancels this request, and nobody else's. */
     signal?: AbortSignal
 };

@@ -5,7 +5,7 @@
  ************************************************************************/
 
 /**
- * The only module in this feature that touches JSON. The global config store holds
+ * JSON records kept in the global config store. The store holds
  * `string | undefined`, so every read has to survive a missing key, the empty string
  * `setGlobalData(key, "")` leaves behind, and anything a user hand-edited into
  * localStorage.

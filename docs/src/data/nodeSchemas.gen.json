@@ -444,7 +444,7 @@
                     "text",
                     "images"
                 ],
-                "description": "What each page becomes: text (works with every model; a scanned page has none), images (a picture of the page, for models that read images), or automatic (the page's text, and its picture when it's a scan, images cover much of it, or something was filled in, drawn or stamped on it)"
+                "description": "What each page becomes: text (works with every model; a scanned page has none), images (a picture of the page, for models that read images), or automatic (the page's text, and its picture when it's a scan, images cover much of it, or something was filled in, signed, drawn or stamped on it)"
             }
         },
         "required": [

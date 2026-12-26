@@ -11,7 +11,12 @@ import type {PDFDocumentProxy, PDFPageProxy} from "pdfjs-dist";
 export type PageAnnotation = {
     id: string;
     subtype?: string;
+    /** Left, bottom, right, top. */
+    rect?: number[];
+    hasAppearance?: boolean;
     annotationFlags?: number;
+    /** "Tx", "Btn", "Ch" or "Sig". */
+    fieldType?: string;
     fieldName?: string;
     alternativeText?: string;
     fieldValue?: unknown;
@@ -24,6 +29,8 @@ export type PageAnnotation = {
     radioButton?: boolean;
     /** What this one of a group's radio buttons stands for; `fieldValue` is the whole group's. */
     buttonValue?: string | null;
+    /** Its scripts, by the event that runs them. */
+    actions?: Map<string, string[]> | null;
     textContent?: string[];
     contentsObj?: {str?: string};
     /** The layer it's on, if any. */
@@ -62,12 +69,27 @@ export function formValues (annotations: PageAnnotation[]): string {
 // Annotations that add nothing to what the page looks like.
 const NOT_ADDED = new Set(["Link", "Popup"]);
 
+// The script of a button that takes a photo. Others, such as Submit, have a look too, but add nothing.
+const TAKES_PHOTO = "buttonImportIcon";
+
+/** A signature or a photo in its field: pdf.js gives neither a value. An invisible signature has no size. */
+function hasSignatureOrPhoto ({fieldType, hasAppearance, actions, rect: [left, bottom, right, top] = [0, 0, 0, 0]}: PageAnnotation): boolean {
+    if (!hasAppearance || left >= right || bottom >= top) return false;
+
+    return fieldType === "Sig" || [...actions?.values() ?? []].flat().some(script => script.includes(TAKES_PHOTO));
+}
+
+function isAddedTo (field: PageAnnotation): boolean {
+    // A radio button's group without a value may still show one as chosen.
+    return formValues([field]) !== "" || Boolean(field.radioButton && !field.fieldValue) || hasSignatureOrPhoto(field);
+}
+
 /**
- * Whether something was added to the page: a field filled in, or text, a pen mark or a stamp put on it. What it belongs to
- * on the page can only be seen. A radio button's group without a value may still show one as chosen.
+ * Whether something was added to the page: a field filled in or signed, or text, a pen mark or a stamp put on it. What it
+ * belongs to on the page can only be seen.
  */
 export const hasAdditions = (annotations: PageAnnotation[]): boolean => annotations.some(annotation => (annotation.subtype === "Widget"
-    ? formValues([annotation]) !== "" || Boolean(annotation.radioButton && !annotation.fieldValue)
+    ? isAddedTo(annotation)
     : !NOT_ADDED.has(annotation.subtype ?? "")));
 
 /** What was typed onto the page with a viewer's text tool. It isn't part of the page's text either. */

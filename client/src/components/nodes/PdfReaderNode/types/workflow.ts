@@ -13,7 +13,7 @@ import {PDF_OUTPUTS} from "../../../../services/pdf/types";
 
 export const PdfReaderNodeDataSchema = z.object({
     // eslint-disable-next-line max-len
-    output: z.enum(PDF_OUTPUTS).describe("What each page becomes: text (works with every model; a scanned page has none), images (a picture of the page, for models that read images), or automatic (the page's text, and its picture when it's a scan, images cover much of it, or something was filled in, drawn or stamped on it)"),
+    output: z.enum(PDF_OUTPUTS).describe("What each page becomes: text (works with every model; a scanned page has none), images (a picture of the page, for models that read images), or automatic (the page's text, and its picture when it's a scan, images cover much of it, or something was filled in, signed, drawn or stamped on it)"),
 });
 
 export type PdfReaderNodeData = z.infer<typeof PdfReaderNodeDataSchema>;

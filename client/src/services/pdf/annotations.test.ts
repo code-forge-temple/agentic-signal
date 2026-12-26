@@ -59,6 +59,17 @@ describe('hasAdditions', () => {
         expect(hasAdditions([{...widget, fieldValue: ''}, {...widget, checkBox: true, fieldValue: 'Off', exportValue: 'Yes'}, {...radio, fieldValue: 'Off'}])).toBe(false);
         expect(hasAdditions([{id: '1', subtype: 'Link'}, {id: '2', subtype: 'Popup'}])).toBe(false);
     });
+
+    it('is true for a signature or a photo in its field, not for one that is empty or invisible, or for another button', () => {
+        const signature = {id: '1', subtype: 'Widget', fieldType: 'Sig', fieldValue: null, hasAppearance: true, rect: [72, 600, 272, 650]};
+        const button = (script: string) => ({...signature, fieldType: 'Btn', actions: new Map([['Action', [script]]])});
+
+        expect(hasAdditions([signature])).toBe(true);
+        expect(hasAdditions([{...signature, hasAppearance: false}])).toBe(false);
+        expect(hasAdditions([{...signature, rect: [0, 0, 0, 0]}])).toBe(false);
+        expect(hasAdditions([button('event.target.buttonImportIcon();')])).toBe(true);
+        expect(hasAdditions([button('this.print();'), {...signature, fieldType: 'Btn', actions: null}])).toBe(false);
+    });
 });
 
 describe('typedText', () => {

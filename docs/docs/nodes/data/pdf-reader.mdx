@@ -1,0 +1,68 @@
+---
+sidebar_position: 2
+title: PDF Reader Node
+description: The PDF Reader Node of Agentic Signal turns attached PDFs into text and page images an AI model can read, scans included, on your own computer.
+---
+
+# PDF Reader Node
+
+The **PDF Reader Node** reads the PDFs attached to a workflow and adds their pages to the text, so the AI node after it can answer from them. It reads them on your computer, without any other program.
+
+![PDF Reader Node](/img/nodes/pdf-reader-preview.webp)
+
+A model can't read a PDF by itself. Without this node, a PDF goes to the workflow's tools only, such as the [Form Interaction Tool](/docs/nodes/ai/tools/form-interaction), which uploads it.
+
+## Configuration
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+import { NodeSchemaTab } from '@site/src/components/NodeSchemaTab';
+
+<Tabs>
+    <TabItem value="output" label="Output" default>
+        **Output** says what each page becomes:
+
+        | Output | What the AI gets | Good for |
+        |--------|------------------|----------|
+        | **Automatic** (default) | The page's text. Also a picture, when the page is a scan, has large images, or something was filled in, typed, drawn or stamped on it. | PDFs you don't know in advance |
+        | **Text** | The page's text only. A scanned page has none, and the AI is told so. | Models that can't read images |
+        | **Images** | A picture of every page. | Pages where the layout matters, or with drawn charts, for models that read images |
+
+        ![PDF Reader Node Params](/img/nodes/pdf-reader-params.webp)
+    </TabItem>
+    <TabItem value="config-schema" label="Configuration Schema">
+        <NodeSchemaTab nodeType="pdf-reader" />
+    </TabItem>
+</Tabs>
+
+---
+
+## Input and Output
+
+- **Input:** the output of a [Data Source](/docs/nodes/input/data-source), [Workflow Input](/docs/nodes/input/workflow-input) or [Slack Input](/docs/nodes/input/slack-input) with PDFs attached. In a Data Source, leave a PDF on **Passed to tools only**, as it is by default: set to **Included in LLM context**, only its name goes into the text, and the node says so in its logs. After a Slack Input, first put a [JSON Reformatter](/docs/nodes/data/json-reformatter) with the expression `message`: it passes on the message's text, which the pages are added to.
+- **Output:** the same text, with the PDFs' pages after it. They come in the order the PDFs are attached. A PDF's text comes as one attached text file under the PDF's name, with its pages numbered, a table's columns separated by `|`, what was filled in a form, and what was typed onto the page. Its pictures follow, as attached images named by their page, such as `report.pdf page 2.jpg`.
+
+The PDFs also stay in the tools payload, so a tool connected to the AI node after it can still use the files themselves. Input without a PDF passes through unchanged.
+
+## Example Usage
+
+The built-in [`/medical-analysis`](/docs/commands#medical-analysis) command reads lab reports and scans attached as PDFs this way: its workflow, on the AI Buddy layer, has a PDF Reader right after the Workflow Input.
+
+For your own: connect a Data Source with a PDF to a PDF Reader, and the PDF Reader to an [AI Data Processing Node](/docs/nodes/ai/llm-process).
+
+## Best Practices
+
+- **Pick a model that reads images** (such as gemma3 or qwen3.5) when the PDFs may be scans. A model that can't read images fails when it's sent one: use **Text** with it.
+- **Mind the length:** every page goes to the model, and a long PDF can be more than its context window holds. Save the pages you need as a PDF of their own.
+
+## Troubleshooting
+
+- **"... is protected with a password":** open the PDF, save or print it as a PDF without the password, and attach that copy.
+- **"... came as its name only":** the PDF is set to **Included in LLM context** where it's attached. Set it to **Passed to tools only**.
+- **The AI knows of text that isn't on the page:** some PDFs have layers, and the text of a hidden one is read too. Use **Images**, which show the page as you see it.
+- **Text is missing from a page:** some PDFs hold text as drawn shapes, as print shops ask for. Use **Images**.
+- **A very long, narrow page can't be read:** a phone screenshot saved as a PDF, say, becomes too small a picture. Attach the screenshot itself, or cut it into several.
+- **The AI only sees "Please wait...":** that's a form in Adobe's own format (XFA). Open it in Adobe Reader, print it to a PDF, and attach that.
+- **Filled-in values are missing with Images:** some programs save a form's values without their look. Use **Automatic**, which reads the values too.
+- **The AI mixes up a table's values:** some PDFs hold a table column by column, or its text in a jumbled order. Use **Images**.
+- **"This page couldn't be read: it's damaged":** open the PDF in another program and save it again. The other pages are read.

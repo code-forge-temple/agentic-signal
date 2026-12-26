@@ -6,6 +6,7 @@
 
 import {TRIPLE_BACKTICK} from "@shared/constants";
 import {arrayBufferToBase64,
+    attachedImageCount,
     decodeText,
     base64ToBytes,
     FileKind,
@@ -51,6 +52,12 @@ const STORED_IMAGE = /^!\[.*?\]\(data:image\/[^)]*\)$/;
 // How a binary file's `content` is saved: a placeholder naming it.
 const BINARY_PLACEHOLDER_START = "[Binary attachment: ";
 const binaryPlaceholder = (name: string) => `${BINARY_PLACEHOLDER_START}${name}]`;
+
+/** The files a message only names: set to go into its text, though they're neither text nor images. Their bytes are left out. */
+export const namedOnlyFiles = (markdown: string): string[] =>
+    markdown.split("\n")
+        .filter(line => line.startsWith(BINARY_PLACEHOLDER_START) && line.endsWith("]"))
+        .map(line => line.slice(BINARY_PLACEHOLDER_START.length, -1));
 
 /**
  * A kept file's kind, from how it was kept: a Markdown image is an image, a code block is text, whatever the name.
@@ -152,12 +159,12 @@ function jsonEnvelope (value: string | undefined, upstream?: NodeEnvelope): Node
 }
 
 /**
- * The attached files: images and text files added to the text (images numbered), tools-only files as attachments.
- * Throws when a tools-only file was saved without its data.
+ * The attached files: images and text files added to the text (images numbered from `firstImage`), tools-only files as
+ * attachments. Throws when a tools-only file was saved without its data.
  */
-function markdownFiles (files: FileData[]): {text: string; tools: AttachedFile[]} {
+function markdownFiles (files: FileData[], firstImage: number): {text: string; tools: AttachedFile[]} {
     let text = "";
-    let imageCounter = 1;
+    let imageCounter = firstImage;
     const tools: AttachedFile[] = [];
     const filesWithoutData: string[] = [];
 
@@ -188,7 +195,8 @@ function markdownFiles (files: FileData[]): {text: string; tools: AttachedFile[]
 
 function markdownEnvelope (value: MarkdownAndFilesDataSource["value"] | undefined, upstream?: NodeEnvelope): NodeEnvelope {
     const up = upstream?.payload;
-    const files = markdownFiles(value?.files || []);
+    // Numbered on from the images of the text it's joined to, so no two have the same number.
+    const files = markdownFiles(value?.files || [], typeof up === "string" ? attachedImageCount(up) + 1 : 1);
     const own = (value?.text || "") + files.text;
 
     // Both naturally textual — join into one document rather than keeping separate

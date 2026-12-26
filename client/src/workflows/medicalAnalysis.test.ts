@@ -167,6 +167,18 @@ describe('/medical-analysis check', () => {
     const check = async (scans: unknown[], reports: unknown[], kinds = BOTH) =>
         jsonata(CHECK).evaluate([[await renamed(withFiles(['xray.png', 'labs.png'])), {files: kinds}], {scans}, {reports}]) as Promise<Checked>;
 
+    it.each([
+        ['90', '< 100 optimal; 100 - 129 near optimal'],
+        ['180', 'Desirable < 200, Borderline 200 - 239, High >= 240'],
+        ['13.0', 'M: 13.5 - 17.5 F: 12.0 - 15.5'],
+        ['5.2', 'Normal: < 5.7; Prediabetes: 5.7 - 6.4'],
+        ['5', 'up to 10 (child: up to 4)'],
+    ])('checks %s against none of several ranges: %s', async (result, range) => {
+        const {labReports: [report]} = await check([], [{file: 'image-2.png', tests: [{test: 'X', result, unit: '', range}]}]);
+
+        expect(report).toMatchObject({outOfRange: [], withinRange: [], notChecked: [{why: 'the report gives more than one range'}]});
+    });
+
     it('drops what a reader returns when the classifier gave no file its kind: it made that up', async () => {
         const madeUp = {file: 'image-1.png', tests: [{test: 'Hb', result: '9', unit: 'g/dL', range: '12.0 – 15.5'}]};
         const result = await check([{file: 'image-1.png', reading: 'A hand.'}], [madeUp], [{file: 'image-1.png', kind: 'scan'}]);
@@ -272,6 +284,7 @@ describe('/medical-analysis report', () => {
     const HB: Test = {test: 'Hb', result: '10.9', unit: 'g/dL', range: '12.0 – 15.5'};
     const TSH: Test = {test: 'TSH', result: '2.1', unit: 'mIU/L', range: '0.4 – 4.0'};
     const NOTHING: Written = {scans: [], tests: []};
+    const notRecognized = (files: string) => `*Attached files not recognized as a scan or lab report, so not read: ${files}.*`;
 
     // The report from the attached files on: what the readers read is checked, then joined with what the last model wrote.
     const report = async (attached: string, kinds: Kind[], {scans = [], reports = []}: Read, written: unknown) => {
@@ -407,11 +420,32 @@ describe('/medical-analysis report', () => {
         const attached = withFiles(['chest.png', 'labs.png', 'cat.png']);
 
         expect(await report(attached, kinds, {scans: [{file: 'image-1.png', reading: 'Clear.'}]}, {...NOTHING, scans: [{file: 'image-1.png', impression: 'Normal.'}]})).toBe([
-            '### chest.png', '**Findings:** Clear.', '**Impression:** Normal.', labs, '*A doctor should review these results.*',
+            '### chest.png', '**Findings:** Clear.', '**Impression:** Normal.', labs, notRecognized('cat.png'), '*A doctor should review these results.*',
         ].join('\n\n'));
         expect(await report(attached, kinds, {scans: [{file: 'image-1.png', reading: ' '}], reports: [{file: 'image-2.png', tests: []}]}, NOTHING)).toBe([
-            '### chest.png', 'This looks like a medical scan, but it couldn\'t be read.', labs,
+            '### chest.png', 'This looks like a medical scan, but it couldn\'t be read.', labs, notRecognized('cat.png'),
         ].join('\n\n'));
+    });
+
+    it('names every file the classifier left out or called something else, so none goes missing unnoticed', async () => {
+        const attached = withFiles(['blood.pdf page 1.jpg', 'lipids.pdf page 1.jpg', 'cat.png']);
+        const read = {reports: [{file: 'image-1.jpg', tests: [HB]}]};
+
+        expect(await report(attached, [{file: 'image-1.jpg', kind: 'lab report'}, {file: 'image-3.png', kind: 'other'}], read, NOTHING))
+            .toContain(notRecognized('lipids.pdf page 1.jpg, cat.png'));
+        expect(await report(withFiles(['a.png', 'b.png']), BOTH, {scans: [{file: 'image-1.png', reading: 'Clear.'}], reports: [{file: 'image-2.png', tests: [HB]}]}, NOTHING))
+            .not.toContain('not recognized');
+    });
+
+    it('says only how many files were left out when a model named a file in its own words, as it may be any of them', async () => {
+        const attached = withFiles(['a.png', 'b.png', 'c.png']);
+        const scans = [{file: 'image-1.png', reading: 'Clear.'}];
+
+        expect(await report(attached, [{file: 'image-1.png', kind: 'scan'}, {file: 'Knee X-ray', kind: 'scan'}], {scans}, NOTHING)).toContain(notRecognized('1'));
+        expect(await report(withFiles(['a.png', 'b.png']), [{file: 'image-1.png', kind: 'scan'}, {file: 'Knee X-ray', kind: 'scan'}], {scans}, NOTHING))
+            .not.toContain('not recognized');
+        expect(await report(attached, [{file: 'image-1.png', kind: 'scan'}], {scans: [{file: 'Chest X-ray', reading: 'Clear.'}]}, NOTHING))
+            .toContain(notRecognized('b.png, c.png'));
     });
 
     it('says only how many files are unread when a reader names one in its own way, as it may be any of them', async () => {
@@ -485,8 +519,12 @@ describe('/medical-analysis Aggregators', () => {
     // An Aggregator's output follows the order of its edges in the file, and the expressions read it by position.
     const inputsOf = (id: string) => medicalAnalysis.edges.filter(edge => edge.target === id).map(edge => edge.source);
 
+    it('and every other step get the files with the pages of the PDFs among them', () => {
+        expect(medicalAnalysis.edges.filter(edge => edge.source === 'medical-file').map(edge => edge.target)).toEqual(['pdf-pages']);
+    });
+
     it('get their inputs in the order the expressions read them', () => {
-        expect(inputsOf('with-kinds')).toEqual(['rename', 'classifier', 'medical-file']);
+        expect(inputsOf('with-kinds')).toEqual(['rename', 'classifier', 'pdf-pages']);
         expect(inputsOf('together')).toEqual(['with-kinds', 'scan', 'lab']);
         expect(inputsOf('with-answer')).toEqual(['together', 'check', 'explain']);
     });

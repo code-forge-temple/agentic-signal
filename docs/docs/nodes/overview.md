@@ -35,6 +35,7 @@ Legend:
 - [HTTP Data](/docs/nodes/input/http-data)
 - [Job Search](/docs/nodes/input/job-search)
 - [JSON Reformatter](/docs/nodes/data/json-reformatter)
+- [PDF Reader](/docs/nodes/data/pdf-reader)
 - [Stock Analysis](/docs/nodes/data/stock-analysis)
 - [Async Data Aggregator](/docs/nodes/data/async-data-aggregator)
 - [Delayed Snapshot](/docs/nodes/data/delayed-snapshot)

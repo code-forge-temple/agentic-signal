@@ -66,6 +66,7 @@
 - [HTTP Data](https://agentic-signal.com/docs/nodes/input/http-data)
 - [Job Search](https://agentic-signal.com/docs/nodes/input/job-search)
 - [JSON Reformatter](https://agentic-signal.com/docs/nodes/data/json-reformatter)
+- [PDF Reader](https://agentic-signal.com/docs/nodes/data/pdf-reader)
 - [Stock Analysis](https://agentic-signal.com/docs/nodes/data/stock-analysis)
 - [Async Data Aggregator](https://agentic-signal.com/docs/nodes/data/async-data-aggregator)
 - [Delayed Snapshot](https://agentic-signal.com/docs/nodes/data/delayed-snapshot)

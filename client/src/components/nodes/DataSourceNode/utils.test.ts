@@ -214,6 +214,13 @@ describe('buildDataSourceEnvelope', () => {
         expect(buildDataSourceEnvelope(markdown('text'), {payload: {a: 1}})).toEqual({payload: [{a: 1}, 'text']});
     });
 
+    it('numbers its images on from those of the upstream text it joins', () => {
+        const [first, second] = ['a.png', 'b.png'].map(name => fileDataFromBytes({name, base64: 'AAAA'}));
+        const {payload} = buildDataSourceEnvelope(markdown('', [second]), buildDataSourceEnvelope(markdown('look', [first])));
+
+        expect(String(payload).match(/### Image .*/g)).toEqual(['### Image 1 (file name "a.png") attached', '### Image 2 (file name "b.png") attached']);
+    });
+
     it('refuses a tools-only file saved without its data', () => {
         expect(() => buildDataSourceEnvelope(markdown('', [{name: 'cv.pdf', content: '[Binary attachment: cv.pdf]'}])))
             .toThrow('No file data saved for "cv.pdf" — remove the file and attach it again.');

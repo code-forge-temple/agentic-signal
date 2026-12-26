@@ -92,6 +92,7 @@ const sidebars: SidebarsConfig = {
                     label: 'Data Processing Nodes',
                     items: [
                         'nodes/data/json-reformatter',
+                        'nodes/data/pdf-reader',
                         'nodes/data/data-validation',
                         'nodes/data/stock-analysis',
                         'nodes/data/async-data-aggregator',

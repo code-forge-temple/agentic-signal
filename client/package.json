@@ -38,6 +38,7 @@
         "katex": "~0.16.47",
         "notistack": "^3.0.2",
         "ollama": "^0.5.16",
+        "pdfjs-dist": "6.5.438",
         "react": "^19.2.3",
         "react-ace": "^14.0.1",
         "react-chartjs-2": "^5.3.0",

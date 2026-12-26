@@ -106,6 +106,10 @@ function attachmentSections (markdown: string): AttachmentSection[] {
 export const extractFileBlocksFromMarkdown = (markdown: string): Array<{name: string; content: string}> =>
     attachmentSections(markdown).flatMap(({fileName, content}) => (fileName === undefined ? [] : [{name: fileName, content}]));
 
+/** How many images a message has attached. */
+export const attachedImageCount = (markdown: string): number =>
+    attachmentSections(markdown).filter(({fileName}) => fileName === undefined).length;
+
 /** The text before a message's first attachment (all of it when there's none): the RAG node's query. */
 export const extractQueryFromMarkdown = (markdown: string): string => markdown.slice(0, attachmentSections(markdown)[0]?.start).trim();
 

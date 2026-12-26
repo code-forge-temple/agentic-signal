@@ -5,6 +5,7 @@ import path from 'path'
 import {BACKEND_PORT} from '../shared/constants';
 import {readFileSync} from 'fs';
 import {preprocessor} from "../plugins/preprocessor";
+import {pdfjsData} from "../plugins/pdfjsData";
 
 
 const pkg = JSON.parse(readFileSync(path.resolve(__dirname, '../package.json'), 'utf-8')) as { version: string };
@@ -50,6 +51,7 @@ export default defineConfig({
                 LOGS: getBuildFlag("LOGS"),
             },
         }),
+        pdfjsData(),
         react(),
         svgr({
             svgrOptions: {

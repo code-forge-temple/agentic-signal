@@ -2,7 +2,10 @@
 description: Every built-in command of Agentic Signal's AI Buddy, from /weather to /medical-analysis - what each one does, an example to copy, where its data comes from and what it needs.
 ---
 
+import useBaseUrl from '@docusaurus/useBaseUrl';
 import {VideoLink} from '@site/src/components/VideoLink';
+import {WorkflowJsonTab} from '@site/src/components/WorkflowJsonTab';
+import medicalAnalysisAdvancedJson from '@site/static/workflows/medical-analysis-advanced.json';
 
 # Commands
 
@@ -302,5 +305,28 @@ If your computer can run it, the bigger `medgemma2:26b` should give better resul
 The small `medgemma2:e4b` (a 6.6 GB download) isn't a better `medgemma1.5:4b`: in [Google's tests](https://developers.google.com/health-ai-developer-foundations/medgemma/model-card) it answers medical questions better, but reads chest X-rays, skin images and tissue slides worse. If you want to try it, pick it only in the last of the four nodes, the one that explains, and keep `medgemma1.5:4b` in the others.
 
 With the bigger model you can also make the workflow much simpler, with a single MedGemma node: Workflow Input → AI Data Processing → Workflow Output. Give that node a prompt that asks it to read the files and answer the question.
+
+</details>
+
+### `/medical-analysis-advanced`
+
+Reads the same files as `/medical-analysis`, and is the better choice for photos or scans of printed lab reports. A second small model, LightOnOCR, reads the text in them, and MedGemma does the rest. Each picture goes to a [subagent](./nodes/ai/llm-process?activeTab=orchestration) of its own, so no model sees several at once. It takes longer: expect several minutes for a few pages. For education only, not medical advice.
+
+```
+/medical-analysis-advanced does @attached-files show any issues?
+```
+
+- **Needs:** `medgemma1.5:4b` and `maternion/LightOnOCR-3:0.8b` pulled in **Settings → Ollama**, and `Agentic Signal` 3.11.0 or newer
+
+This one doesn't come with the app. To add it:
+1. Download the JSON below into your [workflows folder](./getting-started/configuration#workflows).
+2. Restart the app. The command is then in the `/` list.
+
+<details>
+<summary>The JSON of /medical-analysis-advanced, to copy or download</summary>
+
+<WorkflowJsonTab downloadUrl={useBaseUrl('/workflows/medical-analysis-advanced.json')}>
+{JSON.stringify(medicalAnalysisAdvancedJson, null, 4)}
+</WorkflowJsonTab>
 
 </details>

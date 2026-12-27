@@ -42,10 +42,11 @@ export function LlmProcessNode ({data, id}: NodeProps<AppNode>) {
     const [isRunning, setIsRunning] = useState(false);
     const currentRetryRef = useRef(0);
     const {getNodes, getEdges} = useReactFlow();
-    const {title, model, prompt, message, format, conversationHistory, input, feedback, onResultUpdate, onConfigChange, onFeedbackSend} = data;
-    const {maxFeedbackLoops} = runSettings(data);
+    const {title, prompt, message, format, conversationHistory, input, feedback, onResultUpdate, onConfigChange, onFeedbackSend} = data;
+    const {agent, subagent, maxFeedbackLoops} = runSettings(data);
     const change = (changes: Partial<LlmProcessNodeData & Pick<GenericNodeData, "feedback">>) => onConfigChange(id, changes);
-    const modelMissing = useModelMissing(model);
+    const agentModelMissing = useModelMissing(agent?.model);
+    const subagentModelMissing = useModelMissing(subagent?.model);
 
     const {processAIRequest, fetchModels, models, isFetchingModels, error, clearError} = useAIProcessor({
         // toolsPayload is deliberately never forwarded: it ends here. A workflow that wants an attachment to reach a
@@ -63,8 +64,14 @@ export function LlmProcessNode ({data, id}: NodeProps<AppNode>) {
         const toolNodes = connectedToolNodes(id, nodes, edges);
         const ragHandler = connectedRagHandler(id, nodes, edges);
         // One session per run, so two runs at once (the same workflow in two tabs, say) get separate browser sessions
-        // on the server instead of colliding on the same form URL.
-        const sessionId: SessionId = uuidv4();
+        // on the server instead of colliding on the same form URL. Each element of a list gets one too, or it would start
+        // on the page the one before it left.
+        const toolSession = () => {
+            const sessionId: SessionId = uuidv4();
+
+            return {tools: requestTools(toolNodes, input?.toolsPayload, sessionId), cleanup: () => cleanupTools(toolNodes, sessionId)};
+        };
+        const session = toolSession();
 
         return runTask(async () => {
             try {
@@ -72,16 +79,16 @@ export function LlmProcessNode ({data, id}: NodeProps<AppNode>) {
                     payload: input?.payload,
                     prompt,
                     message,
-                    model,
                     format,
-                    tools: requestTools(toolNodes, input?.toolsPayload, sessionId),
+                    tools: session.tools,
+                    elementTools: toolSession,
                     feedback: conversation.feedback,
                     ragHandler,
                     ...requestSettings(data),
                     conversationHistory: {value: conversation.history, onChange: conversation.onHistory},
                 });
             } finally {
-                await cleanupTools(toolNodes, sessionId);
+                await session.cleanup();
             }
         }, setIsRunning);
     };
@@ -134,7 +141,7 @@ export function LlmProcessNode ({data, id}: NodeProps<AppNode>) {
 
     useTimerTrigger(input?.timerTrigger, handleRun);
 
-    const hasMissingConfig = !model || modelMissing;
+    const hasMissingConfig = [agent, subagent].some(settings => settings?.model === "") || agentModelMissing || subagentModelMissing;
 
     return (
         <>
@@ -157,7 +164,6 @@ export function LlmProcessNode ({data, id}: NodeProps<AppNode>) {
                 change={change}
                 models={models}
                 isFetchingModels={isFetchingModels}
-                modelMissing={modelMissing}
                 currentLoop={currentRetryRef.current}
             />
         </>

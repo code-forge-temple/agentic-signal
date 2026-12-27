@@ -10,7 +10,7 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 
 # Form Filling (Multi-Form Orchestration) Workflow
 
-This workflow fills out and submits **multiple** job application forms — a single-page form and a multi-page form — from one applicant profile, using [AI Orchestration Mode](/docs/nodes/ai/llm-process?activeTab=orchestration) to decompose the input into one independent agent task per form.
+This workflow fills out and submits **multiple** job application forms — a single-page form and a multi-page form — from one applicant profile, using [subagents (AI orchestration)](/docs/nodes/ai/llm-process?activeTab=orchestration) to decompose the input into one independent agent task per form.
 
 > **Note:**  
 > Form filling requires reliable, sustained tool use — discovering a form's fields, filling them, and submitting — independently for each orchestrated agent task. Smaller local models (under 31B parameters) have been observed failing at this: some report success without ever actually completing the form, others never issue a real tool call at all.  
@@ -31,7 +31,7 @@ This workflow fills out and submits **multiple** job application forms — a sin
         - [**Data Source**](/docs/nodes/input/data-source)  
             - Type: Markdown & Files — the applicant's profile as markdown text, an attached CV PDF forwarded directly to the tool (bypasses the LLM), and a list of Form URLs to apply to
         - [**AI Data Processing**](/docs/nodes/ai/llm-process)  
-            - Orchestration Mode: enabled — the planning step creates one task per distinct Form URL found in the input, never combining or splitting them
+            - Subagents: on, with the agent's model — the planning step creates one task per distinct Form URL found in the input, never combining or splitting them
             - Prompt: Shared instructions each agent task follows — discover the current page's fields/buttons, fill required fields, submit using the reported button, and repeat page-by-page for multi-step forms
             - Tools:
                 - [Form Interaction Tool](/docs/nodes/ai/tools/form-interaction) — `Require Tool Use` enabled

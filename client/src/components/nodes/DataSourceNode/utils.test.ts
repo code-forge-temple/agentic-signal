@@ -231,6 +231,12 @@ describe('buildDataSourceEnvelope', () => {
             payload: '\n\n### File name "README"\n```\n# Hello\n```\n\n',
         });
     });
+
+    it('puts plain text an earlier version kept in a code block, so its blank lines don\'t end the file', () => {
+        const {payload} = buildDataSourceEnvelope(markdown('Read it', [{name: 'old.txt', content: 'first\n\nsecond'}]));
+
+        expect(extractFileBlocksFromMarkdown(String(payload))).toEqual([{name: 'old.txt', content: '```\nfirst\n\nsecond\n```'}]);
+    });
 });
 
 describe('a Data Source message, as the RAG node and its LLM read it', () => {

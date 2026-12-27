@@ -4,6 +4,7 @@
  *    See the LICENSE file in the project root for license details.     *
  ************************************************************************/
 
+import {resolveName} from "./nameResolution";
 import {AgentTask, OrchestrationParams} from "./types";
 
 /** Returns a human-readable list of available tools for injection into the planning prompt. */
@@ -17,41 +18,15 @@ export function buildToolsDescription (tools: OrchestrationParams["tools"]): str
     return `\n\nAvailable tools (use exact names when assigning to tasks):\n${list}`;
 }
 
-/** Strips all non-alphanumeric characters and lowercases — used for tier-3 fuzzy matching. */
-function normalizeName (name: string): string {
-    return name.replace(/[^a-z0-9]/gi, "").toLowerCase();
-}
-
-/**
- * Resolves a single planner-supplied tool name against the registered tools list.
- * Three tiers in order of confidence:
- *   1. Exact match
- *   2. Case-insensitive match
- *   3. Normalized match (strips non-alphanumeric, lowercases both sides)
- * Returns the matched tool entry and the tier label, or null if unresolvable.
- */
+/** The tool a planner's name stands for (resolveName), and how it was matched. */
 function resolveToolName (
     name: string,
     allTools: NonNullable<OrchestrationParams["tools"]>
 ): { tool: NonNullable<OrchestrationParams["tools"]>[number]; tier: string } | null {
-    // Tier 1 — exact
-    const exact = allTools.find(t => t.schema.name === name);
+    const match = resolveName(name, allTools.map(t => t.schema.name));
+    const tool = allTools.find(t => t.schema.name === match?.name);
 
-    if (exact) return {tool: exact, tier: "exact"};
-
-    // Tier 2 — case-insensitive
-    const lower = name.toLowerCase();
-    const caseInsensitive = allTools.find(t => t.schema.name.toLowerCase() === lower);
-
-    if (caseInsensitive) return {tool: caseInsensitive, tier: "case-insensitive"};
-
-    // Tier 3 — normalized (strip punctuation/separators, lowercase)
-    const norm = normalizeName(name);
-    const normalized = allTools.find(t => normalizeName(t.schema.name) === norm);
-
-    if (normalized) return {tool: normalized, tier: "normalized"};
-
-    return null;
+    return match && tool ? {tool, tier: match.tier} : null;
 }
 
 /**

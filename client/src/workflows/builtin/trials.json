@@ -20,14 +20,19 @@
                 "y": 0
             },
             "data": {
-                "model": "",
+                "agents": [
+                    {
+                        "model": "",
+                        "think": false
+                    },
+                    null
+                ],
                 "prompt": "The input asks for clinical trials. Reply with:\n- condition: the disease or condition, in English, as ClinicalTrials.gov names it (for example Alzheimer Disease, asthma, type 2 diabetes);\n- treatment: a drug, therapy or other treatment the input names, otherwise an empty string;\n- location: a country or city the input names, in English, otherwise an empty string;\n- recruitingOnly: true if the input asks for trials that are recruiting or open to join now, otherwise false;\n- phase: 1, 2, 3 or 4 if the input asks for trials in that phase, otherwise 0.",
                 "format": {
                     "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"condition\": {\n            \"type\": \"string\"\n        },\n        \"treatment\": {\n            \"type\": \"string\"\n        },\n        \"location\": {\n            \"type\": \"string\"\n        },\n        \"recruitingOnly\": {\n            \"type\": \"boolean\"\n        },\n        \"phase\": {\n            \"type\": \"integer\"\n        }\n    },\n    \"required\": [\n        \"condition\",\n        \"treatment\",\n        \"location\",\n        \"recruitingOnly\",\n        \"phase\"\n    ],\n    \"additionalProperties\": false\n}"
                 },
                 "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "think": false
+                "maxToolRetries": 3
             }
         },
         {

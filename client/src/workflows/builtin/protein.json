@@ -20,14 +20,19 @@
                 "y": 110
             },
             "data": {
-                "model": "",
+                "agents": [
+                    {
+                        "model": "",
+                        "think": false
+                    },
+                    null
+                ],
                 "prompt": "The input asks about a gene or protein. Reply with:\n- gene: its official gene symbol in the species asked about, if you know it (p53 is TP53; insulin is INS in human, Ins2 in mouse; haemoglobin beta is HBB in human, Hbb-b1 in mouse), otherwise the name exactly as written, even one you don't recognise or that looks made up, as the search tells whether it exists; NONE only if the input holds no name at all;\n- organism: the scientific name of the species the input names (Mus musculus for mouse, Danio rerio for zebrafish, Escherichia coli), otherwise an empty string.",
                 "format": {
                     "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"gene\": {\n            \"type\": \"string\"\n        },\n        \"organism\": {\n            \"type\": \"string\"\n        }\n    },\n    \"required\": [\n        \"gene\",\n        \"organism\"\n    ],\n    \"additionalProperties\": false\n}"
                 },
                 "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "think": false
+                "maxToolRetries": 3
             }
         },
         {

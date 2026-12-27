@@ -23,6 +23,7 @@ type ContextWindowSettingProps = {
     onChange: (change: {enabled: boolean} | {value: number}) => void;
     /** The slider can't be moved, though the setting may be on. */
     readOnly?: boolean;
+    disabled?: boolean;
     labelSx?: SxProps;
     /** What's said below the slider. */
     children: ReactNode;
@@ -31,7 +32,7 @@ type ContextWindowSettingProps = {
 const CAPTION_SX = {ml: 1.5, mb: 2, color: "rgba(255, 255, 255, 0.6)"};
 
 /** The context window's switch and slider, in the AI Buddy's model settings and in the AI node's. */
-export function ContextWindowSetting ({model, enabled, value, modelMax, onChange, readOnly = false, labelSx, children}: ContextWindowSettingProps) {
+export function ContextWindowSetting ({model, enabled, value, modelMax, onChange, readOnly = false, disabled = false, labelSx, children}: ContextWindowSettingProps) {
     // Kept as the slider moves down: a maximum that followed the value would change the scale under the pointer.
     const [highest, setHighest] = useState(value);
 
@@ -58,6 +59,7 @@ export function ContextWindowSetting ({model, enabled, value, modelMax, onChange
         <>
             <Box sx={{display: "flex", alignItems: "center", gap: 2, mb: 0.5, ml: 1.5}}>
                 <FormControlLabel
+                    disabled={disabled}
                     control={<Switch size="small" checked={enabled} onChange={event => onChange({enabled: event.target.checked})} />}
                     label={<Typography variant="body2">Context Window</Typography>}
                     sx={labelSx}
@@ -65,7 +67,7 @@ export function ContextWindowSetting ({model, enabled, value, modelMax, onChange
                 <Slider
                     size="small"
                     aria-label="Context window in tokens"
-                    disabled={!enabled || readOnly}
+                    disabled={!enabled || readOnly || disabled}
                     min={CONTEXT_WINDOW_MIN}
                     max={max}
                     step={CONTEXT_WINDOW_STEP}

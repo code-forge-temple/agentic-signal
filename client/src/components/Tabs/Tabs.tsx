@@ -8,6 +8,8 @@ import TabContext from '@mui/lab/TabContext';
 import TabList from '@mui/lab/TabList';
 import Tab from '@mui/material/Tab';
 import Box from '@mui/material/Box';
+import Switch from '@mui/material/Switch';
+import Tooltip from '@mui/material/Tooltip';
 import {useState, useEffect} from 'react';
 import './Tabs.scss';
 
@@ -19,6 +21,28 @@ type BasicTabsProps = {
     tabs: { title: string; label?: React.ReactNode; content: React.ReactNode }[];
     /** Keeps every tab's content mounted, hiding the others, so switching away loses nothing typed. */
     keepMounted?: boolean;
+}
+
+type SwitchTabLabelProps = {title: string; tooltip: string; checked: boolean; onChange: (checked: boolean) => void};
+
+/** A tab's `label` with a switch before its title, which turns on what the tab sets up. Clicking the switch doesn't open the tab. */
+export function SwitchTabLabel ({title, tooltip, checked, onChange}: SwitchTabLabelProps) {
+    return (
+        <Box sx={{display: 'flex', alignItems: 'center', gap: 0.5}}>
+            <Tooltip title={tooltip}>
+                <span style={{display: 'inline-flex'}}>
+                    <Switch
+                        size="small"
+                        checked={checked}
+                        onChange={event => onChange(event.target.checked)}
+                        onClick={event => event.stopPropagation()}
+                        slotProps={{input: {'aria-label': `Turn on ${title}`}}}
+                    />
+                </span>
+            </Tooltip>
+            <span>{title}</span>
+        </Box>
+    );
 }
 
 export function BasicTabs ({tabs, keepMounted = false}: BasicTabsProps) {

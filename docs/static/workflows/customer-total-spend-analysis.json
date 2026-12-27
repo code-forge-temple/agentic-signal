@@ -37,7 +37,12 @@
             },
             "data": {
                 "title": "AI Data Processing",
-                "model": "",
+                "agents": [
+                    {
+                        "model": ""
+                    },
+                    null
+                ],
                 "prompt": "Convert the CSV input to an array of objects using the csvToArray tool.\nRespond ONLY with the resulting array and an echo of the received message (but you MUST remove from the echo any file contents) and NOTHING else.",
                 "message": {},
                 "format": {
@@ -63,7 +68,12 @@
             },
             "data": {
                 "title": "AI Data Processing",
-                "model": "",
+                "agents": [
+                    {
+                        "model": ""
+                    },
+                    null
+                ],
                 "prompt": "Extract the max from the input array of objects using the max tool.\nYou will need to figure out the key to be passed to the max tool based on the input received.\nRespond ONLY with the resulting array and NOTHING else.",
                 "message": {
                     "preffix": ""

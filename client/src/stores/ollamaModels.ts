@@ -34,6 +34,7 @@ let listedHost: string | null = null;
 
 const VISION = 'vision';
 const EMBEDDING = 'embedding';
+const THINKING = 'thinking';
 
 /** What a model field is for: writing text (the AI Buddy chat, LLM Process) or turning text into vectors (RAG). */
 export type ModelUse = 'text' | 'embedding';
@@ -49,6 +50,17 @@ const fitsUse = ({capabilities}: ModelInfo, use: ModelUse): boolean =>
 /** The models' names: those that fit `use`, or all of them without one (Settings). */
 export const modelNames = (models: ModelInfo[], use?: ModelUse): string[] =>
     models.filter(model => !use || fitsUse(model, use)).map(model => model.name);
+
+/** Whether the listed model can think. Unsure is yes: a model that isn't listed, or whose capabilities Ollama doesn't say. */
+function mayThink ({modelDetails}: OllamaModelsState, model: string): boolean {
+    const capabilities = modelDetails.find(details => details.name === model)?.capabilities;
+
+    return !capabilities?.length || capabilities.includes(THINKING);
+}
+
+export const canThink = (model: string): boolean => mayThink(useOllamaModels.getState(), model);
+
+export const useCanThink = (model: string): boolean => useOllamaModels(state => mayThink(state, model));
 
 /** A capability Ollama's list names, and how to ask Ollama's details of a model about it (null: no answer). */
 type Capability = {

@@ -63,7 +63,12 @@
             },
             "data": {
                 "title": "AI Data Processing",
-                "model": "",
+                "agents": [
+                    {
+                        "model": ""
+                    },
+                    null
+                ],
                 "prompt": "You MUST use all available tools to provide an answer.\nTools available: \"duckDuckGoSearch\"",
                 "message": {},
                 "format": {},

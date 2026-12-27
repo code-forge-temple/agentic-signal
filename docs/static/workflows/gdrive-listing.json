@@ -109,7 +109,12 @@
             "data": {
                 "title": "AI Data Processing",
                 "prompt": "Use the dateTimeNow tool to get the current date and time. \nThen, rewrite the user's request to include the current date and time context. \nOutput ONLY the rewritten request as plain text, nothing else.",
-                "model": "",
+                "agents": [
+                    {
+                        "model": ""
+                    },
+                    null
+                ],
                 "maxFeedbackLoops": 0,
                 "maxToolRetries": 3
             },
@@ -129,7 +134,12 @@
             },
             "data": {
                 "title": "AI Data Processing",
-                "model": "",
+                "agents": [
+                    {
+                        "model": ""
+                    },
+                    null
+                ],
                 "prompt": "You need to use gdriveFetchFiles tool to fetch files from Google Drive and output the tool result formatted in Markdown.\nDo NOT include any explanations, preambles, or descriptions about what you did.\nThe output needs to contain the file name, modified time, and other relevant details.\nFormat the output in markdown code.",
                 "message": {},
                 "format": {},

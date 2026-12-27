@@ -30,15 +30,17 @@
             "type": "llm-process",
             "position": {"x": 750, "y": 100},
             "data": {
-                "model": "medgemma1.5:4b",
+                "agents": [
+                    {"model": "medgemma1.5:4b", "think": false},
+                    null
+                ],
                 "prompt": "You are an expert medical classifier.\nFor each file in the input (each has a heading with its file name), say what it is:\n- \"lab report\" for lab results (a table of tests, or a photo or scan of one),\n- \"scan\" for an X-ray or another medical scan,\n- \"other\" for anything else.\nCopy each file name as its heading gives it.",
                 "message": {},
                 "format": {
                     "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"files\": {\n            \"type\": \"array\",\n            \"items\": {\n                \"type\": \"object\",\n                \"properties\": {\n                    \"file\": {\n                        \"type\": \"string\"\n                    },\n                    \"kind\": {\n                        \"type\": \"string\",\n                        \"enum\": [\n                            \"scan\",\n                            \"lab report\",\n                            \"other\"\n                        ]\n                    }\n                },\n                \"required\": [\n                    \"file\",\n                    \"kind\"\n                ]\n            }\n        }\n    },\n    \"required\": [\n        \"files\"\n    ]\n}"
                 },
                 "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "think": false
+                "maxToolRetries": 3
             }
         },
         {
@@ -68,15 +70,17 @@
             "type": "llm-process",
             "position": {"x": 1600, "y": 150},
             "data": {
-                "model": "medgemma1.5:4b",
+                "agents": [
+                    {"model": "medgemma1.5:4b", "think": false},
+                    null
+                ],
                 "prompt": "You are an expert radiologist.\nLook at the files in the input (each has a heading with its file name).\nFor each file that is an X-ray or another medical scan, add an entry to scans with its file name, copied as its heading gives it, and its reading: what kind of image it is and which part of the body it shows, your findings, anything abnormal and where, and the most likely interpretations.\nRead each scan on its own: describe only what that image shows.\nA lab report, a table or a photo of a document is not a scan, so leave those out.\nIf none of the files is a medical scan, give an empty list.",
                 "message": {},
                 "format": {
                     "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"scans\": {\n            \"type\": \"array\",\n            \"items\": {\n                \"type\": \"object\",\n                \"properties\": {\n                    \"file\": {\n                        \"type\": \"string\"\n                    },\n                    \"reading\": {\n                        \"type\": \"string\"\n                    }\n                },\n                \"required\": [\n                    \"file\",\n                    \"reading\"\n                ]\n            }\n        }\n    },\n    \"required\": [\n        \"scans\"\n    ]\n}"
                 },
                 "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "think": false
+                "maxToolRetries": 3
             }
         },
         {
@@ -84,15 +88,17 @@
             "type": "llm-process",
             "position": {"x": 1600, "y": 450},
             "data": {
-                "model": "medgemma1.5:4b",
+                "agents": [
+                    {"model": "medgemma1.5:4b", "think": false},
+                    null
+                ],
                 "prompt": "You are an expert clinical pathologist.\nFor each file in the input that is a lab report (each file has a heading with its file name), add an entry to reports with its file name, copied as its heading gives it, and every test in it exactly as printed: its name, its result (a number, or words such as Negative or Not detected), its unit, and its reference range as the text it is printed as (for example \"12.0 – 15.5\", \"< 130\" or \"Negative\").\nIf none of the files is a lab report, give an empty list.",
                 "message": {},
                 "format": {
                     "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"reports\": {\n            \"type\": \"array\",\n            \"items\": {\n                \"type\": \"object\",\n                \"properties\": {\n                    \"file\": {\n                        \"type\": \"string\"\n                    },\n                    \"tests\": {\n                        \"type\": \"array\",\n                        \"items\": {\n                            \"type\": \"object\",\n                            \"properties\": {\n                                \"test\": {\n                                    \"type\": \"string\"\n                                },\n                                \"result\": {\n                                    \"type\": \"string\"\n                                },\n                                \"unit\": {\n                                    \"type\": \"string\"\n                                },\n                                \"range\": {\n                                    \"type\": \"string\"\n                                }\n                            },\n                            \"required\": [\n                                \"test\",\n                                \"result\",\n                                \"unit\",\n                                \"range\"\n                            ]\n                        }\n                    }\n                },\n                \"required\": [\n                    \"file\",\n                    \"tests\"\n                ]\n            }\n        }\n    },\n    \"required\": [\n        \"reports\"\n    ]\n}"
                 },
                 "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "think": false
+                "maxToolRetries": 3
             }
         },
         {
@@ -114,15 +120,17 @@
             "type": "llm-process",
             "position": {"x": 2400, "y": 100},
             "data": {
-                "model": "medgemma1.5:4b",
+                "agents": [
+                    {"model": "medgemma1.5:4b", "think": false},
+                    null
+                ],
                 "prompt": "You are an expert radiologist and clinical pathologist.\nThe input is a reading already made of the user's files:\n- scans: the scans found, each with its file name and reading.\n- labReports: the lab reports found, each with its file name and its tests, already checked against their reference ranges: outOfRange (each flagged LOW or HIGH), withinRange, and notChecked (those that couldn't be compared with a range, by the reason why).\nTrust these lists: never check a value again.\nWrite only about what's in the input, and never invent results.\nThe user sees the readings and the lists next to your text, so don't repeat them. Write:\n- scans: an entry for each scan, with its file name, copied as given, and its impression: the most likely interpretation of its reading, in one short sentence.\n- tests: an entry for each test in outOfRange, and for no other, with its file name, its name and its flag, all copied as given, and its meaning: the conditions or causes a value that is LOW, or HIGH, as flagged, can point to, in one sentence. Never just say that the value is low or high.",
                 "message": {},
                 "format": {
                     "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"scans\": {\n            \"type\": \"array\",\n            \"maxItems\": 10,\n            \"items\": {\n                \"type\": \"object\",\n                \"properties\": {\n                    \"file\": {\n                        \"type\": \"string\"\n                    },\n                    \"impression\": {\n                        \"type\": \"string\",\n                        \"maxLength\": 500\n                    }\n                },\n                \"required\": [\n                    \"file\",\n                    \"impression\"\n                ]\n            }\n        },\n        \"tests\": {\n            \"type\": \"array\",\n            \"maxItems\": 25,\n            \"items\": {\n                \"type\": \"object\",\n                \"properties\": {\n                    \"file\": {\n                        \"type\": \"string\"\n                    },\n                    \"test\": {\n                        \"type\": \"string\"\n                    },\n                    \"flag\": {\n                        \"type\": \"string\",\n                        \"enum\": [\n                            \"LOW\",\n                            \"HIGH\"\n                        ]\n                    },\n                    \"meaning\": {\n                        \"type\": \"string\",\n                        \"maxLength\": 300\n                    }\n                },\n                \"required\": [\n                    \"file\",\n                    \"test\",\n                    \"flag\",\n                    \"meaning\"\n                ]\n            }\n        }\n    },\n    \"required\": [\n        \"scans\",\n        \"tests\"\n    ]\n}"
                 },
                 "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "think": false
+                "maxToolRetries": 3
             }
         },
         {

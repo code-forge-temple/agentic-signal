@@ -20,14 +20,19 @@
                 "y": 110
             },
             "data": {
-                "model": "",
+                "agents": [
+                    {
+                        "model": "",
+                        "think": false
+                    },
+                    null
+                ],
                 "prompt": "The input asks about a medicine. Reply with genericName: its active ingredient's generic name in English, as the US FDA lists it (Advil is ibuprofen, Ozempic is semaglutide, Tylenol is acetaminophen).\nFor a product with several ingredients, the one the input asks about. A name you don't recognise, even one that looks made up, is copied exactly as written: the search tells whether it exists. Reply NONE only if the input holds no name at all.",
                 "format": {
                     "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"genericName\": {\n            \"type\": \"string\"\n        }\n    },\n    \"required\": [\n        \"genericName\"\n    ],\n    \"additionalProperties\": false\n}"
                 },
                 "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "think": false
+                "maxToolRetries": 3
             }
         },
         {

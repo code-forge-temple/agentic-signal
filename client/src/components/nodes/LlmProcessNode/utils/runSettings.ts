@@ -5,35 +5,58 @@
  ************************************************************************/
 
 import {isCloudModel} from "../../../../services/llm/contextWindow";
-import {defaultLlmProcessNodeData, LlmProcessNodeData} from "../types/workflow";
+import {canThink} from "../../../../stores/ollamaModels";
+import {AgentSettings, defaultAgentSettings, defaultLlmProcessNodeData, LlmProcessNodeData} from "../types/workflow";
+import {AgentCall} from "./aiOrchestration";
 
 
-/** The node's run settings, each falling back to its default. */
-export function runSettings (data: LlmProcessNodeData) {
-    const defaults = defaultLlmProcessNodeData;
+/** An agent's settings, each falling back to its default. */
+const agentSettings = (agent: AgentSettings): AgentSettings => ({
+    model: agent.model,
+    think: agent.think ?? defaultAgentSettings.think,
+    temperatureEnabled: agent.temperatureEnabled ?? defaultAgentSettings.temperatureEnabled,
+    temperature: agent.temperature ?? defaultAgentSettings.temperature,
+    contextWindowEnabled: agent.contextWindowEnabled ?? defaultAgentSettings.contextWindowEnabled,
+    contextWindow: agent.contextWindow ?? defaultAgentSettings.contextWindow,
+});
 
+/** The node's run settings, each falling back to its default; null for an agent or subagents that are off. */
+export function runSettings ({agents: [agent, subagent], maxFeedbackLoops, maxToolRetries}: LlmProcessNodeData) {
     return {
-        maxFeedbackLoops: data.maxFeedbackLoops ?? defaults.maxFeedbackLoops,
-        maxToolRetries: data.maxToolRetries ?? defaults.maxToolRetries,
-        think: data.think ?? defaults.think,
-        temperatureEnabled: data.temperatureEnabled ?? defaults.temperatureEnabled,
-        temperature: data.temperature ?? defaults.temperature,
-        contextWindowEnabled: data.contextWindowEnabled ?? defaults.contextWindowEnabled,
-        contextWindow: data.contextWindow ?? defaults.contextWindow,
-        orchestrationMode: data.orchestrationMode ?? defaults.orchestrationMode,
+        agent: agent && agentSettings(agent),
+        subagent: subagent && agentSettings(subagent),
+        maxFeedbackLoops: maxFeedbackLoops ?? defaultLlmProcessNodeData.maxFeedbackLoops,
+        maxToolRetries: maxToolRetries ?? defaultLlmProcessNodeData.maxToolRetries,
     };
 }
 
-/** The run settings an AI request takes: the temperature and the context window only while they're turned on. */
+/**
+ * What a request with an agent's settings sends: the temperature and the context window only while they're turned on. A
+ * cloud model always has its largest window, and Ollama refuses to have a model think that can't.
+ */
+function agentCall ({model, think, temperatureEnabled, temperature, contextWindowEnabled, contextWindow}: AgentSettings): AgentCall {
+    return {
+        model,
+        think: think && canThink(model),
+        temperature: temperatureEnabled ? temperature : undefined,
+        contextWindow: contextWindowEnabled && !isCloudModel(model) ? contextWindow : undefined,
+    };
+}
+
+/**
+ * The run settings an AI request takes: who the request goes to, and how the work is shared out. With the agent off, the
+ * request goes to a subagent for each element of a list.
+ */
 export function requestSettings (data: LlmProcessNodeData) {
-    const {maxToolRetries, think, temperatureEnabled, temperature, contextWindowEnabled, contextWindow, orchestrationMode} = runSettings(data);
+    const {agent, subagent, maxToolRetries} = runSettings(data);
+
+    if (!agent) return {...agentCall(subagent!), maxToolRetries, orchestrationMode: false, subagent: undefined, eachElement: true};
 
     return {
+        ...agentCall(agent),
         maxToolRetries,
-        think,
-        orchestrationMode,
-        temperature: temperatureEnabled ? temperature : undefined,
-        // A cloud model always has its largest window.
-        contextWindow: contextWindowEnabled && !isCloudModel(data.model) ? contextWindow : undefined,
+        orchestrationMode: Boolean(subagent),
+        subagent: subagent ? agentCall(subagent) : undefined,
+        eachElement: false,
     };
 }

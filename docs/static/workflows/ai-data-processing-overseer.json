@@ -34,7 +34,12 @@
             "data": {
                 "title": "AI Data Processing",
                 "prompt": "Summarize the input data. Output a summary as plain text.",
-                "model": "",
+                "agents": [
+                    {
+                        "model": ""
+                    },
+                    null
+                ],
                 "maxFeedbackLoops": 2,
                 "maxToolRetries": 3
             },
@@ -55,7 +60,12 @@
             "data": {
                 "title": "AI Data Processing",
                 "prompt": "If the input is not a valid summary respond with an error.",
-                "model": "",
+                "agents": [
+                    {
+                        "model": ""
+                    },
+                    null
+                ],
                 "maxFeedbackLoops": 0,
                 "maxToolRetries": 3,
                 "format": {

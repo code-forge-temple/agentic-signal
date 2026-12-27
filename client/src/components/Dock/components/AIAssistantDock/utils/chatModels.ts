@@ -34,7 +34,7 @@ The user's Ollama has these models, each with its size and capabilities: complet
 ${models.map(modelLine).join("\n")}
 
 When a workflow needs a model, use a name from this list, exactly as written:
-- an LLM Process node's \`model\` (\`type: "llm-process"\`): a model with completion; with tools when tools are connected to it, and with vision when its input holds images;
+- the \`model\` of an LLM Process node's agent and of its subagents (\`type: "llm-process"\`, the two entries of \`agents\`): a model with completion; with tools when tools are connected to it, and with vision when its input holds images;
 - a RAG node's \`embeddingModel\` (\`type: "rag"\`): a model with embedding;
 - a local model rather than a cloud one, unless the user asks for a cloud model or no local one fits; say when you chose a cloud model;
 - when no model on the list fits, say what kind is missing and suggest pulling one in Settings → Ollama.`;

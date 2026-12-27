@@ -5,7 +5,12 @@
             "type": "llm-process",
             "data": {
                 "title": "AI Data Processing",
-                "model": "gemma4:e2b",
+                "agents": [
+                    {
+                        "model": "gemma4:e2b"
+                    },
+                    null
+                ],
                 "prompt": "You are a Reddit post writer.\nGather the latest AI technology news from the last week (you have access to \"duckDuckGoSearch\" tool to search the web - the tool use is mandatory), then create a Reddit text post summary (include the liks) with a catchy title.\nOutput only a single valid JSON object with these exact fields: `subreddit`, `postType`, `postTitle`, `postBody`, `postFlair`, `nsfw`, and `spoiler`.\n- `subreddit` must be `r/test`\n- `postType` must be `self`\n- `postFlair` must be an empty string\n- `nsfw` must be `false`\n- `spoiler` must be `false`\nDo not include any extra explanation, markdown, or text outside the JSON object.",
                 "message": {},
                 "format": {

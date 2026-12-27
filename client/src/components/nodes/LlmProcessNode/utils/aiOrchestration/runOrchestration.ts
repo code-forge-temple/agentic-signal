@@ -5,48 +5,20 @@
  ************************************************************************/
 
 import {extractBalancedJsonObject} from "../../../../../services/llm/leakedToolCalls";
+import {extractImagesAndRemove} from "../../../../../services/llm/messages";
 import {FetchAiResponse, Message, MessageRole} from "../../../../../services/llm/types";
-import {getExpectedOutputType, llmResponseJsonParse, ParsedFormat, serializeInput} from "../formatUtils";
+import {getExpectedOutputType, llmResponseJsonParse, ParsedFormat} from "../formatUtils";
 import {AgentTask, AgentTaskResult, OrchestrationParams, OrchestrationResult} from "./types";
 import {buildAggregationMessage, buildDependencyContext, validDependencies} from "./messageBuilders";
 import {runSingleCall} from "./runSingleCall";
-import {buildToolsDescription, resolveTaskTools} from "./toolResolution";
+import {resolveTaskTools} from "./toolResolution";
+import {planningRequest, PlanningRequest} from "./planRequest";
+import {assignFiles, inputFiles} from "./taskFiles";
+import {subagentFor} from "./taskModel";
 import {formatErrorMessage, isRecord} from "../../../../../utils/utils";
-import {errorMessage} from "@shared/utils";
-
-/** Fixed JSON Schema used to constrain the orchestrator's planning response. */
-const ORCHESTRATOR_PLAN_SCHEMA = {
-    type: "object",
-    properties: {
-        tasks: {
-            type: "array",
-            items: {
-                type: "object",
-                properties: {
-                    content: {type: "string"},
-                    systemPrompt: {type: "string"},
-                    tools: {
-                        type: "array",
-                        items: {type: "string"},
-                        description: "Exact names of tools this task needs. Omit or leave empty if none needed."
-                    },
-                    dependsOn: {
-                        type: "array",
-                        items: {type: "number"},
-                        description: "Zero-based indices of earlier tasks (index < this task's position) whose output this task needs as input. Omit if independent."
-                    }
-                },
-                required: ["content"]
-            }
-        }
-    },
-    required: ["tasks"]
-};
+import {AttachedSection, errorMessage} from "@shared/utils";
 
 export const JSON_SCHEMA_PROMPT_PREFIX = 'Your response must be valid JSON matching the following schema exactly:';
-
-// eslint-disable-next-line max-len
-const PLANNING_REQUEST = "Analyze the following input and decompose it into a list of individual tasks to be processed by separate agents. For each task provide: the content to process, an optional custom systemPrompt if the task requires specialized instructions, a tools array with the exact names of any tools that task needs (leave empty if none), and a dependsOn array with the zero-based indices of any earlier tasks whose output this task requires as input (only backward references allowed — a task can only reference tasks that appear before it in the list; omit if independent).";
 
 type Failure = {success: false; error: string};
 
@@ -76,6 +48,8 @@ type PlannedTask = Record<string, unknown> & {content: string};
 
 const hasContent = (task: unknown): task is PlannedTask => isRecord(task) && typeof task.content === "string" && task.content.trim() !== "";
 
+const textsOf = (list: unknown[]) => list.filter((entry): entry is string => typeof entry === "string");
+
 /**
  * A planned task as the agents can use it: its content, and its other fields only where they have a task's types, so
  * a model's malformed JSON (a `dependsOn` of 1, `tools` as one string) can't break the steps that read them.
@@ -84,7 +58,8 @@ function asAgentTask (task: PlannedTask): AgentTask {
     return {
         content: task.content,
         ...(typeof task.systemPrompt === "string" ? {systemPrompt: task.systemPrompt} : {}),
-        ...(Array.isArray(task.tools) ? {tools: task.tools.filter((tool): tool is string => typeof tool === "string")} : {}),
+        ...(Array.isArray(task.tools) ? {tools: textsOf(task.tools)} : {}),
+        ...(Array.isArray(task.files) ? {files: textsOf(task.files)} : {}),
         // Its entries are left as they are: buildDependencyContext warns about and ignores those that are no task index.
         ...(Array.isArray(task.dependsOn) ? {dependsOn: task.dependsOn as number[]} : {}),
     };
@@ -182,9 +157,6 @@ function parsePlan (reply: string): AgentTask[] | Failure {
     return kept;
 }
 
-/** The planning request as sent, and as the aggregation reads it: without the tools, which it can't call. */
-type PlanningRequest = {sent: string; kept: string};
-
 /** A planning call's plan, with the conversation that made it. A failure when the call failed, or gave no task. */
 function planOf (response: FetchAiResponse, request: PlanningRequest): Plan | Failure {
     if (!response.success) {
@@ -203,9 +175,9 @@ function planOf (response: FetchAiResponse, request: PlanningRequest): Plan | Fa
 /** The plan as one call gives it, held to the plan's schema; with no tools, which can't share a call with a format. */
 const planInShape = async (params: OrchestrationParams, request: PlanningRequest): Promise<Plan | Failure> => planOf(await runSingleCall({
     // Tool availability is described in the prompt.
-    messages: promptMessages(withSchema(params.prompt, ORCHESTRATOR_PLAN_SCHEMA), request.sent),
+    messages: promptMessages(withSchema(params.prompt, request.schema), request.sent),
     ...callSettings(params),
-    format: ORCHESTRATOR_PLAN_SCHEMA,
+    format: request.schema,
 }), request);
 
 /**
@@ -215,7 +187,7 @@ const planInShape = async (params: OrchestrationParams, request: PlanningRequest
  * made from an answer follows the answer.
  */
 async function planWithTools (params: OrchestrationParams, request: PlanningRequest): Promise<Plan | Failure> {
-    const systemPrompt = withSchema(params.prompt, ORCHESTRATOR_PLAN_SCHEMA);
+    const systemPrompt = withSchema(params.prompt, request.schema);
     const messages = promptMessages(systemPrompt, request.sent);
     const first = planOf(await runSingleCall({messages, ...callSettings(params), tools: params.plannerTools}), request);
 
@@ -230,22 +202,15 @@ async function planWithTools (params: OrchestrationParams, request: PlanningRequ
  * 1. Planning: the orchestrator, with the node's system prompt, splits the input into tasks for separate agents; first
  * with tools, when it has some of its own (planWithTools).
  */
-async function planTasks (params: OrchestrationParams): Promise<Plan | Failure> {
-    const {input, tools, plannerTools} = params;
-    // A string input is used as-is; anything else (object, array, number, boolean) is
-    // JSON-stringified. Prevents an already-string input from being re-wrapped in quotes
-    // when embedded into the planning prompt below.
-    const serializedInput = serializeInput(input) ?? String(input);
-
+async function planTasks (params: OrchestrationParams, files: AttachedSection[]): Promise<Plan | Failure> {
     /* #if LOGS */
     console.group("[AI Orchestration] Planning");
-    console.log("Input:", input);
+    console.log("Input:", params.input);
     /* #endif */
 
     try {
-        const inputPart = `\n\nInput:\n${serializedInput}`;
-        const request = {sent: `${PLANNING_REQUEST}${buildToolsDescription(tools)}${inputPart}`, kept: `${PLANNING_REQUEST}${inputPart}`};
-        const plan = plannerTools?.length ? await planWithTools(params, request) : await planInShape(params, request);
+        const request = planningRequest(params, files);
+        const plan = params.plannerTools?.length ? await planWithTools(params, request) : await planInShape(params, request);
 
         /* #if LOGS */
         if (!isFailure(plan)) console.log(`Plan: ${plan.tasks.length} task(s)`, plan.tasks);
@@ -278,13 +243,16 @@ function logTools (taskTools: ReturnType<typeof resolveTaskTools>) {
 }
 /* #endif */
 
-/** One agent: its task, the outputs of the tasks it depends on, and only the tools the orchestrator gave it. */
-async function runAgentTask (params: OrchestrationParams, tasks: AgentTask[], i: number, taskResults: AgentTaskResult[]): Promise<string | Failure> {
-    const task = tasks[i];
+/** What one agent works on: the plan's task number `i`, with the files it gets. */
+type Assignment = {task: AgentTask; i: number; files: AttachedSection[]};
 
+/** One agent: its task, its files, the outputs of the tasks it depends on, and only the tools the orchestrator gave it. */
+async function runAgentTask (params: OrchestrationParams, {task, i, files}: Assignment, taskResults: AgentTaskResult[]): Promise<string | Failure> {
     /* #if LOGS */
-    console.group(`[AI Orchestration] Agent ${i + 1}/${tasks.length}`);
+    console.group(`[AI Orchestration] Agent ${i + 1}`);
     console.log("Task:", task.content);
+
+    if (files.length > 0) console.log("Files:", files.map(({name}) => name));
 
     if (task.systemPrompt) {
         console.log("Custom system prompt:", task.systemPrompt);
@@ -306,9 +274,13 @@ async function runAgentTask (params: OrchestrationParams, tasks: AgentTask[], i:
         logTools(taskTools);
         /* #endif */
 
+        const content = [`${dependencyContext}${task.content}`, ...files.map(({markdown}) => markdown)].join("\n\n");
+        // Images are taken out of any text, also from inside a Markdown file.
+        const subagent = await subagentFor(params, {tools: Boolean(taskTools), images: extractImagesAndRemove(content).images.length > 0});
         const agentResponse = await runSingleCall({
-            messages: promptMessages(task.systemPrompt || params.prompt, `${dependencyContext}${task.content}`),
+            messages: promptMessages(task.systemPrompt || params.prompt, content),
             ...callSettings(params),
+            ...subagent,
             // No format on individual calls — raw text output keeps things flexible
             tools: taskTools,
         });
@@ -332,15 +304,16 @@ async function runAgentTask (params: OrchestrationParams, tasks: AgentTask[], i:
 }
 
 /** 2. The agents, one task after the other; the first that fails ends the run. */
-async function runAgentTasks (params: OrchestrationParams, tasks: AgentTask[]): Promise<AgentTaskResult[] | Failure> {
+async function runAgentTasks (params: OrchestrationParams, tasks: AgentTask[], files: AttachedSection[]): Promise<AgentTaskResult[] | Failure> {
+    const taskFiles = assignFiles(tasks, files);
     const taskResults: AgentTaskResult[] = [];
 
-    for (let i = 0; i < tasks.length; i++) {
-        const response = await runAgentTask(params, tasks, i, taskResults);
+    for (const [i, task] of tasks.entries()) {
+        const response = await runAgentTask(params, {task, i, files: taskFiles[i]}, taskResults);
 
         if (isFailure(response)) return response;
 
-        taskResults.push({task: tasks[i], response});
+        taskResults.push({task, files: taskFiles[i].map(({name}) => name), response});
     }
 
     return taskResults;
@@ -423,8 +396,10 @@ async function aggregate (params: OrchestrationParams, history: Message[], taskR
  * primitive) the caller has confirmed is present — see `isOrchestrated` in
  * utils/aiRequest.ts, the only place that decides whether this function gets called:
  *  1. Planning call  — orchestrator (using the node's system prompt) decomposes
- *                      the input into a structured list of agent tasks.
- *  2. Sequential agent calls — one per task, independent, raw text output.
+ *                      the input into a structured list of agent tasks, each with the
+ *                      attached files it needs.
+ *  2. Sequential agent calls — one per task, independent, raw text output, by the
+ *                      `subagent` when there is one (subagentFor).
  *  3. Aggregation call — continues the planning conversation: synthesises all task
  *                        results into the final output, applying the node's `format`
  *                        schema if provided.
@@ -433,11 +408,12 @@ async function aggregate (params: OrchestrationParams, history: Message[], taskR
  * of the number of tasks produced. A plan with no tasks goes straight to the aggregation.
  */
 export async function runOrchestration (params: OrchestrationParams): Promise<OrchestrationResult> {
-    const plan = await planTasks(params);
+    const files = params.files ?? inputFiles(params.input);
+    const plan = await planTasks(params, files);
 
     if (isFailure(plan)) return plan;
 
-    const taskResults = await runAgentTasks(params, plan.tasks);
+    const taskResults = await runAgentTasks(params, plan.tasks, files);
 
     if (isFailure(taskResults)) return taskResults;
 

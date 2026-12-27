@@ -90,10 +90,16 @@
             "data": {
                 "title": "AI Data Processing",
                 "prompt": "",
-                "model": "gemma4:e4b",
+                "agents": [
+                    {
+                        "model": "gemma4:e4b"
+                    },
+                    {
+                        "model": "gemma4:e4b"
+                    }
+                ],
                 "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "orchestrationMode": true
+                "maxToolRetries": 3
             },
             "position": {
                 "x": 453.5,

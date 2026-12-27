@@ -74,11 +74,14 @@ export const storedFileKind = (file: FileData): FileKind => {
 /**
  * A file's `content` as a message carries it: a text file's code block fenced anew (fencedCode), so a file with code
  * blocks of its own stays one block; an image or a placeholder as it is. The saved `content` keeps three backticks.
+ * Plain text an earlier version kept is fenced too: without a fence, the file would end at its first blank line.
  */
-const messageFileContent = (content: string): string => {
-    const block = content.match(STORED_CODE_BLOCK);
+const messageFileContent = (content: string, kind: FileKind): string => {
+    if (kind !== "text") return content;
 
-    return block ? fencedCode(block[2], block[1]) : content;
+    const [, lang, text] = content.match(STORED_CODE_BLOCK) ?? [content, "", content];
+
+    return fencedCode(text, lang);
 };
 
 /**
@@ -183,7 +186,7 @@ function markdownFiles (files: FileData[], firstImage: number): {text: string; t
 
         const prefix = kind === "image" ? markdownImageFilePrefix(imageCounter++, file.name) : markdownFilePrefix(file.name);
 
-        text += `\n\n${prefix}${messageFileContent(file.content)}\n\n`;
+        text += `\n\n${prefix}${messageFileContent(file.content, kind)}\n\n`;
     }
 
     if (filesWithoutData.length > 0) {

@@ -12,13 +12,14 @@ import {formatErrorMessage} from '../../../../utils/utils';
 import {modelCallsTools} from '../../../../stores/ollamaModels';
 import {errorMessage, extractQueryFromMarkdown, withoutFileBlocks} from '@shared/utils';
 import {LlmProcessNodeData} from '../types/workflow';
-import {JSON_SCHEMA_PROMPT_PREFIX, OrchestrationParams, RunSingleCallParams, runOrchestration, runSingleCall} from './aiOrchestration';
+import {AgentCall, JSON_SCHEMA_PROMPT_PREFIX, OrchestrationParams, RunSingleCallParams, runOrchestration, runSingleCall} from './aiOrchestration';
+import {inputFiles} from './aiOrchestration/taskFiles';
 import {ragSearchTool} from './connections';
 import {assertIsSerializedInput, getExpectedOutputType, llmResponseJsonParse, parseFormat, serializeInput} from './formatUtils';
 
 
 /** One run of the LLM node: its settings, its input, and the conversation so far. */
-export type AIRequest = Pick<LlmProcessNodeData, 'prompt' | 'message' | 'model' | 'format'> & {
+export type AIRequest = Pick<LlmProcessNodeData, 'prompt' | 'message' | 'format'> & AgentCall & {
     payload?: NodeEnvelope['payload'];
     tools?: RunSingleCallParams['tools'];
     feedback?: string;
@@ -28,10 +29,13 @@ export type AIRequest = Pick<LlmProcessNodeData, 'prompt' | 'message' | 'model' 
         value: Message[];
         onChange: (history: Message[]) => void;
     };
-    think?: boolean;
-    temperature?: number;
-    contextWindow?: number;
     orchestrationMode?: boolean;
+    /** Who does the tasks in orchestration, if not the request's own model. */
+    subagent?: AgentCall;
+    /** Each element of a list is a request of its own, and the output is the list of the answers. */
+    eachElement?: boolean;
+    /** The tools for one element of a list, in a session of their own; without it, all elements share `tools`. */
+    elementTools?: () => {tools: AIRequest['tools']; cleanup: () => Promise<unknown>};
 };
 
 /** A failure the node reports as it is, unlike an unexpected error. */
@@ -51,7 +55,8 @@ const mayOrchestrate = (request: AIRequest) => Boolean(request.orchestrationMode
 /**
  * Whether the request is orchestrated. With a RAG node, only for a model that calls tools: the agents read the documents
  * through its search tool alone, so any other model takes the single call, which reads what the RAG node found. Unsure is
- * no: tools offered to a model without them fail its call.
+ * no: tools offered to a model without them fail its call. A subagent's model without them leaves those tasks to this one
+ * (subagentFor).
  */
 async function isOrchestrated (request: AIRequest): Promise<boolean> {
     if (!mayOrchestrate(request)) return false;
@@ -62,6 +67,8 @@ async function isOrchestrated (request: AIRequest): Promise<boolean> {
 /** Why the request can't be sent at all; null when it can. */
 export function invalidRequest (request: AIRequest): string | null {
     if (!request.model) return "Please select a model first.";
+
+    if (request.subagent?.model === "") return "Please select a model for the subagents first.";
 
     if (!request.prompt && !request.message && !hasInput(request)) return "Please provide a prompt, message, or input data.";
 
@@ -248,7 +255,7 @@ function parseResult (text: string, format: RequestFormat): unknown {
     }
 }
 
-type OrchestrationInput = Pick<OrchestrationParams, "input" | "tools" | "plannerTools">;
+type OrchestrationInput = Pick<OrchestrationParams, "input" | "files" | "tools" | "plannerTools">;
 
 /**
  * The orchestration's input and tools: as they came; with a RAG node, the input without its text files after what the
@@ -263,9 +270,12 @@ async function orchestrationInput (request: AIRequest, signal: AbortSignal): Pro
     const text = inputText(request);
     const input = withRagFindings(await ragContext(text, ragHandler, signal), withoutFileBlocks(text));
 
+    // The text files are the RAG node's. The images come from the payload: a list is JSON text by now, with none to find.
+    const files = inputFiles(request.payload).filter(({image}) => image !== undefined);
+
     // Required for the agents of the tasks given it. Not for the planner: nudged to search after it wrote the plan, a
     // model then answers the question instead, and the plan is lost.
-    return {input, tools: [...(tools ?? []), ragSearchTool(ragHandler, true)], plannerTools: [ragSearchTool(ragHandler, false)]};
+    return {input, files, tools: [...(tools ?? []), ragSearchTool(ragHandler, true)], plannerTools: [ragSearchTool(ragHandler, false)]};
 }
 
 async function orchestrate (request: AIRequest, format: RequestFormat, signal: AbortSignal): Promise<unknown> {
@@ -278,6 +288,7 @@ async function orchestrate (request: AIRequest, format: RequestFormat, signal: A
         think: request.think,
         temperature: request.temperature,
         contextWindow: request.contextWindow,
+        subagent: request.subagent,
         signal,
     });
 
@@ -324,29 +335,96 @@ function withToolsRun (error: unknown, toolsRun: Set<string>): unknown {
  */
 export async function runAIRequest (request: AIRequest, signal: AbortSignal): Promise<unknown> {
     const toolsRun = new Set<string>();
+    const elementTools = request.elementTools && (() => {
+        const session = request.elementTools!();
+
+        return {...session, tools: trackedTools(session.tools, toolsRun)};
+    });
 
     try {
-        return await requestOutput({...request, tools: trackedTools(request.tools, toolsRun)}, signal);
+        return await requestOutput({...request, tools: trackedTools(request.tools, toolsRun), elementTools}, signal);
     } catch (error) {
         // A cancel's error passes as it is: the node ends quietly on it.
         throw signal.aborted ? error : withToolsRun(error, toolsRun);
     }
 }
 
-/** runAIRequest's work: the node's output, by a single call (or two, with tools and a schema) or by orchestration. */
-async function requestOutput (request: AIRequest, signal: AbortSignal): Promise<unknown> {
-    // Read first, for either path: a broken format fails the run before any call (and in orchestration, before the
-    // agents and their tools, which can act on the world, have all run for nothing).
-    const format = requestFormat(request);
+const singlePrompt = (request: AIRequest, format: RequestFormat) => (format.twoPhase ? request.prompt : format.systemPrompt);
 
-    if (await isOrchestrated(request)) return orchestrate(request, format, signal);
-
-    const messages = await conversation(request, format.twoPhase ? request.prompt : format.systemPrompt, signal);
-
+function answerText (messages: Message[], request: AIRequest, format: RequestFormat, signal: AbortSignal): Promise<string> {
     // A newer run, or an unmount, may have cancelled this one while its messages were put together: nothing is sent.
     stopIfCancelled(signal);
 
-    const text = format.twoPhase ? await twoPhaseReply(messages, request, format, signal) : await singleReply(messages, request, format, signal);
+    return format.twoPhase ? twoPhaseReply(messages, request, format, signal) : singleReply(messages, request, format, signal);
+}
+
+/** Whether a list's element has nothing to ask about: it's missing, or blank without a message around it. */
+const isEmptyElement = (request: AIRequest) => !hasInput(request) || withMessage(request, inputText(request)).trim() === "";
+
+/**
+ * The answers to the elements of a list, in the same order: each element is a run of its own, with the node's prompt,
+ * message, format and tools. The first that fails ends the run, as an answer less would go unnoticed further on. After
+ * feedback all of them run again, each told of it, since it doesn't say which answer it's about.
+ */
+async function eachElementOutput (request: AIRequest, elements: unknown[], format: RequestFormat, signal: AbortSignal): Promise<unknown[]> {
+    const answers: unknown[] = [];
+
+    for (const [i, payload] of elements.entries()) {
+        const elementRequest = {...request, payload};
+
+        try {
+            // An empty one keeps its place.
+            answers.push(isEmptyElement(elementRequest) ? null : await inToolSession(elementRequest, element => elementAnswer(element, format, signal)));
+            // It may have been cancelled while the element's tools closed.
+            stopIfCancelled(signal);
+        } catch (error) {
+            throw signal.aborted ? error : elementFailure(error, `Element ${i + 1} of ${elements.length}`);
+        }
+    }
+
+    // None is kept, and the feedback is dealt with.
+    request.conversationHistory.onChange([]);
+
+    return answers;
+}
+
+function elementFailure (error: unknown, element: string): Error {
+    const named = `${element}: ${errorMessage(error)}`;
+
+    return error instanceof RequestFailure ? new RequestFailure(named) : new Error(named);
+}
+
+async function inToolSession (request: AIRequest, answer: (request: AIRequest) => Promise<unknown>): Promise<unknown> {
+    const session = request.elementTools?.();
+
+    if (!session) return answer(request);
+
+    try {
+        return await answer({...request, tools: session.tools});
+    } finally {
+        await session.cleanup();
+    }
+}
+
+async function elementAnswer (request: AIRequest, format: RequestFormat, signal: AbortSignal): Promise<unknown> {
+    const messages = await conversation({...request, conversationHistory: {...request.conversationHistory, value: []}}, singlePrompt(request, format), signal);
+    const told = request.feedback ? [...messages, message(MessageRole.USER, feedbackRequest(request.feedback))] : messages;
+
+    return parseResult(await answerText(told, request, format, signal), format);
+}
+
+/** runAIRequest's work: the node's output, by a single call (or two, with tools and a schema), one for each element, or by orchestration. */
+async function requestOutput (request: AIRequest, signal: AbortSignal): Promise<unknown> {
+    // Read first, for every path: a broken format fails the run before any call (and in orchestration, before the
+    // agents and their tools, which can act on the world, have all run for nothing).
+    const format = requestFormat(request);
+
+    if (request.eachElement && Array.isArray(request.payload)) return eachElementOutput(request, request.payload, format, signal);
+
+    if (await isOrchestrated(request)) return orchestrate(request, format, signal);
+
+    const messages = await conversation(request, singlePrompt(request, format), signal);
+    const text = await answerText(messages, request, format, signal);
 
     request.conversationHistory.onChange([...messages, message(MessageRole.ASSISTANT, text)]);
 

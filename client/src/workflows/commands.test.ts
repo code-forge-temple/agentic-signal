@@ -46,12 +46,19 @@ describe('withDefaultModel', () => {
             {type: 'llm-process', data: {model: ''}},
             {type: 'llm-process', data: {model: 'chosen'}},
             {type: 'data-source', data: {}},
+            {type: 'llm-process', data: {agents: [{model: '', think: true}, {model: ''}]}},
+            {type: 'llm-process', data: {agents: [{model: 'chosen'}, null]}},
+            {type: 'llm-process', data: {agents: [null, {model: ''}]}},
         ]};
 
         expect(withDefaultModel(workflow, 'buddy-model')).toEqual({nodes: [
+            // Saved before the node had agents.
             {type: 'llm-process', data: {model: 'buddy-model'}},
             {type: 'llm-process', data: {model: 'chosen'}},
             {type: 'data-source', data: {}},
+            {type: 'llm-process', data: {agents: [{model: 'buddy-model', think: true}, {model: 'buddy-model'}]}},
+            {type: 'llm-process', data: {agents: [{model: 'chosen'}, null]}},
+            {type: 'llm-process', data: {agents: [null, {model: 'buddy-model'}]}},
         ]});
     });
 });
@@ -112,8 +119,8 @@ describe('BUILTIN_COMMAND_WORKFLOWS', () => {
 
     it('includes /medical-analysis, whose LLM nodes keep their own model rather than taking the chat\'s', () => {
         const medical = BUILTIN_COMMAND_WORKFLOWS.find(w => w.command === 'medical-analysis');
-        const models = (withDefaultModel(medical?.workflow, 'gemma4:31b-cloud') as {nodes: {type: string; data: {model?: string}}[]}).nodes
-            .filter(node => node.type === 'llm-process').map(node => node.data.model);
+        const models = (withDefaultModel(medical?.workflow, 'gemma4:31b-cloud') as {nodes: {type: string; data: {agents: {model?: string}[]}}[]}).nodes
+            .filter(node => node.type === 'llm-process').map(node => node.data.agents[0].model);
 
         expect(medical?.description).toMatch(/medical image/);
         expect(models).toEqual(['medgemma1.5:4b', 'medgemma1.5:4b', 'medgemma1.5:4b', 'medgemma1.5:4b']);
@@ -124,7 +131,7 @@ describe('BUILTIN_COMMAND_WORKFLOWS', () => {
         const {nodes} = withDefaultModel(askFiles?.workflow, 'gemma4:31b-cloud') as {nodes: {type: string; data: Record<string, unknown>}[]};
 
         expect(askFiles?.description).toMatch(/files you attach/);
-        expect(nodes.find(node => node.type === 'llm-process')?.data).toMatchObject({model: 'gemma4:31b-cloud', orchestrationMode: true, think: false});
+        expect(nodes.find(node => node.type === 'llm-process')?.data.agents).toEqual([{model: 'gemma4:31b-cloud', think: false}, {model: 'gemma4:31b-cloud', think: false}]);
         expect(nodes.find(node => node.type === 'rag')?.data).toMatchObject({
             collectionName: 'ask-files', weaviateUrl: 'http://localhost:9090', embeddingModel: 'nomic-embed-text:latest',
         });

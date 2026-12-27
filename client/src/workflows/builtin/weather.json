@@ -20,14 +20,19 @@
                 "y": 0
             },
             "data": {
-                "model": "",
+                "agents": [
+                    {
+                        "model": "",
+                        "think": false
+                    },
+                    null
+                ],
                 "prompt": "The input asks about the weather somewhere. Reply with the place as it is named on a map, just the city or town (e.g. New York, not \"New York, USA\"). Complete a short name of the same place (NYC is New York), but never swap in a different place: a name you don't recognise is copied as written. Also reply with the country's ISO 3166-1 alpha-2 code if the input names or clearly implies the country (e.g. US), otherwise an empty string.",
                 "format": {
                     "onSuccess": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"place\": {\n      \"type\": \"string\"\n    },\n    \"countryCode\": {\n      \"type\": \"string\"\n    }\n  },\n  \"required\": [\n    \"place\",\n    \"countryCode\"\n  ],\n  \"additionalProperties\": false\n}"
                 },
                 "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "think": false
+                "maxToolRetries": 3
             }
         },
         {

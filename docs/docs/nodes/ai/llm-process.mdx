@@ -16,7 +16,9 @@ The **AI Data Processing Node** is the main AI component in your workflow. It us
 
 <UrlDefaultTabs defaultTab="model">
     <TabItem value="model" label="Model" default>
-        Choose an Ollama model to use for processing (e.g., `llama3.1:8b`). It's required. Embedding models, which only turn text into vectors for a [RAG Node](/docs/nodes/ai/rag), aren't listed.
+        The settings start with who does the work: the **Agent** tab, and the **Subagents** tab for its [subagents](/docs/nodes/ai/llm-process?activeTab=orchestration). Each has a switch, and its own model, Thinking, Temperature and Context Window. At first only the agent is on, and does all the work. The settings below the tabs are for both.
+
+        Choose an Ollama model to use for processing (e.g., `llama3.1:8b`). It's required on each tab that's turned on. Embedding models, which only turn text into vectors for a [RAG Node](/docs/nodes/ai/rag), aren't listed.
 
         When a workflow you load names a model your Ollama doesn't have, the node's settings button turns red, and its settings show the model as **not installed**. Choose another model, or pull that one in **Settings → Ollama**: either clears the error.
 
@@ -34,26 +36,55 @@ The **AI Data Processing Node** is the main AI component in your workflow. It us
 
         ![AI Data Processing Node Max Tool Retries](/img/nodes/llm-process-node-system-prompt.webp)
     </TabItem>
-    <TabItem value="orchestration" label="AI Orchestration Mode">
-        When enabled, the node first asks the model to decompose the input into a structured plan of sequential tasks using a JSON-constrained planner response.
-        Each task is then executed as a separate agent call, and the results are aggregated into the final response.
-        An agent sees only its task, and the results of earlier tasks it depends on. The final response continues the planner's conversation: under the node's system prompt, the model reads the input and its plan again, then the results, so the answer can use what the input says that no task repeated, such as a date in the question. A plan with no tasks, for an input with nothing to do, goes straight to the final response.
+    <TabItem value="orchestration" label="Subagents">
+        The switches on the **Agent** and **Subagents** tabs say who does the work. At least one is always on.
 
-        This is useful for complex, multi-step inputs, but it depends on the model being able to produce valid structured JSON for the orchestrator plan.
+        | Agent | Subagents | What happens | What comes out |
+        |-------|-----------|--------------|----------------|
+        | on | off | The agent does all the work. A list is one input, sent whole. | Its answer |
+        | on | on | AI orchestration: the agent splits the work, and subagents do it | The agent's final answer |
+        | off | on | Each element of a list goes to a subagent of its own | A list of their answers, in the same order |
 
-        **With a [RAG node](/docs/nodes/ai/rag) connected**, the planner and the agents search its documents:
-        - The RAG node first stores the files in the input and searches once with the question. The planner gets what that search found, then the question, never the files, as a single call does.
-        - If the model can call tools (Ollama lists `tools` among its capabilities), the RAG node's search is a tool, `searchDocuments`, which the model calls with a query. The planner has it while it plans, and is asked for its plan in its instructions, since a call with tools can't also be held to the plan's JSON shape. If that call fails, or its reply gives no tasks (a model that has searched may answer the question instead), it's asked for the plan again, without the tool, in the plan's JSON shape. An agent whose task the planner gives `searchDocuments` has it too, as a required tool: it searches at least once, within **Max Tool Retries**. The planner may search, but needn't.
-        - With a model that can't call tools, or when Ollama can't say, the node doesn't orchestrate: its agents could read the documents only through `searchDocuments`. It makes a single call instead, which reads what the first search found, as without orchestration.
-        - An input with files and no question only stores them: the node makes a single call, as it does without orchestration.
+        ### One subagent for each element of a list
+        With the agent off, nobody plans the work or writes a final answer. Each element of the list is a request of its own, with the node's System Prompt, User Message, Structured Output and tools, one after the other. It suits the same job for many things, such as reading each page of a scan, and small models that lose track of several things at once. A [JSON Reformatter Node](/docs/nodes/data/json-reformatter) before it can make the list. Write its expression in square brackets, such as `[pages.text]`: without them, JSONata gives one page's text by itself instead of a list with one text, and nothing at all when there are no pages.
+        - A list with one element gives a list with one answer, an empty list an empty one, without any request.
+        - An empty element, such as a blank line of a text split into lines, gives `null` without a request, so the answers stay in step with the list. With a User Message around it, it's sent.
+        - Any other input goes to a single subagent, which gives one answer, as an agent does.
+        - When one element fails, or its answer matches **On Error**, the node fails, and the error says which element it was.
+        - After feedback from the next node, every element is sent again, with the feedback. Tools that act, such as Form Interaction, then act again too, so a form can be submitted twice. With such tools, leave **Max Feedback Loops** at 0.
+        - To sum the answers up, connect another AI Data Processing Node.
+
+        ### An agent with subagents
+        With both on, the agent splits the work, and subagents do it, one after the other.
+        1. **Plan:** the agent reads the input and splits it into tasks, using a JSON-constrained planner response.
+        2. **Tasks:** a subagent does each task, in a request of its own. It sees only its task, the attached files the agent gave that task, and the results of earlier tasks it depends on.
+        3. **Final answer:** the agent continues its own conversation: under the node's system prompt, it reads the input and its plan again, then the results, so the answer can use what the input says that no task repeated, such as a date in the question. A plan with no tasks, for an input with nothing to do, goes straight to the final answer.
+
+        This is useful for complex, multi-step inputs, but it depends on the agent's model being able to produce valid structured JSON for the plan.
+
+        **Attached files:** the agent splits the files between the tasks, text files and images alike. With three contracts and "Which one is the cheapest to cancel?", it can plan a task for each contract, then one that compares them. So no model has to work on every file at once, which small models do badly. A file no task was given goes to the tasks whose text names it, or else to those that have none and don't build on another. Files that go to the tools only aren't part of this.
+
+        **The subagents' settings:** the first time you turn them on, they start as a copy of the agent's; after that, each tab has its own. Choose another model when the tasks need one that can't plan, such as an OCR model that turns pictures into text:
+        - The agent's model has to read images too when there are images attached, as it plans from the whole input.
+        - Small models differ a lot in how well they plan. If tasks are missing, or get the wrong files, try a larger model for the agent, or say in the System Prompt which tasks to plan.
+        - A task that needs tools, or has images, that the subagents' model can't use is done by the agent's model instead.
+        - Both models take memory. When they don't fit together, Ollama loads them in turn, which takes longer.
+
+        Turning the agent or the subagents off removes their settings from the node. While the workflow stays open, turning them on again brings the settings back.
+
+        **With a [RAG node](/docs/nodes/ai/rag) connected**, the agent and its subagents search its documents:
+        - The RAG node first stores the files in the input and searches once with the question. The agent gets what that search found, then the question, never the files, as a single call does.
+        - If the model can call tools (Ollama lists `tools` among its capabilities), the RAG node's search is a tool, `searchDocuments`, which the model calls with a query. The agent has it while it plans, and is asked for its plan in its instructions, since a call with tools can't also be held to the plan's JSON shape. If that call fails, or its reply gives no tasks (a model that has searched may answer the question instead), it's asked for the plan again, without the tool, in the plan's JSON shape. A subagent whose task the agent gives `searchDocuments` has it too, as a required tool: it searches at least once, within **Max Tool Retries**. The agent may search while it plans, but needn't.
+        - With an agent whose model can't call tools, or when Ollama can't say, the node doesn't orchestrate: the documents could be read only through `searchDocuments`. It makes a single call instead, which reads what the first search found, as without subagents.
+        - An input with files and no question only stores them: the node makes a single call, as it does without subagents.
 
         `searchDocuments` sends the RAG node a query only, never files, and uses its settings (collection, embedding model, Top K); it isn't an AI Tool node to add. A search matches the words of the passages, not their file names, so queries are best in the words the documents would use. A search that fails fails the run, and shows in the RAG node's logs.
 
-        ![AI Data Processing Node Orchestration Mode](/img/nodes/llm-process-node-system-prompt.webp)
+        ![AI Data Processing Node Subagents](/img/nodes/llm-process-node-subagents.webp)
     </TabItem>
     <TabItem value="reasoning" label="Thinking, Temperature & Context">
         Enable **Thinking** to let the node use the model's internal reasoning mode during response generation.
-        This can help the model produce more structured, step-by-step responses for difficult tasks.
+        This can help the model produce more structured, step-by-step responses for difficult tasks. The switch can't be turned on for a model that can't think, by what Ollama says of it. An OCR model may answer nothing with Thinking on, even if Ollama says it can think.
 
         The node passes on only the model's answer. Thinking that a model writes into its reply, as MedGemma does, or in a `<think>` block, is left out. If the model gives no answer, nothing at all or only its thinking (it stopped mid-thought, at its token limit, say), the node fails with an error that says so, instead of passing on an empty answer.
 
@@ -81,7 +112,7 @@ The **AI Data Processing Node** is the main AI component in your workflow. It us
         - **Message Suffix**: Text added after the input.
 
         :::info Note
-        If the node receives an input array or object, it is serialized as pretty-printed JSON before being sent to the model. In orchestration mode, this applies to any input the node receives (array, object, string, or any other value) — it is embedded into the orchestrator planning prompt as pretty-printed JSON, except a string input, which is embedded as-is rather than re-quoted.
+        If the node receives an input array or object, it is serialized as pretty-printed JSON before being sent to the model. With subagents, this applies to any input the node receives (array, object, string, or any other value) — it is embedded into the agent's planning prompt as pretty-printed JSON, except a string input, which is embedded as-is rather than re-quoted.
         :::
 
         ![AI Data Processing Node User Message](/img/nodes/llm-process-node-user-message.webp)
@@ -126,7 +157,8 @@ For an example usage, see the [Weather Dashboard workflow](/docs/workflows/data/
 - **Model not found**: Make sure the model is installed in Ollama.
 - **Slow responses**: Try a smaller model or check your system resources.
 - **Inconsistent output**: Use structured output schemas for consistency.
-- **AI Orchestration Mode errors**: This mode internally uses structured output for the orchestrator's planning step. If the selected model can't reliably produce that, you'll see an error such as `Failed to parse orchestrator plan: Unexpected token ... is not valid JSON`. Try a different/larger model, or disable AI Orchestration Mode.
+- **Errors with subagents**: With subagents, the node uses structured output for the agent's planning step. If the agent's model can't reliably produce that, you'll see an error such as `Failed to parse orchestrator plan: Unexpected token ... is not valid JSON`. Try a different/larger model for the agent, or turn the subagents off.
+- **A workflow doesn't open in an older version**: From the version with the Agent and Subagents tabs, workflows with this node are saved in a new form, which version 3.10.0 and older can't open. Workflows saved by older versions still open, and are converted.
 - **Date/time understanding issues**: Some LLMs, especially smaller models, may have difficulty interpreting or reasoning about dates and times provided in the input. If you notice problems with date handling, try rephrasing your prompt, providing more context, or using a larger/more capable model.
 
 ### Performance Tips

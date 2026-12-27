@@ -58,6 +58,13 @@ describe('buildDependencyContext', () => {
         expect(context).not.toContain('Task 2 response');
     });
 
+    it('names the files an earlier task read', () => {
+        const context = buildDependencyContext({content: 'x', dependsOn: [0, 1]}, 2, [{...priorResults[0], files: ['a.png', 'b.md']}, {...priorResults[1], files: []}]);
+
+        expect(context).toContain('### Output of Task 1 (files: a.png, b.md)\n');
+        expect(context).toContain('### Output of Task 2\n');
+    });
+
     it('returns an empty string when every reference is invalid', () => {
         const task: AgentTask = {content: 'x', dependsOn: [5, -1]};
 
@@ -74,6 +81,16 @@ describe('buildAggregationMessage', () => {
         expect(message).toContain('Do X');
         expect(message).toContain('X done');
         expect(message).toContain('Synthesize them into a final comprehensive response');
+    });
+
+    it('names the files a task read, which its text may not', () => {
+        const message = buildAggregationMessage([
+            {task: {content: 'Read the picture'}, files: ['a.png'], response: 'A cat'},
+            {task: {content: 'Do Y'}, files: [], response: 'Y done'},
+        ]);
+
+        expect(message).toContain('**Request:** Read the picture\n**Files:** a.png\n**Response:** A cat');
+        expect(message).toContain('**Request:** Do Y\n**Response:** Y done');
     });
 
     it('formats multiple task results in order', () => {

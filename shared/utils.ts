@@ -33,11 +33,11 @@ export const extractFromMarkdown = (markdown: string, type: EXTRACTION_TYPE): st
 };
 
 // The headings a message's attachments are written under (markdownFilePrefix, markdownImageFilePrefix), after a blank
-// line or at the very start (a Slack message with files and no text starts with one); group 1 is a file's name, none
-// for an image. A name runs to the end of its heading line, so quotes and parentheses in it ('my "draft".md',
+// line or at the very start (a Slack message with files and no text starts with one); group 1 is a text file's name,
+// groups 2 and 3 an image's number and name. A name runs to the end of its heading line, so quotes and parentheses in it ('my "draft".md',
 // 'photo (1).png') are part of it. Only these split a message: a document's own "### " headings, and any heading in the
 // text, are text; so is one of these inside an attached file, which is read to its end before the next is looked for.
-const ATTACHMENT_HEADING = /(?:^|\n\n)### (?:File name "([^\n]+)"|Image \d+ \(file name [^\n]*\) attached)\n/g;
+const ATTACHMENT_HEADING = /(?:^|\n\n)### (?:File name "([^\n]+)"|Image (\d+) \(file name "?([^\n]*?)"?\) attached)\n/g;
 // A text file's opening fence, right where its content starts (sticky): three backticks or more (group 1), then its
 // language.
 const OPENING_FENCE = /(`{3,})[^`\n]*\n/y;
@@ -80,9 +80,9 @@ function attachmentEnd (markdown: string, from: number): number {
     return closing ? closing.index + closing[0].length : markdown.length;
 }
 
-type AttachmentSection = {fileName?: string; start: number; end: number; content: string};
+type AttachmentSection = {fileName?: string; image?: number; imageName?: string; start: number; end: number; content: string};
 
-/** A message's attachments, in order: where each starts (its heading) and ends, its content, and a file's name. */
+/** A message's attachments, in order: where each starts (its heading) and ends, its content, and its name as a text file or an image. */
 function attachmentSections (markdown: string): AttachmentSection[] {
     const sections: AttachmentSection[] = [];
     const headings = new RegExp(ATTACHMENT_HEADING);
@@ -91,7 +91,14 @@ function attachmentSections (markdown: string): AttachmentSection[] {
         const contentStart = heading.index + heading[0].length;
         const end = attachmentEnd(markdown, contentStart);
 
-        sections.push({fileName: heading[1], start: heading.index, end, content: markdown.slice(contentStart, end).trim()});
+        sections.push({
+            fileName: heading[1],
+            image: heading[2] === undefined ? undefined : Number(heading[2]),
+            imageName: heading[3],
+            start: heading.index,
+            end,
+            content: markdown.slice(contentStart, end).trim(),
+        });
         // The next heading after this attachment, never one inside it.
         headings.lastIndex = end;
     }
@@ -105,6 +112,18 @@ function attachmentSections (markdown: string): AttachmentSection[] {
  */
 export const extractFileBlocksFromMarkdown = (markdown: string): Array<{name: string; content: string}> =>
     attachmentSections(markdown).flatMap(({fileName, content}) => (fileName === undefined ? [] : [{name: fileName, content}]));
+
+export type AttachedSection = {
+    name: string;
+    /** The number an image has in its heading; none for a text file. */
+    image?: number;
+    /** The file as the message has it, under its heading. */
+    markdown: string;
+};
+
+/** A message's attachments, text files and images. */
+export const attachedSections = (markdown: string): AttachedSection[] =>
+    attachmentSections(markdown).map(({fileName, image, imageName, start, end}) => ({name: fileName ?? imageName ?? "", image, markdown: markdown.slice(start, end).trim()}));
 
 /** How many images a message has attached. */
 export const attachedImageCount = (markdown: string): number =>

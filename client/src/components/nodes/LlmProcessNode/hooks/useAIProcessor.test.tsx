@@ -79,6 +79,124 @@ describe('useAIProcessor.processAIRequest', () => {
         expect(await run({orchestrationMode: true}, ['{"tasks":[{"content":"a"}]}', 'done', 'all'])).toEqual([8192, 8192, 8192]);
     });
 
+    describe('with a request for each element', () => {
+        const run = async (payload: unknown, replies: FetchAiResponse[], more: Partial<AIRequest> = {}) => {
+            const {receivedCalls} = mockFetchAIResponse(replies);
+            const onError = vi.fn();
+            const history = makeHistory();
+            const {result} = renderHook(() => useAIProcessor({onError}));
+            let output: unknown;
+
+            await act(async () => {
+                output = await result.current.processAIRequest({
+                    payload, prompt: 'Read it.', message: undefined, model: 'reader', format: undefined,
+                    maxToolRetries: 3, conversationHistory: history, eachElement: true, ...more,
+                });
+            });
+
+            return {output, onError, history, sent: receivedCalls.map(({messages}) => messages.map(({content}) => content))};
+        };
+
+        it('answers each element of a list by itself, and puts the answers out as a list in the same order', async () => {
+            const {output, sent} = await run(['one', {page: 2}], ['first', 'second'].map(success));
+
+            expect(output).toEqual(['first', 'second']);
+            expect(sent).toEqual([['Read it.', 'one'], ['Read it.', JSON.stringify({page: 2}, null, 4)]]);
+        });
+
+        it('puts out a list for a list of one, an empty one for an empty one, and keeps a missing element\'s place', async () => {
+            expect((await run(['one'], [success('first')])).output).toEqual(['first']);
+            expect((await run([], [])).output).toEqual([]);
+            expect((await run([null, 'two'], [success('second')])).output).toEqual([null, 'second']);
+        });
+
+        it('sends no request for a blank element, unless the node writes a message around it', async () => {
+            const blank = await run(['one', '', ' \n', 0], ['first', 'zero'].map(success), {message: {prefix: '', suffix: ''}});
+            const wrapped = await run([''], [success('hello')], {message: {prefix: 'Say hello.', suffix: ''}});
+
+            expect(blank.output).toEqual(['first', null, null, 'zero']);
+            expect(blank.sent.map(messages => messages[1])).toEqual(['one', '0']);
+            expect(wrapped.output).toEqual(['hello']);
+        });
+
+        it('puts out nothing when it\'s cancelled while the last element\'s tools close', async () => {
+            const {getCallCount} = mockFetchAIResponse([success('old')]);
+            const history = makeHistory();
+            const onSuccess = vi.fn();
+            const {result, unmount} = renderHook(() => useAIProcessor({onSuccess}));
+            const elementTools = () => ({tools: undefined, cleanup: async () => { unmount(); }});
+
+            const output = await result.current.processAIRequest({
+                payload: ['one'], prompt: 'p', message: undefined, model: 'm', format: undefined,
+                maxToolRetries: 3, conversationHistory: history, eachElement: true, elementTools,
+            });
+
+            expect([output, getCallCount()]).toEqual([null, 1]);
+            expect(onSuccess).not.toHaveBeenCalled();
+            expect(history.onChange).not.toHaveBeenCalled();
+        });
+
+        it('takes any other input for a single request, with the same answer as an agent\'s', async () => {
+            const asAgent = await run('one', [success('first')], {eachElement: false});
+            const asSubagent = await run('one', [success('first')]);
+
+            expect(asSubagent.output).toBe('first');
+            expect(asSubagent.sent).toEqual(asAgent.sent);
+        });
+
+        it('gives each element the message around it, the tools and the format, and reads each answer by it', async () => {
+            const tools = [{schema: {name: 't'}, systemUserConfigValues: {}, handler: async () => 'ok'}] as unknown as AIRequest['tools'];
+            const {output, sent} = await run(['one', 'two'], ['{"n":1}', '{"n":2}'].map(success), {message: {prefix: '<', suffix: '>'}, format: {onSuccess: '{"type":"object"}'}});
+
+            expect(output).toEqual([{n: 1}, {n: 2}]);
+            expect(sent.map(messages => messages[1])).toEqual(['<one>', '<two>']);
+            expect(sent[1][0]).toContain('"type": "object"');
+
+            const {receivedCalls} = mockFetchAIResponse(['a', 'b'].map(success));
+            const {result} = renderHook(() => useAIProcessor({}));
+
+            await act(async () => {
+                await result.current.processAIRequest({
+                    payload: [1, 2], prompt: 'p', message: undefined, model: 'm', format: undefined,
+                    maxToolRetries: 3, conversationHistory: makeHistory(), eachElement: true, tools,
+                });
+            });
+            expect(receivedCalls.map(call => call.tools?.length)).toEqual([1, 1]);
+        });
+
+        it('gives each element the tools in a session of its own, closed after it, also when it fails', async () => {
+            const steps: string[] = [];
+            let session = 0;
+            const elementTools = () => {
+                const name = `session ${++session}`;
+
+                steps.push(`open ${name}`);
+
+                return {tools: undefined, cleanup: async () => { steps.push(`close ${name}`); }};
+            };
+
+            await run(['one', 'two'], [success('first'), failure('gone')], {elementTools});
+            expect(steps).toEqual(['open session 1', 'close session 1', 'open session 2', 'close session 2']);
+        });
+
+        it('fails as a whole when one element does, and says which', async () => {
+            const format = {onSuccess: '{"type":"object"}', onError: '{"type":"object","required":["error"]}'};
+            const {output, onError, sent} = await run(['one', 'two', 'three'], ['{"n":1}', '{"error":"unreadable"}'].map(success), {format});
+
+            expect(output).toBeNull();
+            expect(sent).toHaveLength(2);
+            expect(onError).toHaveBeenCalledWith(expect.stringMatching(/^Element 2 of 3: .*unreadable/s));
+        });
+
+        it('runs every element again after feedback, each told of it, and keeps no conversation', async () => {
+            const {sent, history} = await run(['one', 'two'], ['first', 'second'].map(success), {feedback: 'too long'});
+
+            expect(sent.map(messages => messages[2])).toEqual([expect.stringContaining('too long'), expect.stringContaining('too long')]);
+            expect(history.onChange).toHaveBeenCalledTimes(1);
+            expect(history.onChange).toHaveBeenCalledWith([]);
+        });
+    });
+
     describe('input validation', () => {
         it('fails immediately when no model is provided, without calling LlmService', async () => {
             const {getCallCount} = mockFetchAIResponse([]);
@@ -96,6 +214,22 @@ describe('useAIProcessor.processAIRequest', () => {
 
             expect(returned).toBeNull();
             expect(onError).toHaveBeenCalledWith('Please select a model first.');
+            expect(getCallCount()).toBe(0);
+        });
+
+        it('fails when the subagents have no model, without calling LlmService', async () => {
+            const {getCallCount} = mockFetchAIResponse([]);
+            const onError = vi.fn();
+            const {result} = renderHook(() => useAIProcessor({onError}));
+
+            await act(async () => {
+                await result.current.processAIRequest({
+                    payload: 'x', prompt: 'p', message: undefined, model: 'm', format: undefined,
+                    maxToolRetries: 3, conversationHistory: makeHistory(), orchestrationMode: true, subagent: {model: ''},
+                });
+            });
+
+            expect(onError).toHaveBeenCalledWith('Please select a model for the subagents first.');
             expect(getCallCount()).toBe(0);
         });
 
@@ -744,7 +878,7 @@ describe('useAIProcessor.processAIRequest', () => {
             const userMessage = (call: FetchParams) => call.messages.find(m => m.role === 'user')?.content ?? '';
             const toolNames = (call: FetchParams) => call.tools?.map(tool => tool.schema.name);
 
-            async function orchestrate (payload: string, ragHandler: (input: string) => Promise<string>, overrides: Partial<AIRequest> = {}) {
+            async function orchestrate (payload: AIRequest['payload'], ragHandler: (input: string) => Promise<string>, overrides: Partial<AIRequest> = {}) {
                 const onError = vi.fn();
                 const {result} = renderHook(() => useAIProcessor({onError}));
                 let returned: unknown;
@@ -775,6 +909,17 @@ describe('useAIProcessor.processAIRequest', () => {
                 expect(JSON.stringify(receivedCalls.map(call => call.messages))).not.toContain('SECRET-FILE-TEXT');
             });
 
+            it('gives a task the images of a list too, but no text file: those are the RAG node\'s', async () => {
+                const plan = {tasks: [{content: 'Describe it', files: ['a.png']}]};
+                const {receivedCalls} = mockFetchAIResponse([success(JSON.stringify(plan)), success('a cat'), success('A cat.')]);
+                const list = [`${QUESTION_WITH_FILE}\n\n### Image 1 (file name "a.png") attached\n![a.png](data:image/png;base64,AAAA)`, {more: 1}];
+
+                await orchestrate(list, async () => '', {model: TOOL_MODEL});
+
+                expect(userMessage(receivedCalls[0])).toContain('assigning to tasks):\n- a.png\n\nInput:');
+                expect(userMessage(receivedCalls[1])).toBe('Describe it\n\n### Image 1 (file name "a.png") attached\n![a.png](data:image/png;base64,AAAA)');
+            });
+
             it('answers with a model that doesn\'t call tools by the single call, which reads what the RAG node found, without orchestrating', async () => {
                 const {receivedCalls} = mockFetchAIResponse([success('The guide gives the value.')]);
 
@@ -785,6 +930,15 @@ describe('useAIProcessor.processAIRequest', () => {
                 expect(receivedCalls[0].tools).toBeUndefined();
                 expect(userMessage(receivedCalls[0])).toContain('## CONTEXT\nFIRST-LOOK\n\nWhat does the guide say?');
                 expect(userMessage(receivedCalls[0])).not.toContain('SECRET-FILE-TEXT');
+            });
+
+            it('does a search task with its own model when the subagents\' doesn\'t call tools', async () => {
+                const plan = {tasks: [{content: 'Find the setting', tools: ['searchDocuments']}, {content: 'Say hello'}]};
+                const {receivedCalls} = mockFetchAIResponse([JSON.stringify(plan), 'the value', 'hello', 'Done.'].map(success));
+
+                await orchestrate(QUESTION_WITH_FILE, async () => 'FIRST-LOOK', {model: TOOL_MODEL, think: true, subagent: {model: 'm', think: false}});
+
+                expect(receivedCalls.map(({model, think}) => [model, think])).toEqual([[TOOL_MODEL, true], [TOOL_MODEL, true], ['m', false], [TOOL_MODEL, true]]);
             });
 
             it('treats a model as having no tools when Ollama can\'t say: the single call', async () => {
@@ -861,6 +1015,59 @@ describe('useAIProcessor.processAIRequest', () => {
                 expect(receivedCalls[1].tools).toBeUndefined();
                 expect(onError).toHaveBeenCalledWith(expect.stringContaining('RAG retrieval failed: Could not reach the Weaviate server'));
             });
+        });
+
+        it('has the subagents\' model do the tasks, each with its files, and the agent\'s plan and answer', async () => {
+            const image = (index: number, data: string) => `### Image ${index} (file name "${data}.png") attached\n![${data}.png](data:image/png;base64,${data})`;
+            const plan = {tasks: [{content: 'Read it', files: ['one.png']}, {content: 'Read it', files: ['two.png']}]};
+            const {receivedCalls} = mockFetchAIResponse([JSON.stringify(plan), 'first', 'second', 'all'].map(success));
+            const {result} = renderHook(() => useAIProcessor({}));
+
+            await act(async () => {
+                await result.current.processAIRequest({
+                    payload: `Read these.\n\n${image(1, 'one')}\n\n${image(2, 'two')}`, prompt: undefined, message: undefined, model: 'planner', format: undefined,
+                    maxToolRetries: 3, conversationHistory: makeHistory(), orchestrationMode: true, contextWindow: 4096, subagent: {model: 'reader', contextWindow: 8192},
+                });
+            });
+
+            expect(receivedCalls.map(({model, contextWindow}) => [model, contextWindow])).toEqual([['planner', 4096], ['reader', 8192], ['reader', 8192], ['planner', 4096]]);
+            const agentMessages = receivedCalls.slice(1, 3).map(({messages}) => messages[messages.length - 1].content);
+
+            expect(agentMessages).toEqual([`Read it\n\n${image(1, 'one')}`, `Read it\n\n${image(2, 'two')}`]);
+        });
+
+        it('does a task with images itself when the subagents\' model can\'t read them', async () => {
+            const plan = {tasks: [{content: 'Read it', files: ['one.png']}, {content: 'Say hello', files: []}]};
+            const {receivedCalls} = mockFetchAIResponse([JSON.stringify(plan), 'first', 'hello', 'all'].map(success));
+            const {result} = renderHook(() => useAIProcessor({}));
+
+            LlmService.getInstance().fetchModelReadsImages = async () => ({success: true, readsImages: false});
+
+            await act(async () => {
+                await result.current.processAIRequest({
+                    payload: 'Look.\n\n### Image 1 (file name "one.png") attached\n![one.png](data:image/png;base64,one)', prompt: undefined, message: undefined, format: undefined,
+                    model: 'planner', maxToolRetries: 3, conversationHistory: makeHistory(), orchestrationMode: true, subagent: {model: 'text-only'},
+                });
+            });
+
+            expect(receivedCalls.map(({model}) => model)).toEqual(['planner', 'planner', 'text-only', 'planner']);
+        });
+
+        it('counts an image inside a text file as one the subagents\' model has to read', async () => {
+            const notes = '### File name "notes.md"\n```markdown\n![d](data:image/png;base64,one)\n```';
+            const {receivedCalls} = mockFetchAIResponse([JSON.stringify({tasks: [{content: 'Sum it up', files: ['notes.md']}]}), 'sum', 'all'].map(success));
+            const {result} = renderHook(() => useAIProcessor({}));
+
+            LlmService.getInstance().fetchModelReadsImages = async () => ({success: true, readsImages: false});
+
+            await act(async () => {
+                await result.current.processAIRequest({
+                    payload: `Read.\n\n${notes}`, prompt: undefined, message: undefined, format: undefined, model: 'planner',
+                    maxToolRetries: 3, conversationHistory: makeHistory(), orchestrationMode: true, subagent: {model: 'text-only-2'},
+                });
+            });
+
+            expect(receivedCalls.map(({model}) => model)).toEqual(['planner', 'planner', 'planner']);
         });
 
         it('routes a string input through orchestration too', async () => {

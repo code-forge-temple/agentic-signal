@@ -182,9 +182,9 @@ describe('parseWorkflowJson', () => {
     });
 
     it('names the node and the field when a node\'s data is invalid', () => {
-        const error = errorOf(() => parse({nodes: [dataSource('a'), {id: 'l', type: 'llm-process', position: {x: 0, y: 0}, data: {model: 5}}]})) as Error;
+        const error = errorOf(() => parse({nodes: [dataSource('a'), {id: 'l', type: 'llm-process', position: {x: 0, y: 0}, data: {agents: [{model: 5}]}}]})) as Error;
 
-        expect(error.message).toMatch(/^nodes\[1\] \(type "llm-process"\): data→model: /);
+        expect(error.message).toMatch(/^nodes\[1\] \(type "llm-process"\): data→agents→0→model: /);
     });
 
     it('checks the edges between the nodes it has, and lets one to a missing node through as it is', () => {

@@ -41,6 +41,13 @@ export function findWorkflowCommand (workflow: unknown): WorkflowCommand | null 
     return null;
 }
 
+/** An AI node's data with `model` for its agent and subagents that have none; also as saved before the node had `agents`. */
+function withAgentModel (data: Record<string, unknown>, model: string): Record<string, unknown> {
+    if (!Array.isArray(data.agents)) return data.model ? data : {...data, model};
+
+    return {...data, agents: (data.agents as unknown[]).map(agent => (isRecord(agent) && !agent.model ? {...agent, model} : agent))};
+}
+
 /** The workflow with every LLM node that names no model set to `model` (the AI Buddy's, for a built-in). */
 export function withDefaultModel (workflow: unknown, model: string): unknown {
     if (!isRecord(workflow) || !Array.isArray(workflow.nodes)) return workflow;
@@ -48,9 +55,9 @@ export function withDefaultModel (workflow: unknown, model: string): unknown {
     return {
         ...workflow,
         nodes: (workflow.nodes as unknown[]).map((node) => {
-            if (!isRecord(node) || node.type !== LLM_NODE_TYPE || !isRecord(node.data) || node.data.model) return node;
+            if (!isRecord(node) || node.type !== LLM_NODE_TYPE || !isRecord(node.data)) return node;
 
-            return {...node, data: {...node.data, model}};
+            return {...node, data: withAgentModel(node.data, model)};
         }),
     };
 }

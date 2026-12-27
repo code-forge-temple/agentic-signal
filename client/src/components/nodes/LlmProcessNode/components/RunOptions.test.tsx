@@ -12,7 +12,7 @@ import {RunOptions} from './RunOptions';
 import {defaultLlmProcessNodeData} from '../types/workflow';
 
 
-const field = (name: string) => screen.getByRole<HTMLInputElement>('spinbutton', {name});
+const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
 
 // Types into the field and waits out its debounce.
 const type = (name: string, text: string) => {

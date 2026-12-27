@@ -125,14 +125,19 @@
                 "y": 233
             },
             "data": {
-                "model": "",
+                "agents": [
+                    {
+                        "model": "",
+                        "think": false
+                    },
+                    null
+                ],
                 "prompt": "Search the web with duckDuckGoSearch for the flight in the input.\nReply with its usual (scheduled) departure time from its departure airport, and its usual arrival time at its arrival airport.\nGive each as a 24-hour local time, like 20:45 (8:45 PM is 20:45), as the search results state it for that flight number.\nA result about another flight number doesn't count.\nWhen the first search states neither time, search once more with other words, such as the flight number and \"flight schedule\".\nIf the results still don't state one of the times, reply with an empty string for it.\nNever guess a time, and never work one out from the other and the length of the flight.",
                 "format": {
                     "onSuccess": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"departs\": {\n      \"type\": \"string\"\n    },\n    \"arrives\": {\n      \"type\": \"string\"\n    }\n  },\n  \"required\": [\n    \"departs\",\n    \"arrives\"\n  ],\n  \"additionalProperties\": false\n}"
                 },
                 "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "think": false
+                "maxToolRetries": 3
             }
         },
         {

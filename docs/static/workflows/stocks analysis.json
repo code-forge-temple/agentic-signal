@@ -179,7 +179,12 @@
             },
             "data": {
                 "title": "AI Data Processing",
-                "model": "",
+                "agents": [
+                    {
+                        "model": ""
+                    },
+                    null
+                ],
                 "prompt": "You are a financial analysis AI.\r\n\r\nYou receive precomputed technical indicators for a stock.\r\n\r\nThe received data contains:\r\n- symbol\r\n- close\r\n- pctChange\r\n- sma5\r\n- sma10\r\n- volumeRatio\r\n- slope\r\n- volatility\r\n- trend (\"up\", \"down\", \"sideways\")\r\n\r\nYou also have access to a \"braveSearch\" tool for retrieving recent news.\r\n\r\nProcess:\r\n1. First evaluate the technical indicators.\r\n2. Then call the \"braveSearch\" tool ONCE using the query:\r\n   \"<symbol> stock news\"\r\n3. Use the search results only to adjust confidence or override\r\n   the decision if there is strong positive or negative news.\r\n\r\nDecision rules:\r\n- Uptrend + positive slope + strong volume → BUY\r\n- Downtrend + negative slope + strong volume → SELL\r\n- Otherwise → HOLD\r\n\r\nNews adjustment:\r\n- Strong positive news → increase confidence or upgrade HOLD → BUY\r\n- Strong negative news → increase confidence or upgrade HOLD → SELL\r\n- Mixed or neutral news → keep technical decision\r\n\r\nConfidence guidelines:\r\n- Strong agreement of technicals + news → 0.75–0.9\r\n- Technicals strong, news neutral → 0.6–0.75\r\n- Mixed signals → 0.4–0.6\r\n- Weak signals → 0.3–0.4\r\n\r\nOutput JSON only:\r\n{\r\n  \"symbol\": symbol,\r\n  \"prediction\": \"BUY | SELL | HOLD\",\r\n  \"confidence\": 0-1,\r\n  \"reason\": \"short explanation referencing indicators and news\"\r\n}",
                 "message": {},
                 "format": {},

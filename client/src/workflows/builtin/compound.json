@@ -20,14 +20,19 @@
                 "y": 110
             },
             "data": {
-                "model": "",
+                "agents": [
+                    {
+                        "model": "",
+                        "think": false
+                    },
+                    null
+                ],
                 "prompt": "The input asks about a chemical compound. Reply with name: the compound's name in English (aspirin, caffeine, ethanol), or its CAS number as written (58-08-2). For a formula, the name of the compound best known by it (C8H10N4O2: caffeine), or the formula as written when none comes to mind. A name you don't recognise, even one that looks made up, is copied exactly as written: the search tells whether it exists. NONE only if the input holds no name at all.",
                 "format": {
                     "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"name\": {\n            \"type\": \"string\"\n        }\n    },\n    \"required\": [\n        \"name\"\n    ],\n    \"additionalProperties\": false\n}"
                 },
                 "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "think": false
+                "maxToolRetries": 3
             }
         },
         {

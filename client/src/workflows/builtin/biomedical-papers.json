@@ -20,14 +20,19 @@
                 "y": 0
             },
             "data": {
-                "model": "",
+                "agents": [
+                    {
+                        "model": "",
+                        "think": false
+                    },
+                    null
+                ],
                 "prompt": "The input asks for papers in biology or medicine on a topic. Reply with:\n- query: a search for Europe PMC, in English. Join the topic's key terms with AND; put names for the same thing (a drug's brand names, a disease's other names) in brackets joined with OR; put a term of several words in double quotes. For example: (semaglutide OR Ozempic OR Wegovy) AND \"heart failure\". Only terms of the topic: no years, and no words like papers, studies, research, latest or evidence.\n- sinceYear: the earliest publication year the input names (\"since 2023\" is 2023), otherwise 0.\n- lastYears: how many recent years the input asks for (\"the last 5 years\" is 5; \"recent\", \"latest\" or \"new\" is 3), otherwise 0.\n- newestFirst: true only if the input asks for the newest papers first, otherwise false: the most relevant come first.",
                 "format": {
                     "onSuccess": "{\n    \"type\": \"object\",\n    \"properties\": {\n        \"query\": {\n            \"type\": \"string\"\n        },\n        \"sinceYear\": {\n            \"type\": \"integer\"\n        },\n        \"lastYears\": {\n            \"type\": \"integer\"\n        },\n        \"newestFirst\": {\n            \"type\": \"boolean\"\n        }\n    },\n    \"required\": [\n        \"query\",\n        \"sinceYear\",\n        \"lastYears\",\n        \"newestFirst\"\n    ],\n    \"additionalProperties\": false\n}"
                 },
                 "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "think": false
+                "maxToolRetries": 3
             }
         },
         {

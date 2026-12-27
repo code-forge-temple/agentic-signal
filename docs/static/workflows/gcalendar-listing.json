@@ -110,7 +110,12 @@
             "data": {
                 "title": "AI Data Processing",
                 "prompt": "Based on the next message request, you need to use dateTimeNow tool to obtain the current date time.\nYour sole responsibility is to provide more context to the original request from the date time point of view and nothing else.\nYou are to respond ONLY with the augmented request that includes the exact date and time information.\nDo NOT include any explanations, preambles, or descriptions about what you did.\nJust output the enhanced request directly.",
-                "model": "",
+                "agents": [
+                    {
+                        "model": ""
+                    },
+                    null
+                ],
                 "maxFeedbackLoops": 0,
                 "maxToolRetries": 3
             },
@@ -130,7 +135,12 @@
             },
             "data": {
                 "title": "AI Data Processing",
-                "model": "",
+                "agents": [
+                    {
+                        "model": ""
+                    },
+                    null
+                ],
                 "prompt": "You need to use gcalendarFetchEvents tool and to output the tool result and nothing else.\nDo NOT include any explanations, preambles, or descriptions about what you did.\nThe output needs to contain the title and date of the event and nothing else.\nYou can format the outpur in markdown code.",
                 "message": {},
                 "format": {},

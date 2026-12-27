@@ -7,6 +7,7 @@
 import {Message} from "../../../../../services/llm/types";
 import {SystemUserConfigValues, ToolSchema} from "../../../../../types/tool.types";
 import type {ParsedFormat} from "../formatUtils";
+import type {AttachedSection} from "@shared/utils";
 
 export type AgentTask = {
     /** The content/request the individual agent should process. */
@@ -17,6 +18,8 @@ export type AgentTask = {
      *  Only tools in this list are passed to the agent call.
      *  The original requireToolUse flag on each tool is preserved. */
     tools?: string[];
+    /** Names of the attached files the orchestrator gave this task (see assignFiles for those its agent gets). */
+    files?: string[];
     /** Zero-based indices of earlier tasks whose output this task depends on.
      *  Only backward references (index < this task's index) are valid.
      *  The referenced tasks' outputs are injected as context into this agent's prompt. */
@@ -25,7 +28,17 @@ export type AgentTask = {
 
 export type AgentTaskResult = {
     task: AgentTask;
+    /** Names of the files its agent got. The task's text may not say which they were. */
+    files?: string[];
     response: string;
+};
+
+/** The model a request goes to, and how it runs. */
+export type AgentCall = {
+    model: string;
+    think?: boolean;
+    temperature?: number;
+    contextWindow?: number;
 };
 
 export type RunSingleCallParams = {
@@ -54,8 +67,13 @@ export type OrchestrationParams = {
     /** Accepts any value; orchestration mode is only entered when the caller (see the
      *  `isOrchestrated` in utils/aiRequest.ts) confirms it isn't null/undefined. */
     input: unknown;
+    /** The files the tasks share out, when they aren't the ones attached to `input`. */
+    files?: AttachedSection[];
     prompt?: string;
+    /** Plans the tasks and writes the final answer, and does the tasks when there's no `subagent`. */
     model: string;
+    /** Does the tasks, instead of `model` with its settings below. */
+    subagent?: AgentCall;
     /** The node's format, already parsed (see requestFormat in aiRequest.ts): it shapes the aggregation's output. */
     format?: ParsedFormat;
     tools?: OrchestrationTools;

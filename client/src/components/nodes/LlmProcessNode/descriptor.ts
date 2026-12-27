@@ -9,6 +9,7 @@ import {NodeDescriptor} from "../types";
 import {LlmProcessNode as component} from "./LlmProcessNode";
 import {Icon, NODE_TYPE, TITLE} from "./constants";
 import {assertIsLlmProcessNodeData, defaultLlmProcessNodeData, LlmProcessNode, LlmProcessNodeDataSchema} from "./types/workflow";
+import {migrate} from "./utils/migrate";
 import {NodeEnvelopeSchema} from "../../../types/workflow";
 import {NODE_PORT_IDS} from '../../../constants';
 
@@ -20,9 +21,10 @@ export const LlmProcessNodeDescriptor: NodeDescriptor<typeof NODE_TYPE, LlmProce
     icon: Icon,
     title: TITLE,
     assertion: assertIsLlmProcessNodeData,
+    migrate,
     metadata: {
         // eslint-disable-next-line max-len
-        description: "Sends data to an Ollama LLM with a configurable prompt. Supports tool calling, feedback loops, and conversation history. When 'AI Orchestration Mode' is enabled, an AI orchestrator decomposes the input into individual sequential agent tasks and synthesizes a final aggregated response.",
+        description: "Sends data to an Ollama LLM with a configurable prompt. Supports tool calling, feedback loops, and conversation history. The work is done by an agent, by subagents, or by both, each with a model of its own. Agent alone: it does all the work. Both (AI orchestration): the agent splits the input into subtasks, a subagent does each of them in turn, and the agent writes the final answer from their results. Subagents alone: each element of an array input goes to a subagent of its own, and the output is the array of their answers.",
         ports: {
             [NODE_PORT_IDS.FLOW]: {
                 inputSchema: NodeEnvelopeSchema.describe("payload routed to the LLM's context; toolsPayload bypasses the LLM, forwarded directly to connected tools."),

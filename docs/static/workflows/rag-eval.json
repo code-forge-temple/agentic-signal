@@ -49,7 +49,12 @@
       "type": "llm-process",
       "data": {
         "title": "AI Data Processing",
-        "model": "",
+        "agents": [
+          {
+            "model": ""
+          },
+          null
+        ],
         "prompt": "",
         "format": {},
         "maxFeedbackLoops": 0,

@@ -334,9 +334,104 @@
     "llm-process": {
         "type": "object",
         "properties": {
-            "model": {
-                "type": "string",
-                "description": "Ollama model name to use for LLM processing"
+            "agents": {
+                "type": "array",
+                "items": [
+                    {
+                        "anyOf": [
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "model": {
+                                        "type": "string",
+                                        "description": "LLM model name from Ollama"
+                                    },
+                                    "think": {
+                                        "description": "Enable thinking mode for supported models (e.g. deepseek-r1)",
+                                        "type": "boolean"
+                                    },
+                                    "temperatureEnabled": {
+                                        "description": "Whether to override the default model temperature",
+                                        "type": "boolean"
+                                    },
+                                    "temperature": {
+                                        "default": 0.8,
+                                        "description": "Sampling temperature (0 = deterministic, 2 = very random)",
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 2
+                                    },
+                                    "contextWindowEnabled": {
+                                        "description": "Whether to set the context window; when off, Ollama picks it (4096 on most computers)",
+                                        "type": "boolean"
+                                    },
+                                    "contextWindow": {
+                                        "default": 4096,
+                                        "description": "Context window in tokens: how much the model can read and write in one request, together. A larger one takes more memory. Cloud models always use their maximum",
+                                        "type": "integer",
+                                        "minimum": 512
+                                    }
+                                },
+                                "required": [
+                                    "model"
+                                ],
+                                "additionalProperties": false
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    {
+                        "anyOf": [
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "model": {
+                                        "type": "string",
+                                        "description": "LLM model name from Ollama"
+                                    },
+                                    "think": {
+                                        "description": "Enable thinking mode for supported models (e.g. deepseek-r1)",
+                                        "type": "boolean"
+                                    },
+                                    "temperatureEnabled": {
+                                        "description": "Whether to override the default model temperature",
+                                        "type": "boolean"
+                                    },
+                                    "temperature": {
+                                        "default": 0.8,
+                                        "description": "Sampling temperature (0 = deterministic, 2 = very random)",
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 2
+                                    },
+                                    "contextWindowEnabled": {
+                                        "description": "Whether to set the context window; when off, Ollama picks it (4096 on most computers)",
+                                        "type": "boolean"
+                                    },
+                                    "contextWindow": {
+                                        "default": 4096,
+                                        "description": "Context window in tokens: how much the model can read and write in one request, together. A larger one takes more memory. Cloud models always use their maximum",
+                                        "type": "integer",
+                                        "minimum": 512
+                                    }
+                                },
+                                "required": [
+                                    "model"
+                                ],
+                                "additionalProperties": false
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    }
+                ],
+                "additionalItems": false,
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Who does the work: the agent, then the subagents, null for the one that's off; one of the two is always on. Agent alone: it does it all. Both (AI orchestration): the agent splits the input into subtasks, a subagent does each of them, one after the other, and the agent writes the final answer from their results. With a RAG node, that needs an agent whose model calls tools; with any other, the node makes a single call. Subagents alone: each element of an array input goes to a subagent of its own, with the prompt, message, format and tools of the node, and the output is the array of their answers, in the same order; any other input is a single call. A JSONata expression that makes the array needs [...] around it, such as [pages.text]: without it, a result with one element comes out as that element, not as an array"
             },
             "prompt": {
                 "description": "System prompt to guide the LLM behaviour",
@@ -406,39 +501,10 @@
                     ],
                     "additionalProperties": false
                 }
-            },
-            "think": {
-                "description": "Enable thinking mode for supported models (e.g. deepseek-r1)",
-                "type": "boolean"
-            },
-            "temperatureEnabled": {
-                "description": "Whether to override the default model temperature",
-                "type": "boolean"
-            },
-            "temperature": {
-                "default": 0.8,
-                "description": "Sampling temperature (0 = deterministic, 2 = very random)",
-                "type": "number",
-                "minimum": 0,
-                "maximum": 2
-            },
-            "contextWindowEnabled": {
-                "description": "Whether to set the context window; when off, Ollama picks it (4096 on most computers)",
-                "type": "boolean"
-            },
-            "contextWindow": {
-                "default": 4096,
-                "description": "Context window in tokens: how much the model can read and write in one request, together. A larger one takes more memory. Cloud models always use their maximum",
-                "type": "integer",
-                "minimum": 512
-            },
-            "orchestrationMode": {
-                "description": "When enabled, an AI orchestrator decomposes the input into individual agent tasks, runs them sequentially, then synthesizes a final aggregated response. With a RAG node and a model that calls tools, the orchestrator and the agents of the tasks it gives searchDocuments search the RAG node's documents; with a model that doesn't, the node makes a single call",
-                "type": "boolean"
             }
         },
         "required": [
-            "model",
+            "agents",
             "maxFeedbackLoops",
             "maxToolRetries"
         ],

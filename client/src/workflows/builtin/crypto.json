@@ -14,14 +14,16 @@
             "type": "llm-process",
             "position": {"x": -149.5, "y": -16},
             "data": {
-                "model": "",
+                "agents": [
+                    {"model": "", "think": false},
+                    null
+                ],
                 "prompt": "Find the cryptocurrency the input asks about and its Coinbase trading pair against the US dollar, written like BTC-USD or ETH-USD. Search with duckDuckGoSearch to confirm the coin and its ticker. Reply with the coin's name (e.g. Bitcoin) and its pair. If there is no such coin, reply with the name \"none\" and the pair NONE-USD.",
                 "format": {
                     "onSuccess": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"name\": {\"type\": \"string\"},\n    \"symbol\": {\"type\": \"string\", \"pattern\": \"^[A-Z0-9]+-USD$\"}\n  },\n  \"required\": [\"name\", \"symbol\"],\n  \"additionalProperties\": false\n}"
                 },
                 "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "think": false
+                "maxToolRetries": 3
             }
         },
         {
@@ -81,14 +83,15 @@
             "type": "llm-process",
             "position": {"x": 600, "y": -215.5},
             "data": {
-                "model": "",
+                "agents": [
+                    {"model": "", "think": false},
+                    {"model": "", "think": false}
+                ],
                 "prompt": "You are a crypto market analyst.\n\nWHEN ASKED TO SPLIT THE INPUT INTO TASKS\nThe input is technical indicators computed from a coin's last 100 daily candles: symbol (the coin's name and its Coinbase pair), close, pctChange, sma5, sma10, volumeRatio, slope, volatility and trend (\"up\", \"down\" or \"sideways\"). Plan exactly the three tasks below and no others, copying each task's text word for word, with <coin> replaced by the coin's name from the input's symbol (e.g. Bitcoin) and <indicators> by the whole input JSON, copied exactly. Give every task the systemPrompt \"Do only the task in the message, nothing else.\" and the tools [\"duckDuckGoSearch\"]; the tasks don't depend on each other.\n1. \"Search the web once with duckDuckGoSearch for '<coin> crypto news'. Then judge <coin> from what the search returned together with these technical indicators: <indicators>. Rules: an up trend with a positive slope and strong volume (volumeRatio well above 1) means BUY; a down trend with a negative slope and strong volume means SELL; anything else means HOLD. Strong positive news turns HOLD into BUY and strong negative news turns HOLD into SELL, raising the confidence; mixed or neutral news keeps the verdict. Confidence: technicals and news strongly agree 0.75-0.9; strong technicals with neutral news 0.6-0.75; mixed signals 0.4-0.6; weak signals 0.3-0.4. Reply only with three lines: PREDICTION: BUY, SELL or HOLD; CONFIDENCE: a number from 0 to 1; REASON: one line citing the indicators and the news.\"\n2. \"Search the web once with duckDuckGoSearch for '<coin> price prediction'. Then judge <coin> from what the search returned together with these technical indicators: <indicators>. Rules: an up trend with a positive slope and strong volume (volumeRatio well above 1) means BUY; a down trend with a negative slope and strong volume means SELL; anything else means HOLD. Strong positive news turns HOLD into BUY and strong negative news turns HOLD into SELL, raising the confidence; mixed or neutral news keeps the verdict. Confidence: technicals and news strongly agree 0.75-0.9; strong technicals with neutral news 0.6-0.75; mixed signals 0.4-0.6; weak signals 0.3-0.4. Reply only with three lines: PREDICTION: BUY, SELL or HOLD; CONFIDENCE: a number from 0 to 1; REASON: one line citing the indicators and the news.\"\n3. \"Search the web once with duckDuckGoSearch for '<coin> crypto market outlook'. Then judge <coin> from what the search returned together with these technical indicators: <indicators>. Rules: an up trend with a positive slope and strong volume (volumeRatio well above 1) means BUY; a down trend with a negative slope and strong volume means SELL; anything else means HOLD. Strong positive news turns HOLD into BUY and strong negative news turns HOLD into SELL, raising the confidence; mixed or neutral news keeps the verdict. Confidence: technicals and news strongly agree 0.75-0.9; strong technicals with neutral news 0.6-0.75; mixed signals 0.4-0.6; weak signals 0.3-0.4. Reply only with three lines: PREDICTION: BUY, SELL or HOLD; CONFIDENCE: a number from 0 to 1; REASON: one line citing the indicators and the news.\"\nDo not plan a task for the final answer: it is written after the three tasks.\n\nWHEN GIVEN THE RESULTS OF THE TASKS\nCombine the three verdicts: PREDICTION is the majority vote (HOLD if all three differ), CONFIDENCE is the mean of the three confidences, rounded to two decimals, and REASON is a short explanation citing the indicators and the news from all three searches. Reply only with these lines, in plain text, with no JSON and no code fences:\nCOIN: <the coin's name and pair>\nPREDICTION: BUY | SELL | HOLD\nCONFIDENCE: <0 to 1>\nREASON: <short explanation>",
                 "message": {},
                 "format": {},
                 "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "think": false,
-                "orchestrationMode": true
+                "maxToolRetries": 3
             }
         },
         {

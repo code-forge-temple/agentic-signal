@@ -53,7 +53,12 @@
             "data": {
                 "title": "AI Data Processing",
                 "prompt": "Provide all answers in Markdown format.",
-                "model": "",
+                "agents": [
+                    {
+                        "model": ""
+                    },
+                    null
+                ],
                 "maxFeedbackLoops": 0,
                 "maxToolRetries": 3
             },

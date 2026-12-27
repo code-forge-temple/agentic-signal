@@ -14,14 +14,16 @@
             "type": "llm-process",
             "position": {"x": 220, "y": 0},
             "data": {
-                "model": "",
+                "agents": [
+                    {"model": "", "think": false},
+                    null
+                ],
                 "prompt": "The input asks to convert an amount of money from one currency to one or more others. Reply with the amount (1 if none is given), the ISO 4217 code of the currency to convert from, and the codes of the currencies to convert to (e.g. dollars USD, euro EUR, pounds GBP, yen JPY).",
                 "format": {
                     "onSuccess": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"amount\": {\n      \"type\": \"number\"\n    },\n    \"from\": {\n      \"type\": \"string\"\n    },\n    \"to\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      },\n      \"minItems\": 1\n    }\n  },\n  \"required\": [\n    \"amount\",\n    \"from\",\n    \"to\"\n  ],\n  \"additionalProperties\": false\n}"
                 },
                 "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "think": false
+                "maxToolRetries": 3
             }
         },
         {

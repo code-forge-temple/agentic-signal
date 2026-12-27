@@ -70,15 +70,19 @@
             },
             "data": {
                 "title": "AI Data Processing",
-                "model": "gemma4:31b-cloud",
+                "agents": [
+                    {
+                        "model": "gemma4:31b-cloud",
+                        "think": false,
+                        "temperatureEnabled": false,
+                        "temperature": 0.8
+                    },
+                    null
+                ],
                 "prompt": "",
                 "format": {},
                 "maxFeedbackLoops": 0,
-                "maxToolRetries": 3,
-                "think": false,
-                "temperatureEnabled": false,
-                "temperature": 0.8,
-                "orchestrationMode": false
+                "maxToolRetries": 3
             },
             "measured": {
                 "width": 160,

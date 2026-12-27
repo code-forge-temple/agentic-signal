@@ -7,6 +7,7 @@
 import {AttachedFile, isAttachedFile} from "@shared/types.gen";
 import {TRIPLE_BACKTICK} from "@shared/constants";
 import {NodeEnvelope} from "../../../types/workflow";
+import {pdfPageName} from "../../../services/pdf/pageName";
 import {readPdf} from "../../../services/pdf/readPdf";
 import {PdfOutput, PdfPage} from "../../../services/pdf/types";
 import {DATA_SOURCE_TYPES, FileData} from "../DataSourceNode/types/workflow";
@@ -58,7 +59,7 @@ function documentText (pages: PdfPage[], output: PdfOutput): string {
 export function pdfAsFiles (name: string, pages: PdfPage[], output: PdfOutput): FileData[] {
     const text = documentText(pages, output);
     const pictures = pages.flatMap(({number, picture}) => {
-        const pictureName = `${name} page ${number}.jpg`;
+        const pictureName = pdfPageName(name, number);
 
         return picture ? [{name: pictureName, content: `![${pictureName}](data:image/jpeg;base64,${picture})`, isToolsPayload: false}] : [];
     });

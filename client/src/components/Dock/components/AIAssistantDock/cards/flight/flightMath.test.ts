@@ -5,7 +5,7 @@
  ************************************************************************/
 
 import {describe, expect, it} from 'vitest';
-import {clockAt, flightView, minutesOf, pathKm} from './flightMath';
+import {clockAt, flightView, isDoubted, minutesOf, pathKm} from './flightMath';
 import {FlightData} from './flightData';
 
 
@@ -75,13 +75,88 @@ describe('a flight in the air', () => {
     });
 });
 
+describe('a flight in the air on its listed route, or not', () => {
+    it('counts from where its track starts when it took off elsewhere: no distance left, progress or landing time', () => {
+        const view = flightView(equator({live: live(4), track: {takeoffAt: at(11), path: [[0, 2], [0, 2.1], [0, 2.2], [0, 3]], altitudesM: [0, 609, 1219, 9144]}}));
+
+        expect(view).toMatchObject({state: 'in-air', takeoffAt: at(11)});
+        expect(view.routeDoubt?.tookOffKmAway).toBeCloseTo(222.4, 0);
+        expect(view.flownKm).toBeCloseTo(2 * 111.2, 0);
+        expect(view.leftKm).toBeUndefined();
+        expect(view.progress).toBeUndefined();
+        expect(view.landingAt).toBeUndefined();
+    });
+
+    it('counts the way to its first point as flown when its track starts in mid-flight', () => {
+        const view = flightView(equator({live: live(4), track: {takeoffAt: at(11), path: [[0, 2], [0, 3]], altitudesM: [10668, 10668]}}));
+
+        expect(view.takeoffAt).toBeUndefined();
+        expect(view.flownKm).toBeCloseTo(4 * 111.2, 0);
+        expect(view.progress).toBeCloseTo(0.4, 3);
+        expect(view.landingAt).toBeDefined();
+    });
+
+    it('has never "probably landed" while its route is in doubt: when it lands isn\'t known', () => {
+        const track = {takeoffAt: at(9), path: [[0, 2], [0, 2.1], [0, 2.2]] as [number, number][], altitudesM: [0, 609, 1219]};
+
+        expect(flightView(equator({track, live: live(4, {seenAt: at(10)})}))).toMatchObject({state: 'in-air', lastSeenAt: at(10)});
+    });
+});
+
 describe('a flight on the ground', () => {
-    it('is at the airport it is nearer to', () => {
+    it('is at the airport it stands at', () => {
         const atFrom = flightView(equator({live: live(0.01, {onGround: true})}));
         const atTo = flightView(equator({live: live(9.99, {onGround: true})}));
 
         expect(atFrom).toMatchObject({state: 'on-ground', groundAt: {icao: 'AAAA'}, progress: 0});
         expect(atTo).toMatchObject({state: 'on-ground', groundAt: {icao: 'BBBB'}, progress: 1});
+    });
+
+    it('is at neither airport when it stands away from both, even in the same city, which puts the route in doubt', () => {
+        for (const lng of [4, 0.13]) {
+            const view = flightView(equator({live: live(lng, {onGround: true})}));
+
+            expect(view).toEqual({state: 'on-ground', routeDoubt: {}});
+        }
+    });
+
+    it('is surely at the airport it stands at, even when it took off elsewhere', () => {
+        const track = {takeoffAt: at(9), path: [[0, 2], [0, 2.1], [0, 2.2]] as [number, number][], altitudesM: [0, 609, 1219]};
+        const data = equator({track, live: live(9.99, {onGround: true})});
+        const view = flightView(data);
+
+        expect(view).toMatchObject({groundAt: {icao: 'BBBB'}, routeDoubt: {tookOffKmAway: expect.any(Number) as number}});
+        expect(view.progress).toBeUndefined();
+        expect(isDoubted(view, data.from)).toBe(true);
+        expect(isDoubted(view, data.to)).toBe(false);
+    });
+
+    it('surely took off from the listed airport when its track starts there, though it stands elsewhere now', () => {
+        const track = {takeoffAt: at(9), path: [[0, 0], [0, 0.1], [0, 0.2]] as [number, number][], altitudesM: [0, 609, 1219]};
+        const data = equator({track, live: live(4, {onGround: true})});
+        const view = flightView(data);
+
+        expect(view).toMatchObject({takeoffAt: at(9), routeDoubt: {}});
+        expect(isDoubted(view, data.from)).toBe(false);
+        expect(isDoubted(view, data.to)).toBe(true);
+    });
+
+    it('is somewhere unknown when its last position is old, and it can have landed at a listed airport since', () => {
+        const view = flightView(equator({live: live(9.4, {onGround: true, seenAt: at(11, 45)})}));
+
+        expect(view).toEqual({state: 'on-ground', lastSeenAt: at(11, 45)});
+    });
+
+    it('is still at neither airport when it can\'t have reached one since its last position', () => {
+        const view = flightView(equator({live: live(4, {onGround: true, seenAt: at(11, 57)})}));
+
+        expect(view).toEqual({state: 'on-ground', routeDoubt: {}, lastSeenAt: at(11, 57)});
+    });
+
+    it('is at the nearer one of two airports a few km apart', () => {
+        const near = equator({to: {icao: 'BBBB', name: 'East', lat: 0, lng: 0.025}, live: live(0.024, {onGround: true})});
+
+        expect(flightView(near)).toMatchObject({groundAt: {icao: 'BBBB'}, progress: 1});
     });
 });
 

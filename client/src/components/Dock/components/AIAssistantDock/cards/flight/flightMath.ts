@@ -6,6 +6,7 @@
 
 import {distanceKm, LatLng} from "../../../../../WorldMap";
 import {Airport, FlightData, Live} from "./flightData";
+import {AIRPORT_KM, Takeoff, takeoffOf, trackPoints} from "./flightTrack";
 
 
 const KMH_PER_KNOT = 1.852;
@@ -15,6 +16,8 @@ const MINUTES_PER_DAY = 1440;
 const MIN_ESTIMATE_KMH = 200;
 // A position older than this was heard before it flew out of the receivers' range.
 const STALE_MS = 120_000;
+// Faster than airliners fly over the ground, but for a strong tailwind.
+const MAX_KM_PER_MINUTE = 17;
 
 export const pathKm = (points: LatLng[]) => points.slice(1).reduce((sum, point, index) => sum + distanceKm(points[index], point), 0);
 
@@ -27,7 +30,7 @@ export const kmhOf = (knots: number) => knots * KMH_PER_KNOT;
  */
 export type FlightState = "in-air" | "on-ground" | "not-departed" | "landed" | "not-seen" | "not-in-air";
 
-export type FlightView = {
+export type FlightView = Takeoff & {
     state: FlightState;
     flownKm?: number;
     leftKm?: number;
@@ -42,33 +45,51 @@ export type FlightView = {
 
 export const livePoint = (live: Live): LatLng => ({lat: live.lat, lng: live.lng});
 
-export const trackPoints = (data: FlightData): LatLng[] => (data.track?.path ?? []).map(([lat, lng]) => ({lat, lng}));
+type AlongRoute = Pick<FlightView, "flownKm" | "leftKm" | "progress" | "landingAt">;
 
-function inAir (data: FlightData, live: Live): FlightView {
+/** How far along the listed route it is, and when it should land. */
+function alongRoute (data: FlightData, live: Live): AlongRoute {
     const here = livePoint(live);
-    const flownKm = data.track ? pathKm([...trackPoints(data), here]) : distanceKm(data.from, here);
+    const flownKm = pathKm([data.from, ...trackPoints(data), here]);
     const leftKm = distanceKm(here, data.to);
     const speedKmh = kmhOf(live.groundSpeedKt ?? 0);
     const landingAt = speedKmh >= MIN_ESTIMATE_KMH ? live.seenAt + (leftKm / speedKmh) * MS_PER_HOUR : undefined;
-    const stale = data.checkedAt - live.seenAt > STALE_MS;
-    const landedSince = stale && landingAt !== undefined && landingAt < data.checkedAt;
 
-    return {
-        state: landedSince ? "landed" : "in-air",
-        flownKm,
-        leftKm,
-        progress: flownKm / (flownKm + leftKm),
-        ...(landingAt === undefined ? {} : {landingAt}),
-        ...(stale ? {lastSeenAt: live.seenAt} : {}),
-    };
+    return {flownKm, leftKm, progress: flownKm / (flownKm + leftKm), ...(landingAt === undefined ? {} : {landingAt})};
+}
+
+const isStale = (data: FlightData, live: Live) => data.checkedAt - live.seenAt > STALE_MS;
+
+function inAir (data: FlightData, live: Live): FlightView {
+    const takeoff = takeoffOf(data);
+    const along: AlongRoute = takeoff.routeDoubt ? {flownKm: pathKm([...trackPoints(data), livePoint(live)])} : alongRoute(data, live);
+    const stale = isStale(data, live);
+    const landedSince = stale && along.landingAt !== undefined && along.landingAt < data.checkedAt;
+
+    return {state: landedSince ? "landed" : "in-air", ...takeoff, ...along, ...(stale ? {lastSeenAt: live.seenAt} : {})};
 }
 
 function onGround (data: FlightData, live: Live): FlightView {
     const here = livePoint(live);
-    const atDestination = distanceKm(here, data.to) < distanceKm(here, data.from);
+    const takeoff = takeoffOf(data);
+    const nearest = distanceKm(here, data.to) < distanceKm(here, data.from) ? data.to : data.from;
+    const awayKm = distanceKm(here, nearest);
 
-    return {state: "on-ground", groundAt: atDestination ? data.to : data.from, progress: atDestination ? 1 : 0};
+    if (awayKm <= AIRPORT_KM) {
+        return {state: "on-ground", groundAt: nearest, ...takeoff, ...(takeoff.routeDoubt ? {} : {progress: nearest === data.to ? 1 : 0})};
+    }
+
+    if (!isStale(data, live)) return {state: "on-ground", routeDoubt: {}, ...takeoff};
+
+    // An old position can be from before it landed, at the listed airport if that was within reach.
+    const canHaveArrived = awayKm <= ((data.checkedAt - live.seenAt) / 60_000) * MAX_KM_PER_MINUTE;
+
+    return {state: "on-ground", ...(canHaveArrived ? {} : {routeDoubt: {}}), ...takeoff, lastSeenAt: live.seenAt};
 }
+
+/** Whether `airport`, one of the listed route's, may not be the flight's: not when it took off there, or stands there. */
+export const isDoubted = ({routeDoubt, groundAt, leftFrom}: FlightView, airport: Airport) =>
+    routeDoubt !== undefined && airport !== groundAt && airport !== leftFrom;
 
 /** "20:45" as minutes after midnight; undefined for anything else. */
 export function minutesOf (time: string | undefined): number | undefined {

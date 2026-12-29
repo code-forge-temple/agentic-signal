@@ -13,6 +13,10 @@
         stroke-width: 1.6;
         stroke-dasharray: 5 5;
         stroke-linecap: round;
+
+        &.doubted {
+            opacity: 0.4;
+        }
     }
 
     .flight-map-flown {
@@ -32,6 +36,26 @@
 
         text {
             fill: #fff;
+            font: 600 12px Inter, system-ui, sans-serif;
+            paint-order: stroke;
+            stroke: #0b2436;
+            stroke-width: 3;
+        }
+
+        &.doubted {
+            opacity: 0.5;
+        }
+    }
+
+    .flight-map-start {
+        circle {
+            fill: #0b2436;
+            stroke: #ffb74d;
+            stroke-width: 2.5;
+        }
+
+        text {
+            fill: #ffb74d;
             font: 600 12px Inter, system-ui, sans-serif;
             paint-order: stroke;
             stroke: #0b2436;
@@ -116,6 +140,14 @@
         gap: 10px;
         font-size: 14px;
         white-space: nowrap;
+    }
+
+    .flight-card-doubted {
+        color: rgba(255, 255, 255, 0.55);
+    }
+
+    .flight-card-warning {
+        color: #ffb74d;
     }
 
     .flight-card-progress {

@@ -13,21 +13,58 @@
             }
         },
         {
-            "id": "route-url",
+            "id": "airline-url",
             "type": "json-reformatter",
             "position": {
                 "x": 178,
                 "y": 132
             },
             "data": {
-                "jsonataExpression": "/* The flight number or callsign asked about (BA117, BA 117, BAW117), and adsbdb's route for it: no key needed.\n   An airline code holds a letter, so \"777\" or \"16\" never counts. Of the codes in the text, one made of letters comes first,\n   written next to its number before written apart; then one with a digit in it (\"W6 1234\"): \"is my flight at 10 BA117\n   late\" asks for BA117, \"is BA 117 a 777?\" for BA117 and \"the A380 flight EK1\" for EK1. */\n(\n    $codes := $match($uppercase($string($)), /\\b([A-Z]{3}|[A-Z0-9]{2})(\\s?)(\\d{1,4}[A-Z]{0,2})\\b/)[$contains(groups[0], /[A-Z]/)];\n    $lettered := $codes[$contains(groups[0], /^[A-Z]+$/)];\n    $found := $lettered[groups[1] = \"\"] ? $lettered[groups[1] = \"\"][0] : $lettered ? $lettered[0] : $codes[0];\n    $found\n        ? {\"url\": \"https://api.adsbdb.com/v0/callsign/\" & $found.groups[0] & $found.groups[2], \"dataType\": \"json\"}\n        : $error(\"Give a flight number or callsign, such as BA117 or BAW117.\")\n)"
+                "jsonataExpression": "/* The flight number or callsign asked about (BA117, BA 117, BAW117), and adsbdb's airline for its code: no key needed.\n   An airline code holds a letter, so \"777\" or \"16\" never counts. Of the codes in the text, one made of letters comes first,\n   written next to its number before written apart; then one with a digit in it (\"W6 1234\"): \"is my flight at 10 BA117\n   late\" asks for BA117, \"is BA 117 a 777?\" for BA117 and \"the A380 flight EK1\" for EK1. Words that come before a time or\n   a date (\"at 5\", \"Jan 3\") aren't airlines, unless written next to the number, or before three digits (\"AT 200\"). */\n(\n    $codes := $match($uppercase($string($)), /\\b([A-Z]{3}|[A-Z0-9]{2})(\\s?)(\\d{1,4}[A-Z]{0,2})\\b/)[$contains(groups[0], /[A-Z]/)];\n    $lettered := $codes[$contains(groups[0], /^[A-Z]+$/)];\n    $word := /^((AT|BY|IN|IS|ON|TO)\\d{1,2}|(AND|FOR|THE|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\\d+)[A-Z]*$/;\n    $adjacent := $lettered[groups[1] = \"\"];\n    $apart := $lettered[$not($contains(groups[0] & groups[2], $word))];\n    $digit := $codes[$contains(groups[0], /\\d/)];\n    $found := $adjacent ? $adjacent[0] : $apart ? $apart[0] : $digit[0];\n    $found\n        ? {\"airline\": $found.groups[0], \"number\": $found.groups[2], \"url\": \"https://api.adsbdb.com/v0/airline/\" & $found.groups[0], \"dataType\": \"json\"}\n        : $error(\"Give a flight number or callsign, such as BA117 or BAW117.\")\n)"
+            }
+        },
+        {
+            "id": "airline",
+            "type": "api-request",
+            "position": {
+                "x": 340,
+                "y": 20
+            },
+            "data": {
+                "url": "",
+                "method": "GET",
+                "headers": {},
+                "body": "",
+                "dataType": "json",
+                "dataProvidedByUpstream": true,
+                "notFoundIsEmpty": true
+            }
+        },
+        {
+            "id": "flight-and-airline",
+            "type": "async-data-aggregator",
+            "position": {
+                "x": 545,
+                "y": 132
+            },
+            "data": {}
+        },
+        {
+            "id": "route-url",
+            "type": "json-reformatter",
+            "position": {
+                "x": 705,
+                "y": 220
+            },
+            "data": {
+                "jsonataExpression": "/* adsbdb's route for the flight. It turns away a flight number of three characters (AA1), so that one is asked for by its\n   callsign (AAL1), with the airline's own three-letter code. When several airlines share the two letters, $main says which\n   one is nearly always meant, as long as adsbdb still lists it for them; otherwise it stops and names their callsigns. */\n(\n    $main := {\n        \"AF\": \"AFR\", \"AZ\": \"ITY\", \"CA\": \"CCA\", \"G3\": \"GLO\", \"GF\": \"GFA\", \"LH\": \"DLH\", \"LX\": \"SWR\", \"MH\": \"MAS\", \"MS\": \"MSR\", \"MU\": \"CES\",\n        \"NZ\": \"ANZ\", \"OZ\": \"AAR\", \"QF\": \"QFA\", \"SA\": \"SAA\", \"SN\": \"BEL\", \"SQ\": \"SIA\", \"SU\": \"AFL\", \"TN\": \"THT\", \"W6\": \"WZZ\", \"WY\": \"OMA\"\n    };\n    $flight := $[$exists(number)][0];\n    $airlines := $[$exists(response)].response;\n    $code := $flight.airline & $flight.number;\n    $airline := $count($airlines) = 1 ? $airlines : $airlines[icao = $lookup($main, $flight.airline)];\n    $callsign := $length($code) > 3 ? $code\n        : $airline ? $airline.icao & $flight.number\n        : $airlines ? $error(\"Several airlines use the code \" & $flight.airline & \". Give the callsign of the one you mean: \" & $join($airlines.(icao & $flight.number & \" (\" & name & \", \" & country & \")\"), \", \") & \".\")\n        : $error(\"adsbdb knows no airline with the code \" & $flight.airline & \". Try the flight's callsign, such as AAL1 for AA1.\");\n    {\"url\": \"https://api.adsbdb.com/v0/callsign/\" & $callsign, \"dataType\": \"json\"}\n)"
             }
         },
         {
             "id": "route",
             "type": "api-request",
             "position": {
-                "x": 331,
+                "x": 865,
                 "y": 294
             },
             "data": {
@@ -44,7 +81,7 @@
             "id": "route-found",
             "type": "json-reformatter",
             "position": {
-                "x": 580,
+                "x": 1114,
                 "y": 220
             },
             "data": {
@@ -55,7 +92,7 @@
             "id": "live-url",
             "type": "json-reformatter",
             "position": {
-                "x": 682,
+                "x": 1216,
                 "y": 0
             },
             "data": {
@@ -66,7 +103,7 @@
             "id": "live",
             "type": "api-request",
             "position": {
-                "x": 901,
+                "x": 1435,
                 "y": 59
             },
             "data": {
@@ -82,7 +119,7 @@
             "id": "track-url",
             "type": "json-reformatter",
             "position": {
-                "x": 1095,
+                "x": 1629,
                 "y": -34
             },
             "data": {
@@ -93,7 +130,7 @@
             "id": "track",
             "type": "api-request",
             "position": {
-                "x": 1293,
+                "x": 1827,
                 "y": -60
             },
             "data": {
@@ -110,7 +147,7 @@
             "id": "search-question",
             "type": "json-reformatter",
             "position": {
-                "x": 819,
+                "x": 1353,
                 "y": 314
             },
             "data": {
@@ -121,7 +158,7 @@
             "id": "usual-times",
             "type": "llm-process",
             "position": {
-                "x": 987,
+                "x": 1521,
                 "y": 233
             },
             "data": {
@@ -144,7 +181,7 @@
             "id": "usual-times-search",
             "type": "ai-tool",
             "position": {
-                "x": 1000,
+                "x": 1534,
                 "y": 380
             },
             "data": {
@@ -159,7 +196,7 @@
             "id": "zones-url",
             "type": "json-reformatter",
             "position": {
-                "x": 680,
+                "x": 1214,
                 "y": 419
             },
             "data": {
@@ -170,7 +207,7 @@
             "id": "zones",
             "type": "api-request",
             "position": {
-                "x": 1072,
+                "x": 1606,
                 "y": 479
             },
             "data": {
@@ -186,7 +223,7 @@
             "id": "flight-data",
             "type": "async-data-aggregator",
             "position": {
-                "x": 1560,
+                "x": 2094,
                 "y": 220
             },
             "data": {}
@@ -195,18 +232,18 @@
             "id": "flight-card",
             "type": "json-reformatter",
             "position": {
-                "x": 1740,
+                "x": 2274,
                 "y": 220
             },
             "data": {
-                "jsonataExpression": "/* The flight card, from the route, where it is now, its track, its usual times and both airports' time zones, each\n   found by its shape: the chat draws it under the AI Buddy's answer, and the model reads a few lines about it. */\n(\n    $text := function($value) {$type($value) = \"string\" and $value != \"\" ? $value};\n    $numeric := function($value) {$type($value) = \"number\" ? $value};\n    /* A time as \"20:45\", whatever the model wrote around it: \"08:35 GMT\" is 08:35, \"8:45 PM\" is 20:45, \"12:10 AM\" is 00:10. */\n    $clock := function($value) {(\n        $found := $match($string($value), /\\b(\\d{1,2}):(\\d{2})\\s*(?:([AaPp])\\.?[Mm]\\.?)?/)[0];\n        $hours := $number($found.groups[0]);\n        $half := $uppercase($found.groups[2]);\n        $hours24 := $half = \"P\" ? $hours % 12 + 12 : $half = \"A\" ? $hours % 12 : $hours;\n        $found ? $pad($string($hours24), -2, \"0\") & \":\" & $found.groups[1]\n    )};\n    $route := $[$exists(origin) and $exists(destination)][0];\n    $callsign := $text($route.callsign_icao) ? $route.callsign_icao : $route.callsign;\n    $live := $[$exists(ac)][0];\n    /* OpenSky's track, only when it's this flight's: for a while after landing, it still has the aircraft's last flight. */\n    $track := $[$exists(path) and $exists(startTime) and $type(callsign) = \"string\" and $trim(callsign) = $callsign][0];\n    $usual := $[$exists(departs) or $exists(arrives)][0];\n    $zones := $[$exists(utc_offset_seconds)];\n    $plane := $live.ac[0];\n    $checkedAt := $numeric($live.now) ? $live.now : $millis();\n    /* A single point comes back as the point itself, not a list holding it: a track needs two. */\n    $points := $track.path[$numeric($[1]) and $numeric($[2])];\n    $tracked := $type($points[0]) = \"array\" and $count($points) > 1;\n    /* Where it is: out of the receivers' range, adsb.fi moves its last position to lastPosition; with neither, the\n       track's last point. The time it was there, in ms. */\n    $position := $numeric($plane.lat)\n        ? {\"lat\": $plane.lat, \"lng\": $plane.lon, \"at\": $checkedAt - ($numeric($plane.seen_pos) ? $plane.seen_pos : 0) * 1000}\n        : $numeric($plane.lastPosition.lat)\n            ? {\"lat\": $plane.lastPosition.lat, \"lng\": $plane.lastPosition.lon, \"at\": $checkedAt - ($numeric($plane.lastPosition.seen_pos) ? $plane.lastPosition.seen_pos : 0) * 1000}\n            : $plane and $tracked\n                ? ($last := $points[-1]; {\"lat\": $last[1], \"lng\": $last[2], \"at\": $last[0] * 1000});\n    $airport := function($place, $zone) {{\n        \"iata\": $text($place.iata_code),\n        \"icao\": $place.icao_code,\n        \"city\": $text($place.municipality),\n        \"name\": $place.name,\n        \"lat\": $place.latitude,\n        \"lng\": $place.longitude,\n        \"utcOffsetMinutes\": $numeric($zone.utc_offset_seconds) / 60\n    }};\n    {\n        \"card\": \"flight\",\n        \"data\": {\n            \"flight\": $text($route.callsign_iata) ? $route.callsign_iata : $route.callsign,\n            \"callsign\": $callsign,\n            \"airline\": $text($route.airline.name),\n            \"from\": $airport($route.origin, $zones[0]),\n            \"to\": $airport($route.destination, $zones[1]),\n            \"checkedAt\": $checkedAt,\n            \"aircraft\": $text($plane.desc) or $text($plane.r) ? {\"type\": $text($plane.desc), \"registration\": $text($plane.r)},\n            \"live\": $position ? {\n                \"lat\": $position.lat,\n                \"lng\": $position.lng,\n                \"altitudeFt\": $numeric($plane.alt_baro),\n                \"groundSpeedKt\": $numeric($plane.gs),\n                \"headingDeg\": $numeric($plane.track),\n                \"onGround\": $plane.alt_baro = \"ground\",\n                \"seenAt\": $position.at\n            },\n            \"track\": $tracked ? {\"takeoffAt\": $track.startTime * 1000, \"path\": $map($points, function($point) {[$point[1], $point[2]]})},\n            \"usual\": $clock($usual.departs) or $clock($usual.arrives) ? {\"departs\": $clock($usual.departs), \"arrives\": $clock($usual.arrives)}\n        }\n    }\n)"
+                "jsonataExpression": "/* The flight card, from the route, where it is now, its track, its usual times and both airports' time zones, each\n   found by its shape: the chat draws it under the AI Buddy's answer, and the model reads a few lines about it. */\n(\n    $text := function($value) {$type($value) = \"string\" and $value != \"\" ? $value};\n    $numeric := function($value) {$type($value) = \"number\" ? $value};\n    /* A time as \"20:45\", whatever the model wrote around it: \"08:35 GMT\" is 08:35, \"8:45 PM\" is 20:45, \"12:10 AM\" is 00:10. */\n    $clock := function($value) {(\n        $found := $match($string($value), /\\b(\\d{1,2}):(\\d{2})\\s*(?:([AaPp])\\.?[Mm]\\.?)?/)[0];\n        $hours := $number($found.groups[0]);\n        $half := $uppercase($found.groups[2]);\n        $hours24 := $half = \"P\" ? $hours % 12 + 12 : $half = \"A\" ? $hours % 12 : $hours;\n        $found ? $pad($string($hours24), -2, \"0\") & \":\" & $found.groups[1]\n    )};\n    $route := $[$exists(origin) and $exists(destination)][0];\n    $callsign := $text($route.callsign_icao) ? $route.callsign_icao : $route.callsign;\n    $live := $[$exists(ac)][0];\n    /* OpenSky's track, only when it's this flight's: for a while after landing, it still has the aircraft's last flight. */\n    $track := $[$exists(path) and $exists(startTime) and $type(callsign) = \"string\" and $trim(callsign) = $callsign][0];\n    $usual := $[$exists(departs) or $exists(arrives)][0];\n    $zones := $[$exists(utc_offset_seconds)];\n    $plane := $live.ac[0];\n    $checkedAt := $numeric($live.now) ? $live.now : $millis();\n    /* A single point comes back as the point itself, not a list holding it: a track needs two. */\n    $points := $track.path[$numeric($[1]) and $numeric($[2])];\n    $tracked := $type($points[0]) = \"array\" and $count($points) > 1;\n    /* Where it is: out of the receivers' range, adsb.fi moves its last position to lastPosition; with neither, the\n       track's last point. The time it was there, in ms. */\n    $position := $numeric($plane.lat)\n        ? {\"lat\": $plane.lat, \"lng\": $plane.lon, \"at\": $checkedAt - ($numeric($plane.seen_pos) ? $plane.seen_pos : 0) * 1000}\n        : $numeric($plane.lastPosition.lat)\n            ? {\"lat\": $plane.lastPosition.lat, \"lng\": $plane.lastPosition.lon, \"at\": $checkedAt - ($numeric($plane.lastPosition.seen_pos) ? $plane.lastPosition.seen_pos : 0) * 1000}\n            : $plane and $tracked\n                ? ($last := $points[-1]; {\"lat\": $last[1], \"lng\": $last[2], \"at\": $last[0] * 1000});\n    $airport := function($place, $zone) {{\n        \"iata\": $text($place.iata_code),\n        \"icao\": $place.icao_code,\n        \"city\": $text($place.municipality),\n        \"name\": $place.name,\n        \"lat\": $place.latitude,\n        \"lng\": $place.longitude,\n        \"utcOffsetMinutes\": $numeric($zone.utc_offset_seconds) / 60,\n        \"elevationM\": $numeric($place.elevation) * 0.3048\n    }};\n    {\n        \"card\": \"flight\",\n        \"data\": {\n            \"flight\": $text($route.callsign_iata) ? $route.callsign_iata : $route.callsign,\n            \"callsign\": $callsign,\n            \"airline\": $text($route.airline.name),\n            \"from\": $airport($route.origin, $zones[0]),\n            \"to\": $airport($route.destination, $zones[1]),\n            \"checkedAt\": $checkedAt,\n            \"aircraft\": $text($plane.desc) or $text($plane.r) ? {\"type\": $text($plane.desc), \"registration\": $text($plane.r)},\n            \"live\": $position ? {\n                \"lat\": $position.lat,\n                \"lng\": $position.lng,\n                \"altitudeFt\": $numeric($plane.alt_baro),\n                \"groundSpeedKt\": $numeric($plane.gs),\n                \"headingDeg\": $numeric($plane.track),\n                \"onGround\": $plane.alt_baro = \"ground\",\n                \"seenAt\": $position.at\n            },\n            \"track\": $tracked ? {\"takeoffAt\": $track.startTime * 1000, \"path\": $map($points, function($point) {[$point[1], $point[2]]}), \"altitudesM\": $map($points, function($point) {$type($point[3]) = \"number\" ? $point[3] : null})},\n            \"usual\": $clock($usual.departs) or $clock($usual.arrives) ? {\"departs\": $clock($usual.departs), \"arrives\": $clock($usual.arrives)}\n        }\n    }\n)"
             }
         },
         {
             "id": "reply",
             "type": "workflow-output",
             "position": {
-                "x": 1920,
+                "x": 2454,
                 "y": 220
             },
             "data": {}
@@ -215,6 +252,30 @@
     "edges": [
         {
             "source": "flight-request",
+            "target": "airline-url",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "airline-url",
+            "target": "airline",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "airline-url",
+            "target": "flight-and-airline",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "airline",
+            "target": "flight-and-airline",
+            "sourceHandle": "flow",
+            "targetHandle": "flow"
+        },
+        {
+            "source": "flight-and-airline",
             "target": "route-url",
             "sourceHandle": "flow",
             "targetHandle": "flow"
@@ -292,7 +353,7 @@
             "targetHandle": "flow",
             "data": {
                 "bend": {
-                    "x": 916,
+                    "x": 1450,
                     "y": 131
                 }
             }

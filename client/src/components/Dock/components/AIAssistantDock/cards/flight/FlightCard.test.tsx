@@ -83,6 +83,60 @@ describe('a flight card', () => {
         expect(screen.getByRole('link', {name: 'Live data: adsb.fi'}).getAttribute('href')).toBe('https://adsb.fi');
     });
 
+    it('marks a route in doubt when it took off elsewhere: no times, no distance left, and where it did take off on the map', () => {
+        const track: FlightData['track'] = {takeoffAt: at(11, 30), path: [[53.35, -2.27], [53.3, -2.4], [53.2, -2.7]], altitudesM: [0, 914, 1828]};
+        const {container} = render(<FlightCard data={{...FLYING, track, usual: {departs: '11:20', arrives: '14:10'}}} />);
+        const route = container.querySelector('.flight-card-route')?.textContent;
+
+        expect(route).toBe('LHR?JFK?');
+        expect(screen.getByText('Route not confirmed.').parentElement?.textContent).toContain('about 240 km from LHR');
+        expect(screen.getByText('Took off')).not.toBeNull();
+        expect(screen.getByRole('img', {name: 'Map of BA117, listed as London to New York'})).not.toBeNull();
+        expect(container.querySelectorAll('.flight-map-airport.doubted')).toHaveLength(2);
+        expect(container.querySelector('.flight-card-progress.unknown')).not.toBeNull();
+        expect(screen.getByText('Flown')).not.toBeNull();
+        expect(screen.queryByText('Left')).toBeNull();
+        expect(screen.getByText(/^Times in your time zone · checked \d\d:\d\d$/)).not.toBeNull();
+    });
+
+    it('keeps the label of the takeoff clear of an airport\'s code beside it', () => {
+        // A takeoff 26 km from Heathrow.
+        const track: FlightData['track'] = {takeoffAt: at(11, 30), path: [[51.3, -0.2], [51.3, -0.5], [51.35, -0.9]], altitudesM: [0, 914, 1828]};
+        const {container} = render(<FlightCard data={{...FLYING, track}} />);
+        const labelY = (mark: string) => Number(container.querySelector(`${mark} text`)?.getAttribute('y'));
+
+        expect(container.querySelector('.flight-map-airport text')?.textContent).toBe('LHR?');
+        expect(Math.abs(labelY('.flight-map-start') - labelY('.flight-map-airport'))).toBeGreaterThanOrEqual(12);
+    });
+
+    it('gives the usual takeoff in place of one no receiver heard, on the route as listed', () => {
+        const track: FlightData['track'] = {takeoffAt: at(12), path: [[51.9, -8], [52.0123, -20.5034]], altitudesM: [10668, 10668]};
+
+        render(<FlightCard data={{...FLYING, track, usual: {departs: '11:20'}}} />);
+
+        expect(screen.getByText('usually 11:20')).not.toBeNull();
+        expect(screen.queryByText('12:00')).toBeNull();
+        expect(screen.queryByText('Route not confirmed.')).toBeNull();
+        expect(screen.getByText('Left')).not.toBeNull();
+    });
+
+    it('keeps the departure and its time for a diverted flight: only the destination is in doubt', () => {
+        const track = {...FLYING.track!, altitudesM: [0, 10668, 10668]};
+        const {container} = render(<FlightCard data={{...FLYING, track, live: {...LIVE, lat: 53.35, lng: -2.27, onGround: true}}} />);
+
+        expect(container.querySelector('.flight-card-route')?.textContent).toBe('LHR 11:30JFK?');
+        expect(container.querySelectorAll('.flight-map-airport.doubted')).toHaveLength(1);
+        expect(screen.getByText(/^Local times · checked 13:00$/)).not.toBeNull();
+    });
+
+    it('says where a plane on the ground at neither airport is', () => {
+        const {container} = render(<FlightCard data={{...FLYING, track: undefined, live: {...LIVE, lat: 53.35, lng: -2.27, onGround: true}}} />);
+
+        expect(screen.getByText('On the ground')).not.toBeNull();
+        expect(screen.getByText('It\'s on the ground near 53.35° N, 2.27° W.')).not.toBeNull();
+        expect(container.querySelector('.flight-map-start')).toBeNull();
+    });
+
     it('says what it knows of a flight no receiver sees, with no figures and no plane', () => {
         const {container} = render(<FlightCard data={{...FLYING, live: undefined, track: undefined, checkedAt: at(6)}} />);
 

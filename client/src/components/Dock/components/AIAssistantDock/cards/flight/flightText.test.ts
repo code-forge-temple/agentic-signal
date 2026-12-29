@@ -7,7 +7,7 @@
 import {describe, expect, it} from 'vitest';
 import {FlightData} from './flightData';
 import {flightView} from './flightMath';
-import {flightSummary, statusDetail, statusLabel, timeAt, usualTimesText} from './flightText';
+import {flightSummary, routeDoubtText, statusDetail, statusLabel, timeAt, usualTimesText} from './flightText';
 
 
 const LHR = {icao: 'EGLL', iata: 'LHR', city: 'London', name: 'London Heathrow Airport', lat: 51.4706, lng: -0.46194, utcOffsetMinutes: 0};
@@ -28,6 +28,9 @@ const FLYING: FlightData = {
     live: LIVE,
     track: {takeoffAt: at(11, 30), path: [[51.4775, -0.4614], [51.9, -8], [52.0123, -20.5034]]},
 };
+
+// Listed from London, but its track starts on the ground in Manchester.
+const ELSEWHERE: FlightData = {...FLYING, track: {takeoffAt: at(11, 30), path: [[53.35, -2.27], [53.3, -2.4], [53.2, -2.7]], altitudesM: [0, 914, 1828]}};
 
 const GROUNDED: FlightData = {flight: 'BA117', callsign: 'BAW117', airline: 'British Airways', from: LHR, to: JFK, checkedAt: at(6)};
 
@@ -74,6 +77,43 @@ describe('what the card says of a flight not in the air', () => {
     });
 });
 
+describe('why a route is in doubt', () => {
+    it('is that it took off elsewhere, told in the viewer\'s own time: the airport it left has none known', () => {
+        expect(routeDoubtText(ELSEWHERE, flightView(ELSEWHERE))).toMatch(
+            /^It took off at \d\d:\d\d, your time, about 240 km from LHR, so the listed route, LHR to JFK, may be wrong\.$/);
+    });
+
+    it('is that it stands at neither airport, and where it does is told by its position', () => {
+        const away = {...FLYING, track: undefined, live: {...LIVE, lat: 53.35, lng: -2.27, onGround: true}};
+        const view = flightView(away);
+
+        expect(statusLabel(view)).toBe('On the ground');
+        expect(statusDetail(away, view)).toBe('It\'s on the ground near 53.35° N, 2.27° W.');
+        expect(routeDoubtText(away, view)).toBe('It\'s at neither LHR nor JFK, so the listed route, LHR to JFK, may be wrong, or it was diverted.');
+    });
+
+    it('is that it isn\'t at its destination, for one that did take off from the listed airport', () => {
+        const track = {...FLYING.track!, altitudesM: [0, 10668, 10668]};
+        const diverted = {...FLYING, track, live: {...LIVE, lat: 53.35, lng: -2.27, onGround: true}};
+
+        expect(routeDoubtText(diverted, flightView(diverted))).toBe(
+            'It took off at 11:30, London time, from LHR, but it\'s not at JFK now: it was diverted, or JFK isn\'t where it was going.');
+    });
+
+    it('is nothing for a plane on the ground whose last position is old: that says where it was before landing', () => {
+        const landed = {...FLYING, track: undefined, live: {...LIVE, lat: 40.9, lng: -73.1, onGround: true, seenAt: at(12, 45)}};
+        const view = flightView(landed);
+
+        expect(routeDoubtText(landed, view)).toBeUndefined();
+        expect(statusLabel(view)).toBe('On the ground');
+        expect(statusDetail(landed, view)).toBe('Its last known position, at 12:45, London time, was near 40.90° N, 73.10° W.');
+    });
+
+    it('is nothing for a flight on its listed route', () => {
+        expect(routeDoubtText(FLYING, flightView(FLYING))).toBeUndefined();
+    });
+});
+
 describe('what the model reads', () => {
     it('sums up a flight in the air in a few lines, with no track points', () => {
         const summary = flightSummary(FLYING);
@@ -85,6 +125,23 @@ describe('what the model reads', () => {
         expect(summary).toContain('Aircraft: BOEING 777-300ER, G-STBA.');
         expect(summary).toMatch(/Live data: adsb\.fi\.$/);
         expect(summary).not.toContain('51.9');
+    });
+
+    it('never states the route, a landing or the usual times of a flight that took off elsewhere', () => {
+        const summary = flightSummary({...ELSEWHERE, usual: {departs: '08:20', arrives: '11:05'}});
+
+        expect(summary).toMatch(/^BA117 \(British Airways, callsign BAW117\), checked at \d\d:\d\d, your time\. Route not confirmed\. It took off at/);
+        expect(summary).toMatch(/ [\d,]+ km flown\. Where it will land, and when, isn't known\./);
+        expect(summary).not.toMatch(/London|New York|km left|Estimated landing|Usually/);
+    });
+
+    it('says the takeoff time of a flight first heard on its way isn\'t known', () => {
+        const summary = flightSummary({...FLYING, track: {takeoffAt: at(12), path: [[51.9, -8], [52.0123, -20.5034]], altitudesM: [10668, 10668]}});
+
+        expect(summary).toContain('London LHR to New York JFK');
+        expect(summary).toContain('Its takeoff time isn\'t known: its track starts in mid-flight.');
+        expect(summary).not.toContain('Took off');
+        expect(summary).toContain('Estimated landing');
     });
 
     it('says when a flight out of the receivers\' range was last seen', () => {

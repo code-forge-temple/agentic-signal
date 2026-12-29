@@ -16,6 +16,7 @@ const AirportSchema = z.object({
     lng: z.number(),
     /** Minutes east of UTC at the airport when the flight was checked; unknown when the time-zone lookup gave none. */
     utcOffsetMinutes: z.number().optional(),
+    elevationM: z.number().optional(),
 });
 
 const LiveSchema = z.object({
@@ -41,8 +42,14 @@ export const FlightDataSchema = z.object({
     aircraft: z.object({type: z.string().optional(), registration: z.string().optional()}).optional(),
     /** Its position, when a receiver sees it. */
     live: LiveSchema.optional(),
-    /** The path it has flown since takeoff, as [lat, lng] points. */
-    track: z.object({takeoffAt: z.number(), path: z.array(z.tuple([z.number(), z.number()])).min(2)}).optional(),
+    /** The path it has flown, as [lat, lng] points. */
+    track: z.object({
+        /** When the track starts: the takeoff only when it starts near the ground, later when no receiver heard the plane until then. */
+        takeoffAt: z.number(),
+        path: z.array(z.tuple([z.number(), z.number()])).min(2),
+        /** The height at each point of the path, above sea level; null where it isn't known. */
+        altitudesM: z.array(z.number().nullable()).optional(),
+    }).optional(),
     /** Its usual times, "20:45", local at each airport, as a web search found them. */
     usual: z.object({departs: z.string().optional(), arrives: z.string().optional()}).optional(),
 });

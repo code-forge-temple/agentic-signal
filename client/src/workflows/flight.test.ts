@@ -46,26 +46,82 @@ const cardOf = async (...inputs: unknown[]) => {
     return {card, data: readFlight(card.data)};
 };
 
+// adsbdb's airlines, by two-letter code: some codes belong to several, in no useful order.
+const AIRLINES: Record<string, {name: string; icao: string; country: string}[]> = {
+    AA: [{name: 'American Airlines', icao: 'AAL', country: 'United States'}],
+    QF: [{name: 'Eastern Australia Airlines', icao: 'EAQ', country: 'Australia'}, {name: 'Qantas', icao: 'QFA', country: 'Australia'}],
+    CV: [{name: 'Air Chathams', icao: 'CVA', country: 'New Zealand'}, {name: 'Cargolux', icao: 'CLX', country: 'Luxembourg'}],
+    '6E': [{name: 'IndiGo Airlines', icao: 'IGO', country: 'India'}],
+};
+
+/** The route request for a question: the flight found in it, joined with adsbdb's reply for its airline (null when it has none). */
+const routeUrlFor = async (asked: string, known = AIRLINES) => {
+    const found = await evaluate('airline-url', asked);
+    const airlines = known[found.airline as string];
+
+    return urlOf('route-url', [found, airlines ? {response: airlines} : null]);
+};
+
 describe('/flight lookups', () => {
     it('finds the flight number or callsign in what was asked, and asks adsbdb for its route', async () => {
         for (const [asked, code] of [['BA117', 'BA117'], ['where is ba 117 now?', 'BA117'], ['/flight BAW117', 'BAW117'], ['W6 1234 to Lisbon', 'W61234']]) {
-            expect(await urlOf('route-url', asked)).toBe(`https://api.adsbdb.com/v0/callsign/${code}`);
+            expect(await routeUrlFor(asked)).toBe(`https://api.adsbdb.com/v0/callsign/${code}`);
         }
+    });
+
+    it('asks adsbdb for the airline of the flight\'s code', async () => {
+        expect(await urlOf('airline-url', 'where is AA 1?')).toBe('https://api.adsbdb.com/v0/airline/AA');
+        expect(await urlOf('airline-url', 'BAW117')).toBe('https://api.adsbdb.com/v0/airline/BAW');
+    });
+
+    it('asks for a flight number of three characters, which adsbdb turns away, by its callsign', async () => {
+        for (const [asked, callsign] of [['Where is AA1?', 'AAL1'], ['aa 3', 'AAL3'], ['6E1', 'IGO1'], ['AA33', 'AA33'], ['AAL1', 'AAL1'], ['CV 12', 'CV12']]) {
+            expect(await routeUrlFor(asked)).toBe(`https://api.adsbdb.com/v0/callsign/${callsign}`);
+        }
+    });
+
+    it('takes the main airline of a code that several share, as long as adsbdb lists it for that code', async () => {
+        const withoutQantas = {QF: [AIRLINES.QF[0], {name: 'Sunstate Airlines', icao: 'SSQ', country: 'Australia'}]};
+
+        expect(await routeUrlFor('QF1')).toBe('https://api.adsbdb.com/v0/callsign/QFA1');
+        await expect(routeUrlFor('QF1', withoutQantas)).rejects.toThrow('Several airlines use the code QF.');
+    });
+
+    it('stops with the callsigns to pick from when none of the airlines sharing a code is the main one', async () => {
+        await expect(routeUrlFor('CV1')).rejects.toThrow(
+            'Several airlines use the code CV. Give the callsign of the one you mean: CVA1 (Air Chathams, New Zealand), CLX1 (Cargolux, Luxembourg).');
+    });
+
+    it('stops when adsbdb knows no airline with a short flight number\'s code', async () => {
+        await expect(routeUrlFor('ZZ1')).rejects.toThrow('adsbdb knows no airline with the code ZZ. Try the flight\'s callsign, such as AAL1 for AA1.');
     });
 
     it('takes a code written next to its number, and made of letters, before other words with numbers', async () => {
         const asked = [
-            ['is my flight at 10 BA117 late', 'BA117'], ['flight on 16 dec BA117', 'BA117'], ['where is the A380 flight EK1', 'EK1'],
-            ['EK 1, the A380', 'EK1'], ['is BA 117 a 777?', 'BA117'], ['6E 123', '6E123'],
+            ['is my flight at 10 BA117 late', 'BA', '117'], ['flight on 16 dec BA117', 'BA', '117'], ['where is the A380 flight EK1', 'EK', '1'],
+            ['EK 1, the A380', 'EK', '1'], ['is BA 117 a 777?', 'BA', '117'], ['6E 123', '6E', '123'],
         ];
 
-        for (const [question, code] of asked) {
-            expect(await urlOf('route-url', question)).toBe(`https://api.adsbdb.com/v0/callsign/${code}`);
+        for (const [question, airline, number] of asked) {
+            expect(await evaluate('airline-url', question)).toMatchObject({airline, number});
         }
     });
 
+    it('never takes a time or a date for a flight', async () => {
+        const asked = [
+            ['On 3 January I fly BA 117, where is it?', 'BA', '117'], ['Lands at 5, it\'s AA 1', 'AA', '1'], ['Jan 3, W6 1234', 'W6', '1234'],
+            ['where is AT200?', 'AT', '200'], ['where is AT 200?', 'AT', '200'], ['BY 4512', 'BY', '4512'], ['at 5pm, the 747 of BA 117', 'BA', '117'],
+        ];
+
+        for (const [question, airline, number] of asked) {
+            expect(await evaluate('airline-url', question)).toMatchObject({airline, number});
+        }
+
+        await expect(evaluate('airline-url', 'When does it land on 3 January?')).rejects.toThrow(/^Give a flight number/);
+    });
+
     it('stops with what to give when there\'s no flight number in it', async () => {
-        await expect(evaluate('route-url', 'where is my plane?')).rejects.toThrow('Give a flight number or callsign, such as BA117 or BAW117.');
+        await expect(evaluate('airline-url', 'where is my plane?')).rejects.toThrow('Give a flight number or callsign, such as BA117 or BAW117.');
     });
 
     it('stops when adsbdb doesn\'t know the flight, which comes back empty', async () => {
@@ -121,7 +177,7 @@ describe('/flight card', () => {
             checkedAt: NOW,
             aircraft: {type: 'BOEING 777-300ER', registration: 'G-STBA'},
             live: {lat: 52.0123, lng: -20.5034, altitudeFt: 37000, groundSpeedKt: 480, headingDeg: 271.5, onGround: false, seenAt: NOW - 200},
-            track: {takeoffAt: TAKEOFF * 1000, path: [[51.4775, -0.4614], [51.9, -8], [52.0123, -20.5034]]},
+            track: {takeoffAt: TAKEOFF * 1000, path: [[51.4775, -0.4614], [51.9, -8], [52.0123, -20.5034]], altitudesM: [0, 10668, 11278]},
             usual: USUAL,
         });
     });
@@ -147,6 +203,15 @@ describe('/flight card', () => {
             expect(data?.track).toBeUndefined();
             expect(data?.live).toBeDefined();
         }
+    });
+
+    it('has a height for each point of the track, none where OpenSky has none, and the airports\' own, from feet', async () => {
+        const path = TRACK.path.map(([time, lat, lng], index) => [time, lat, lng, index === 1 ? null : 304, 270, false]);
+        const {data} = await cardOf({...ROUTE, origin: {...ROUTE.origin, elevation: 83}}, LIVE, {...TRACK, path}, ZONES);
+
+        expect(data?.track?.altitudesM).toEqual([304, null, 304]);
+        expect(data?.from.elevationM).toBeCloseTo(25.3, 1);
+        expect(data?.to.elevationM).toBeUndefined();
     });
 
     it('has the usual times the search found, and none it didn\'t', async () => {

@@ -6,9 +6,9 @@
 
 import {useMemo} from 'react';
 import './FlightCard.scss';
-import {FlightData} from './flightData';
-import {clockAt, FlightView, flightView, kmhOf} from './flightMath';
-import {codeOf, lastSeenText, statusDetail, statusLabel, whole} from './flightText';
+import {Airport, FlightData} from './flightData';
+import {clockAt, FlightView, flightView, isDoubted, kmhOf} from './flightMath';
+import {clockPlace, codeOf, lastSeenText, routeDoubtText, statusDetail, statusLabel, whole} from './flightText';
 import {FlightMap} from './FlightMap';
 
 
@@ -28,38 +28,62 @@ function FlightHeader ({data, view}: FlightProps) {
     );
 }
 
-/** Takeoff (else the usual one) and the estimated landing (else the usual one), as local times at each airport. */
-function routeTimes ({data, view}: FlightProps): [string | undefined, string | undefined] {
-    const {track, usual, from, to} = data;
-    const takeoff = track ? clockAt(track.takeoffAt, from.utcOffsetMinutes) : usual?.departs && `usually ${usual.departs}`;
-    const landing = view.landingAt === undefined ? usual?.arrives && `usually ${usual.arrives}` : `≈ ${clockAt(view.landingAt, to.utcOffsetMinutes)}`;
+/** The takeoff (else the usual one), as local time at the departure airport; none when it took off elsewhere, or may have. */
+function takeoffTime ({data: {usual, from}, view}: FlightProps): string | undefined {
+    if (view.routeDoubt && !view.leftFrom) return undefined;
 
-    return [takeoff, landing];
+    return view.takeoffAt === undefined ? usual?.departs && `usually ${usual.departs}` : clockAt(view.takeoffAt, from.utcOffsetMinutes);
+}
+
+/** The estimated landing (else the usual one), as local time at the destination; none with the route in doubt. */
+function landingTime ({data: {usual, to}, view}: FlightProps): string | undefined {
+    if (view.routeDoubt) return undefined;
+
+    return view.landingAt === undefined ? usual?.arrives && `usually ${usual.arrives}` : `≈ ${clockAt(view.landingAt, to.utcOffsetMinutes)}`;
+}
+
+function RouteEnd ({airport, view, time}: {airport: Airport; view: FlightView; time: string | undefined}) {
+    const doubted = isDoubted(view, airport);
+
+    return (
+        <span className={doubted ? 'flight-card-doubted' : undefined}>
+            <b>{codeOf(airport)}{doubted && '?'}</b>
+            {time && <span className="flight-card-muted"> {time}</span>}
+        </span>
+    );
 }
 
 function FlightRoute ({data, view}: FlightProps) {
-    const [takeoff, landing] = routeTimes({data, view});
-
     return (
         <div className="flight-card-route">
-            <span><b>{codeOf(data.from)}</b>{takeoff && <span className="flight-card-muted"> {takeoff}</span>}</span>
+            <RouteEnd airport={data.from} view={view} time={takeoffTime({data, view})} />
             <div className={`flight-card-progress${view.progress === undefined ? ' unknown' : ''}`}>
                 {view.progress !== undefined && <div style={{width: `${(view.progress * 100).toFixed(1)}%`}} />}
             </div>
-            <span><b>{codeOf(data.to)}</b>{landing && <span className="flight-card-muted"> {landing}</span>}</span>
+            <RouteEnd airport={data.to} view={view} time={landingTime({data, view})} />
         </div>
     );
+}
+
+function RouteDoubt ({data, view}: FlightProps) {
+    const doubt = routeDoubtText(data, view);
+
+    return doubt && <p className="flight-card-detail"><b className="flight-card-warning">Route not confirmed.</b> {doubt}</p>;
+}
+
+function FlightDetail ({text}: {text: string | undefined}) {
+    return text && <p className="flight-card-detail">{text}</p>;
 }
 
 function FlightFigures ({data, view}: FlightProps) {
     const {live} = data;
 
-    if (view.state !== 'in-air' || !live) return <p className="flight-card-detail">{statusDetail(data, view)}</p>;
+    if (view.state !== 'in-air' || !live) return <FlightDetail text={statusDetail(data, view)} />;
 
     const figures = [
         ['Altitude', live.altitudeFt === undefined ? '–' : `${whole(live.altitudeFt)} ft`],
         ['Ground speed', live.groundSpeedKt === undefined ? '–' : `${whole(kmhOf(live.groundSpeedKt))} km/h`],
-        ['Left', `${whole(view.leftKm ?? 0)} km`],
+        view.leftKm === undefined ? ['Flown', `${whole(view.flownKm ?? 0)} km`] : ['Left', `${whole(view.leftKm)} km`],
     ];
 
     return (
@@ -67,16 +91,17 @@ function FlightFigures ({data, view}: FlightProps) {
             <dl className="flight-card-figures">
                 {figures.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
             </dl>
-            {view.lastSeenAt !== undefined && <p className="flight-card-detail">{lastSeenText(data, view.lastSeenAt)}</p>}
+            <FlightDetail text={lastSeenText(data, view)} />
         </>
     );
 }
 
 function FlightFooter ({data, view}: FlightProps) {
-    const zonesKnown = data.from.utcOffsetMinutes !== undefined && data.to.utcOffsetMinutes !== undefined;
+    const {utcOffsetMinutes} = clockPlace(data, view);
+    const zonesKnown = utcOffsetMinutes !== undefined && data.to.utcOffsetMinutes !== undefined;
     const notes = [
         zonesKnown ? 'Local times' : 'Times in your time zone',
-        `checked ${clockAt(data.checkedAt, data.from.utcOffsetMinutes)}`,
+        `checked ${clockAt(data.checkedAt, utcOffsetMinutes)}`,
         view.landingAt === undefined ? undefined : 'landing estimated',
     ];
 
@@ -94,10 +119,11 @@ export function FlightCard ({data}: {data: FlightData; command?: string}) {
 
     return (
         <section className="flight-card" aria-label={`Flight ${data.flight}`}>
-            <FlightMap data={data} stale={view.lastSeenAt !== undefined} />
+            <FlightMap data={data} view={view} />
             <div className="flight-card-body">
                 <FlightHeader data={data} view={view} />
                 <FlightRoute data={data} view={view} />
+                <RouteDoubt data={data} view={view} />
                 <FlightFigures data={data} view={view} />
                 <FlightFooter data={data} view={view} />
             </div>

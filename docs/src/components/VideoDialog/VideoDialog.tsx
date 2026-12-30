@@ -34,6 +34,8 @@ export function VideoDialog ({video, startSeconds = 0, onClose}: VideoDialogProp
         if (event.target === event.currentTarget) close();
     };
 
+    // No autoplay: YouTube counts a view only when the visitor presses its own play button. Not youtube-nocookie.com
+    // either: its player leaves out the end screen.
     return (
         <dialog ref={dialogRef} className={styles.dialog} aria-label={video.title} onClose={onClose} onClick={closeFromBackdrop}>
             <div className={styles.bar}>
@@ -42,7 +44,7 @@ export function VideoDialog ({video, startSeconds = 0, onClose}: VideoDialogProp
             </div>
             <iframe
                 className={styles.player}
-                src={`https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&start=${startSeconds}`}
+                src={`https://www.youtube.com/embed/${video.id}?start=${startSeconds}`}
                 title={video.title}
                 allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
                 referrerPolicy="strict-origin-when-cross-origin"
